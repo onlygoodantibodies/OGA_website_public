@@ -412,7 +412,12 @@
     const { text, spans, blocks } = buildDocumentText(nodes);
     if (text.length > 4_000_000) return; // pathological page; bail rather than hang
 
-    const found = M.findMentions(text, index, blocks, paper);
+    // The whole page as well as this scan's text: a rescan of nodes added later
+    // is handed only that subtree, and "does the page name this antibody's
+    // supplier anywhere" is a question about the page (matcher.js, 0.4.3).
+    const pageText = rootNode && rootNode !== document.body && document.body
+      ? document.body.textContent || text : text;
+    const found = M.findMentions(text, index, blocks, paper, pageText);
     if (!found.length) return;
 
     // Decorate back-to-front within each node so earlier offsets stay valid.

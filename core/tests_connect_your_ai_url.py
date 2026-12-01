@@ -56,3 +56,32 @@ class TheRetiredAcademyAssistantTests(SimpleTestCase):
     def test_it_has_no_name_to_link_to(self):
         with self.assertRaises(NoReverseMatch):
             reverse('academy:assistant', args=['database'])
+
+
+class TheReadingGuideOnThePageTests(SimpleTestCase):
+    """Only Claude lists the connector's *How to read a paper* prompt in a menu;
+    ChatGPT and Gemini users paste it (C9ORF72 demo, 28 Nov 2026). The page
+    offers the connector's own text, so the two cannot drift, and a deploy
+    without the file says so rather than drawing an empty box."""
+
+    def test_the_page_offers_the_text_the_connector_serves(self):
+        from mcp_servers.common.content_pack import SKILL_PATH, reading_guidance
+        from OGA_website.public_snapshot import REASON, withheld
+
+        if withheld(SKILL_PATH):
+            self.skipTest(REASON)
+        guide = reading_guidance()
+        self.assertTrue(guide, "the skill file should ship with the repo")
+        response = self.client.get(reverse('connect_your_ai'))
+        self.assertEqual(response.context['reading_guide'], guide)
+        self.assertContains(response, 'id="ait-guide-text"')
+
+    def test_a_missing_guide_is_said_not_drawn_empty(self):
+        from unittest import mock
+
+        with mock.patch('mcp_servers.common.content_pack.reading_guidance',
+                        return_value=None):
+            response = self.client.get(reverse('connect_your_ai'))
+        self.assertNotContains(response, 'id="ait-guide-text"')
+        self.assertNotContains(response, 'id="ait-guide-copy"')
+        self.assertContains(response, 'reading guide is not available')

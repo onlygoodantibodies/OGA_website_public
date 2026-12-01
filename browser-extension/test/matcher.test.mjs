@@ -994,6 +994,61 @@ test("every level resolveStatus returns has a class in content.js", () => {
     `content.js::LEVEL_CLASS paints no class for: ${unpaintable.join(", ")}`);
 });
 
+// --- an all-digit number is anybody's (0.4.3) --------------------------------
+//
+// Synaptic Systems' SYT1 antibody and BioLegend's anti-mouse CD86 are both
+// 105011, and the CD86 sentence drew the SYT1 card. The vectors are shared with
+// core/tests_europepmc_annotations.py, so the two tools refuse the same spans.
+
+const V = JSON.parse(fs.readFileSync(path.join(root, "..", "core/data/shared_number_vectors.json"), "utf8"));
+const withRule = (extra = {}) => M.prepareIndex({
+  ...raw,
+  aliases: { ...(raw.aliases || {}), ...V.aliases },
+  supplier_spellings: V.supplier_spellings,
+  ...extra,
+});
+
+test("the shared vectors give the extension the annotations' answers", () => {
+  const idx = withRule();
+  for (const c of V.cases) {
+    const start = c.text.indexOf(c.number);
+    const got = M.sharedNumberRefusal(c.record, c.number, c.text, start, start + c.number.length,
+      M.pageFacts(c.page || c.text, idx), idx);
+    assert.equal(got, c.expect, c.name);
+  }
+});
+
+const SYT1 = { n: "105011", g: "SYT1", s: "Synaptic Systems", cl: "41.1",
+               a: { WB: 2, IP: 2, IF: 1, FC: 2 }, src: "YCharOS" };
+const withSyt1 = (extra) => withRule({
+  antibodies: { ...raw.antibodies, AB_887832: SYT1 },
+  catalogue: { ...raw.catalogue, "105011": "AB_887832" },
+  genes: [...(raw.genes || []), "SYT1"],
+  ...extra,
+});
+const syt1Hits = (text, idx) => M.findMentions(text, idx).filter((h) => h.rrid === "AB_887832");
+
+test("BioLegend's CD86 is not marked as Synaptic Systems' SYT1 antibody", () => {
+  const cd86 = "Macrophages were stained with APC anti-mouse CD86 (BioLegend, Cat# 105011) for 30 min.";
+  assert.equal(syt1Hits(cd86, withSyt1()).length, 0);
+  const real = "Synaptotagmin-1 was detected with mouse anti-SYT1 (Synaptic Systems, 105011) at 1:1000.";
+  assert.equal(syt1Hits(real, withSyt1()).length, 1, "the real antibody is still marked");
+});
+
+test("the page, not the rescanned subtree, decides whether the supplier is named", () => {
+  const subtree = "Synaptotagmin was blotted with antibody 105011 (1:1000).";
+  const page = subtree + " Antibodies were from Synaptic Systems.";
+  const idx = withSyt1();
+  assert.equal(M.findMentions(subtree, idx, undefined, undefined, page)
+    .filter((h) => h.rrid === "AB_887832").length, 1);
+});
+
+test("an index without supplier_spellings applies neither rule, not half of one", () => {
+  const cd86 = "Macrophages were stained with APC anti-mouse CD86 (BioLegend, Cat# 105011) for 30 min.";
+  assert.equal(syt1Hits(cd86, withSyt1({ supplier_spellings: undefined })).length, 1,
+    "the behaviour before 0.4.3, kept for an index cached before the deploy");
+});
+
 // --- report ----------------------------------------------------------------
 
 if (failures.length) {

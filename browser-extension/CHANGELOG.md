@@ -3,6 +3,26 @@
 Starts at 0.1.7. Earlier releases predate this file; 0.1.5 and 0.1.6 exist as
 signed builds in `signed/` and the repository history is the record for them.
 
+## 0.4.3
+
+**A bare number is no longer taken for our antibody when the page says it is
+someone else's.** Catalogue numbers that are all digits belong to nobody by
+their shape: Synaptic Systems' SYT1 antibody and BioLegend's anti-mouse CD86 are
+both `105011`, and *"APC anti-mouse CD86 (BioLegend, Cat# 105011)"* drew the
+SYT1 card — Supportive in western blot, IP and flow — on every macrophage paper
+that printed it: 104 of 108 real sentences, run through 0.4.2's matcher. A
+prefixed code (`ab166610`, `10374-2-AP`) is one supplier's and is unaffected.
+
+An all-digit catalogue number or clone is now left unmarked where the words
+around it name a different company and not its own, or where the page never
+names its supplier, its gene or its clone. Brands count as their company
+(Invitrogen is Thermo Fisher, R&D Systems is Bio-Techne) and New England Biolabs
+as Cell Signaling's distributor, and names are found in table cells that run
+together (`Rab7Cell Signaling TechnologyCat# 9367`). The list of company names
+arrives with the daily index rather than in the code, from the same list the
+Europe PMC annotations use, so the two refuse the same spans; an index cached
+before the deploy applies neither rule.
+
 ## 0.4.2
 
 **A paper is named three ways now, not one.** The declared-target lists were

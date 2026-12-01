@@ -1,0 +1,361 @@
+{
+ "note": "Read by core/tests_europepmc_annotations.py and browser-extension/test/matcher.test.mjs: the all-digit catalogue-number rule (core/europepmc_annotations.py::shared_number_refusal, src/matcher.js::sharedNumberRefusal) must give both tools the same answer. supplier_spellings is what index.json ships; a test holds it equal to supplier_payload().",
+ "aliases": {
+  "synaptotagmin-1": "SYT1"
+ },
+ "supplier_spellings": {
+  "spellings": {
+   "Thermo Fisher Scientific": [
+    "thermo fisher",
+    "thermofisher",
+    "thermo scientific",
+    "thermo",
+    "invitrogen",
+    "life technologies",
+    "ebioscience",
+    "molecular probes",
+    "fisher scientific",
+    "pierce"
+   ],
+   "Abcam": [
+    "abcam"
+   ],
+   "Bio-Techne": [
+    "bio-techne",
+    "biotechne",
+    "r&d systems",
+    "r & d systems",
+    "novus"
+   ],
+   "GeneTex": [
+    "genetex"
+   ],
+   "Proteintech": [
+    "proteintech",
+    "ptglab"
+   ],
+   "Cell Signaling Technology": [
+    "cell signaling",
+    "cell signalling",
+    "cell signal technology",
+    "cellsignal",
+    "cst"
+   ],
+   "New England Biolabs": [
+    "new england biolabs"
+   ],
+   "Aviva Systems Biology": [
+    "aviva"
+   ],
+   "ABclonal": [
+    "abclonal"
+   ],
+   "DSHB": [
+    "dshb",
+    "developmental studies hybridoma"
+   ],
+   "MilliporeSigma": [
+    "milliporesigma",
+    "millipore",
+    "sigma-aldrich",
+    "sigma aldrich",
+    "sigma",
+    "merck",
+    "chemicon",
+    "upstate"
+   ],
+   "ABCD Antibodies": [
+    "abcd antibodies"
+   ],
+   "Abnova": [
+    "abnova"
+   ],
+   "Synaptic Systems": [
+    "synaptic systems",
+    "sysy"
+   ],
+   "Institute for Protein Innovation": [
+    "institute for protein innovation"
+   ],
+   "Abbexa": [
+    "abbexa"
+   ],
+   "BioLegend": [
+    "biolegend"
+   ],
+   "Santa Cruz Biotechnology": [
+    "santa cruz"
+   ],
+   "Atlas Antibodies": [
+    "atlas antibodies"
+   ],
+   "BD Biosciences": [
+    "bd biosciences",
+    "bd pharmingen",
+    "pharmingen",
+    "becton dickinson",
+    "bd"
+   ],
+   "Miltenyi": [
+    "miltenyi"
+   ],
+   "Jackson ImmunoResearch": [
+    "jackson immunoresearch",
+    "jackson"
+   ],
+   "Agilent": [
+    "agilent",
+    "dako"
+   ],
+   "Bethyl": [
+    "bethyl"
+   ],
+   "Enzo": [
+    "enzo"
+   ],
+   "Rockland": [
+    "rockland"
+   ],
+   "Vector Laboratories": [
+    "vector laboratories"
+   ],
+   "Bio-Rad": [
+    "bio-rad",
+    "biorad",
+    "abd serotec"
+   ],
+   "Sino Biological": [
+    "sino biological"
+   ],
+   "Boster": [
+    "boster"
+   ],
+   "Affinity Biosciences": [
+    "affinity biosciences"
+   ],
+   "Elabscience": [
+    "elabscience"
+   ],
+   "HUABIO": [
+    "huabio"
+   ],
+   "Zen-Bioscience": [
+    "zen-bio",
+    "zenbio"
+   ],
+   "Bioss": [
+    "bioss"
+   ],
+   "Beyotime": [
+    "beyotime"
+   ],
+   "Wanleibio": [
+    "wanleibio"
+   ],
+   "Servicebio": [
+    "servicebio"
+   ],
+   "Biorbyt": [
+    "biorbyt"
+   ],
+   "Leica": [
+    "leica",
+    "novocastra"
+   ],
+   "Roche": [
+    "roche",
+    "ventana"
+   ],
+   "Tonbo": [
+    "tonbo"
+   ]
+  },
+  "capitalised": [
+   "aviva",
+   "bd",
+   "bioss",
+   "cst",
+   "enzo",
+   "jackson",
+   "leica",
+   "merck",
+   "novus",
+   "pierce",
+   "roche",
+   "sigma",
+   "thermo",
+   "upstate"
+  ],
+  "upper": [
+   "bd",
+   "cst"
+  ],
+  "sold_by": {
+   "Atlas Antibodies": [
+    "MilliporeSigma"
+   ],
+   "Cell Signaling Technology": [
+    "New England Biolabs"
+   ]
+  },
+  "pierce_reagent": "\\s+(?:IP|RIPA|BCA|ECL|protease|phosphatase|lysis)\\b"
+ },
+ "cases": [
+  {
+   "name": "another company in the reagent's own brackets",
+   "text": "Cells were stained with APC anti-mouse CD86 (BioLegend, Cat# 105011) for 30 min.",
+   "page": null,
+   "number": "105011",
+   "record": {
+    "s": "Synaptic Systems",
+    "g": "SYT1",
+    "cl": "41.1"
+   },
+   "expect": "another_supplier"
+  },
+  {
+   "name": "another company named after the bracket",
+   "text": "Then anti-CD86 antibody (cat# 105011) were purchased from BioLegend (USA).",
+   "page": null,
+   "number": "105011",
+   "record": {
+    "s": "Synaptic Systems",
+    "g": "SYT1",
+    "cl": "41.1"
+   },
+   "expect": "another_supplier"
+  },
+  {
+   "name": "no company nearby, and the page never names ours",
+   "text": "CD86 (Clone: GL-1, Catalog: 105011) was used at 1:100.",
+   "page": "CD86 (Clone: GL-1, Catalog: 105011) was used at 1:100. All flow antibodies were from BioLegend.",
+   "number": "105011",
+   "record": {
+    "s": "Synaptic Systems",
+    "g": "SYT1",
+    "cl": "41.1"
+   },
+   "expect": "article_never_names_it"
+  },
+  {
+   "name": "a neighbour's company outside the number's own brackets",
+   "text": "Antibodies against LAMP1 (ab24170, Abcam), GR (#12041) and Rab7 (#9367) came from Cell Signaling Technology.",
+   "page": null,
+   "number": "12041",
+   "record": {
+    "s": "Cell Signaling Technology",
+    "g": "NR3C1",
+    "cl": "D6H2L"
+   },
+   "expect": null
+  },
+  {
+   "name": "a table row with its cells run together",
+   "text": "Rab7Cell Signaling TechnologyCat# 12041, RRID: AB_1904103GM130BD BiosciencesCat",
+   "page": null,
+   "number": "12041",
+   "record": {
+    "s": "Cell Signaling Technology",
+    "g": "NR3C1",
+    "cl": "D6H2L"
+   },
+   "expect": null
+  },
+  {
+   "name": "the company's name without its space",
+   "text": "anti-GR (No. 12041) from CellSignaling Technology.",
+   "page": null,
+   "number": "12041",
+   "record": {
+    "s": "Cell Signaling Technology",
+    "g": "NR3C1",
+    "cl": "D6H2L"
+   },
+   "expect": null
+  },
+  {
+   "name": "an author's variant spelling",
+   "text": "GR (#12041, 1:1000, Cell Signal Technology, MA, USA) was used.",
+   "page": null,
+   "number": "12041",
+   "record": {
+    "s": "Cell Signaling Technology",
+    "g": "NR3C1",
+    "cl": "D6H2L"
+   },
+   "expect": null
+  },
+  {
+   "name": "the company after the bracket, and an abbreviation's full stop",
+   "text": "PARP (1:1000, cat. 12041) from Cell Signaling Technology, and caspase from Abcam.",
+   "page": null,
+   "number": "12041",
+   "record": {
+    "s": "Cell Signaling Technology",
+    "g": "NR3C1",
+    "cl": "D6H2L"
+   },
+   "expect": null
+  },
+  {
+   "name": "a distributor",
+   "text": "GR (#12041, New England Biolabs, Frankfurt, Germany) was used.",
+   "page": null,
+   "number": "12041",
+   "record": {
+    "s": "Cell Signaling Technology",
+    "g": "NR3C1",
+    "cl": "D6H2L"
+   },
+   "expect": null
+  },
+  {
+   "name": "a gene alias is enough where no company is named",
+   "text": "Synaptotagmin-1 was detected with antibody 105011 at 1:1000.",
+   "page": null,
+   "number": "105011",
+   "record": {
+    "s": "Synaptic Systems",
+    "g": "SYT1",
+    "cl": "41.1"
+   },
+   "expect": null
+  },
+  {
+   "name": "a previous sentence's company is not the clause",
+   "text": "Antibodies were from R&D Systems, MN, United States. GR (cat#12041) and actin.",
+   "page": "Antibodies were from R&D Systems, MN, United States. GR (cat#12041) and actin. Other antibodies were from Cell Signaling Technology.",
+   "number": "12041",
+   "record": {
+    "s": "Cell Signaling Technology",
+    "g": "NR3C1",
+    "cl": "D6H2L"
+   },
+   "expect": null
+  },
+  {
+   "name": "an ordinary word is not a company",
+   "text": "The sigma receptor and GR (12041) were blotted with antibodies from Cell Signaling.",
+   "page": null,
+   "number": "12041",
+   "record": {
+    "s": "Cell Signaling Technology",
+    "g": "NR3C1",
+    "cl": "D6H2L"
+   },
+   "expect": null
+  },
+  {
+   "name": "a prefixed code is one company's whatever the text says",
+   "text": "p62 (Invitrogen, 18420-1-AP) at 1:1000.",
+   "page": null,
+   "number": "18420-1-AP",
+   "record": {
+    "s": "Proteintech",
+    "g": "SQSTM1",
+    "cl": ""
+   },
+   "expect": null
+  }
+ ]
+}

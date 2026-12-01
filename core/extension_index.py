@@ -39,6 +39,7 @@ from pipeline.models import (Antibody as PipelineAntibody, PublicationImage,
 from pipeline.public import public_gene_names
 
 from . import target_confusions
+from .europepmc_annotations import supplier_payload as _supplier_payload
 
 from .recommendations import (APPLICATION_SCOPE as _R_APPLICATION_SCOPE,
                               CONDITIONS_QUALIFIER as _R_CONDITIONS,
@@ -462,6 +463,14 @@ def build_index(aliases=None):
         'qualifier_words': {code: clause
                             for code, (clause, _) in _R_QUALIFIER_CODES.items()},
         'limited_support_note': _R_LIMITED_NOTE,
+        # Which company a printed name is, for the rule that refuses an
+        # all-digit catalogue number another supplier's product also carries
+        # (Synaptic Systems' SYT1 antibody and BioLegend's anti-mouse CD86 are
+        # both 105011). The list is `europepmc_annotations.SUPPLIER_SPELLINGS`,
+        # so the annotations and the extension refuse from one copy; a build
+        # that predates the key ignores it, and a build given an index without
+        # it applies no new rule rather than a half one.
+        'supplier_spellings': _supplier_payload(),
         'genes': genes,
         'aliases': aliases or {},
         'antibodies': antibodies,

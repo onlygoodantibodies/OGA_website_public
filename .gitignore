@@ -91,3 +91,7 @@ europepmc_annotations/
 
 # outputs of bin/wb_rating/kit.py when run inside the repo
 bin/wb_rating/work/
+
+# Paper figures: the local SQLite copy, rebuilt from the committed snapshot.
+figures/build/
+figures/dist/

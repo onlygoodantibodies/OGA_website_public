@@ -71,6 +71,13 @@ RULES: list[tuple[str, str, str]] = [
     ("data.json", DROP,
      "DB dump: 8 users with hashes, 102 session rows, 4 certificates naming "
      "learners and their scores."),
+    ("figures/snapshot/", DROP,
+     "The paper figures' snapshot of the whole pipeline database: unpublished "
+     "results, and lab members' names on records. Same class as access_csvs/."),
+    ("figures/", DROP,
+     "The resource paper's figures, legends and build scripts, until the paper "
+     "is out: an unpublished manuscript, and Figure 4 draws a manufacturer's "
+     "pre-release results from the portal. Ship by exact path once published."),
     ("dump.sql", DROP, "DB dump -- password hashes."),
     ("fixed_dump.sql", DROP, "DB dump -- password hashes."),
     ("docs/reference_sheets/", DROP,
@@ -162,6 +169,9 @@ RULES: list[tuple[str, str, str]] = [
      "Citation snapshot served publicly at /extension/citations.json."),
     ("core/data/title_normalisation_vectors.json", SHIP,
      "Shared test vectors both suites read."),
+    ("core/data/shared_number_vectors.json", SHIP,
+     "Shared test vectors both suites read: published-paper sentences and the "
+     "supplier spellings index.json already ships."),
     ("core/data/europepmc_ne_annotation_schema.json", SHIP,
      "Europe PMC's own published annotation schema, vendored so the test reads it."),
     ("core/data/europepmc_ne_annotation_schema_github.json", SHIP,

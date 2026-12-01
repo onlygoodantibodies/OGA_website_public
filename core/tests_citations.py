@@ -18,7 +18,7 @@ import json
 from pathlib import Path
 from unittest import mock
 
-from django.test import TestCase
+from django.test import SimpleTestCase, TestCase
 from django.urls import reverse
 
 from core import citations
@@ -204,3 +204,77 @@ class DoiResolutionTests(TestCase):
         from core.citations_doi import dois_from as _dois_from
         self.assertEqual(_dois_from({}), {})
         self.assertEqual(_dois_from({"resultList": None}), {})
+
+
+class BuildRefusesAnotherSuppliersProductTests(SimpleTestCase):
+    """The join matched Synaptic Systems' SYT1 antibody 105011 to the only 105011
+    CiteAb holds, BioLegend's anti-mouse CD86, and served its papers as SYT1's.
+    And the 10 Oct join carries antibodies that are not public."""
+
+    def _join(self, path):
+        import sqlite3
+        c = sqlite3.connect(path)
+        c.executescript("""
+        CREATE TABLE run_meta (key TEXT PRIMARY KEY, value TEXT);
+        INSERT INTO run_meta VALUES ('citeab_updated_antibody_dataset', '2026-05-05');
+        CREATE TABLE antibody (oga_id INTEGER PRIMARY KEY, catalogue_number TEXT, rrid TEXT,
+                               supplier TEXT, gene_name TEXT);
+        CREATE TABLE citeab_product (citeabid INTEGER PRIMARY KEY, name TEXT, company TEXT,
+                                     gene_name TEXT);
+        CREATE TABLE citeab_match (oga_id INTEGER, citeabid INTEGER, is_preferred INTEGER,
+                                   supplier_agrees INTEGER, gene_agrees INTEGER);
+        CREATE TABLE publication (citeab_publication_id INTEGER PRIMARY KEY, pubmedid TEXT,
+                                  pprid TEXT, title TEXT, published_year TEXT);
+        CREATE TABLE citation (citeabid INTEGER, citeab_publication_id INTEGER);
+        CREATE TABLE citation_application (citeabid INTEGER, citeab_publication_id INTEGER,
+                                           token TEXT, oga_application TEXT, confidence TEXT);
+        CREATE TABLE deleted_citation (citeabid INTEGER, pubmedid TEXT);
+        CREATE TABLE assessment (oga_id INTEGER, application TEXT, tier TEXT);
+        INSERT INTO antibody VALUES
+          (1, '105011', 'AB_887832', 'Synaptic Systems', 'SYT1'),
+          (2, '700712', 'AB_2532340', 'Thermo Fisher Scientific', 'MAP1LC3B'),
+          (3, '12041', 'AB_2631286', 'Cell Signaling Technology', 'NR3C1'),
+          (4, 'ab175373', 'AB_2716562', 'Abcam', 'SLC27A2'),
+          (5, 'ab1', 'AB_1', 'Abcam', 'TP53');
+        INSERT INTO citeab_product VALUES
+          (10, 'APC anti-mouse CD86 [GL-1]', 'BioLegend', 'Cd86'),
+          (20, 'LC3B Recombinant Rabbit Monoclonal', 'Invitrogen Antibodies', 'MAP1LC3B2'),
+          (30, 'GR (D6H2L)', 'Cell Signaling Technology', 'NR3C1'),
+          (40, 'Anti-FATP2', 'Abcam', 'SLC27A2'),
+          (50, 'Anti-p53', 'Abcam', 'TP53');
+        INSERT INTO citeab_match VALUES (1, 10, 1, 0, 0), (2, 20, 1, 0, 0), (3, 30, 1, 1, 1),
+                                        (4, 40, 1, 1, 1), (5, 50, 1, 1, 1);
+        INSERT INTO publication VALUES (100, '111', '', 'Macrophages in tumours', '2020'),
+                                       (200, '222', '', 'Autophagy in neurons', '2021'),
+                                       (300, '333', '', 'Glucocorticoid signalling', '2022'),
+                                       (400, '444', '', 'Fatty acid transport', '2022'),
+                                       (500, '555', '', 'p53 in cancer', '2022');
+        INSERT INTO citation VALUES (10, 100), (20, 200), (30, 300), (40, 400), (50, 500);
+        INSERT INTO citation_application VALUES (10, 100, 'FC', 'FC', 'exact'),
+          (20, 200, 'WB', 'WB', 'exact'), (30, 300, 'WB', 'WB', 'exact'),
+          (40, 400, 'WB', 'WB', 'exact'), (50, 500, 'WB', 'WB', 'exact');
+        INSERT INTO assessment VALUES (3, 'WB', 'Supportive'), (4, 'WB', 'not on public site'),
+                                      (5, 'WB', 'not yet public');
+        """)
+        c.commit()
+        c.close()
+
+    def test_the_wrong_product_and_the_unpublished_antibodies_are_left_out(self):
+        import tempfile
+        from io import StringIO
+        from django.core.management import call_command
+        with tempfile.TemporaryDirectory() as tmp:
+            db, out = Path(tmp) / "join.sqlite", Path(tmp) / "papers.json"
+            self._join(db)
+            log = StringIO()
+            call_command("build_citation_index", str(db), "--out", str(out), stdout=log)
+            artefact = json.loads(out.read_text())
+        # Kept: CST's own product, and Thermo's under its Invitrogen brand even
+        # though CiteAb's gene reads MAP1LC3B2 and the join's supplier flag says no.
+        self.assertEqual(sorted(artefact["rrids"]), ["AB_2532340", "AB_2631286"])
+        self.assertEqual(artefact["counts"]["pairs_refused_another_suppliers_product"], 1)
+        self.assertEqual(artefact["counts"]["pairs_left_out_unpublished"], 2)
+        self.assertIn("Synaptic Systems 105011 (SYT1) -> BioLegend", log.getvalue())
+
+    def test_the_shipped_artefact_carries_no_cd86_papers_as_syt1(self):
+        self.assertNotIn("AB_887832", citations.load()["rrids"])

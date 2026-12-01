@@ -342,12 +342,12 @@ gene:{ sect:"target", render:function(){
   return {
   eyebrow:"Your target",
   q:"Which protein are you validating an antibody for?",
-  sub:"Enter the gene symbol — we'll map it (UniProt), check the OGA database, and surface our recommended antibodies for you.",
+  sub:"Enter the gene symbol — we'll map it (UniProt), check the OGA database, and show the antibodies OGA's characterisation data supports.",
   body:
    "<div class='info'><div class='h'>Choosing the antibody — prefer recombinant</div>"+
    "Where you have a choice, prefer <b>recombinant → monoclonal → polyclonal</b>. Recombinants gave the best "+
    "batch-to-batch reproducibility in the "+link(L.elife,"eLife testing data")+". Enter your target and we'll "+
-   "show what OGA already recommends.</div>",
+   "show what OGA's characterisation data already supports.</div>",
   custom:function(root){
     var opts = GENES.slice(0,600).map(function(g){return '<option value="'+esc(g)+'">';}).join("");
     root.appendChild(el(
@@ -406,11 +406,11 @@ gene:{ sect:"target", render:function(){
       if(A.oga && A.oga.in_dataset){
         var rec=A.oga.recommended||{}, parts=[];
         ["WB","IP","IF","FC"].forEach(function(k){ if(rec[k]) parts.push(rec[k]+" "+k); });
-        var recTxt = parts.length ? (' — <b>'+parts.join(", ")+'</b> recommended') : '';
+        var recTxt = parts.length ? (' — <b>'+parts.join(", ")+'</b> supportive') : '';
         h+='<div class="info"><div class="h">✓ In the OGA database'+recTxt+'</div>'+
-           'Knockout-controlled characterisation for '+esc(A.oga.canonical)+'. Start from our tested, '+
-           'recommended antibodies rather than screening from scratch — '+
-           link(A.oga.gene_page_url,"open the data & recommended antibodies")+'.</div>';
+           'Knockout-controlled characterisation for '+esc(A.oga.canonical)+'. Start from the antibodies '+
+           'with supportive data rather than screening from scratch — '+
+           link(A.oga.gene_page_url,"open the characterisation data")+'.</div>';
       } else if(A.oga){
         h+='<div class="info amber"><div class="h">Not yet in OGA — start from a recombinant</div>'+
            'Not a verdict on the gene. Our steer: prefer a <b>recombinant</b> antibody (best batch-to-batch '+
@@ -769,9 +769,9 @@ function buildProtocol(){
   var recN=(A.oga && A.oga.recommended && recKey) ? (A.oga.recommended[recKey]||0) : 0;
   var ogaLead="";
   if(A.oga && A.oga.in_dataset){
-    if(recN) ogaLead="OGA already has <b>"+recN+" recommended antibod"+(recN==1?"y":"ies")+"</b> for "+esc(A.oga.canonical)+" in "+esc(appName(A.application))+" — start there; you may not need to screen from scratch. "+link(A.oga.gene_page_url,"See the data")+".";
+    if(recN) ogaLead="OGA has <b>"+recN+" antibod"+(recN==1?"y":"ies")+" with supportive data</b> for "+esc(A.oga.canonical)+" in "+esc(appName(A.application))+" — start there; you may not need to screen from scratch. "+link(A.oga.gene_page_url,"See the data")+".";
     else ogaLead=esc(A.oga.canonical)+" is in the OGA knockout-controlled dataset — start from "+link(A.oga.gene_page_url,"the characterisation data")+" before making your own controls.";
-    guide("Gene is in the OGA dataset — start from the OGA-tested/recommended antibody for this technique rather than screening from scratch.");
+    guide("Gene is in the OGA dataset — start from an antibody with supportive OGA data for this technique rather than screening from scratch.");
   }
 
   guide("Approach follows the OGA two-stage model: a positive control (can the antibody detect the target when it's present?), then a negative / selectivity control (does the signal disappear when the target is absent or reduced, in your actual sample?). Match the approach to the target, the available cells, and your resources.");

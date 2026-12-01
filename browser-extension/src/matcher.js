@@ -337,6 +337,167 @@
   }
 
   /**
+   * AN ALL-DIGIT NUMBER IS ANYBODY'S (0.4.3).
+   *
+   * Synaptic Systems' SYT1 antibody and BioLegend's anti-mouse CD86 are both
+   * `105011`, and "APC anti-mouse CD86 (BioLegend, Cat# 105011)" drew the SYT1
+   * card — Supportive in WB, IP and flow — on every macrophage paper that
+   * printed it. A prefixed code (`ab166610`, `10374-2-AP`) belongs to one
+   * supplier by its shape; a bare number belongs to whoever's numbering reaches
+   * it. So an all-digit catalogue number or clone is refused where:
+   *
+   *   its own clause names another supplier and not its own, or
+   *   the page never names its supplier, its gene (or an alias) or its clone.
+   *
+   * The same rule, in the same words, as `core/europepmc_annotations.py::
+   * shared_number_refusal`, and the spellings come from there too: the index
+   * ships them as `supplier_spellings`, so there is one list. An index without
+   * the key (one cached before 0.4.3's deploy) applies neither rule rather than
+   * half of one. `core/data/shared_number_vectors.json` is read by both suites.
+   */
+  const CLAUSE_END_SRC =
+    ";|(?<![A-Za-z]\\.[A-Za-z])(?<!\\bcat)(?<!\\bCat)(?<!\\bno)(?<!\\bNo)(?<!\\bnos)(?<!\\bNos)" +
+    "(?<!\\bInc)(?<!\\bLtd)(?<!\\bCo)(?<!\\bco)(?<!\\bref)(?<!\\bcf)(?<!\\bvs)(?<!\\bapprox)\\.\\s";
+  const JOINED_RE = /\s(?:and|or|as well as|while)\s/;
+  const CLAUSE_REACH = 300;
+
+  function prepareSuppliers(raw) {
+    if (!raw || !raw.spellings) return null;
+    const capitalised = new Set(raw.capitalised || []);
+    const upper = new Set(raw.upper || []);
+    const toSupplier = new Map();
+    for (const [supplier, spellings] of Object.entries(raw.spellings)) {
+      for (const spelling of spellings) toSupplier.set(spelling, supplier);
+    }
+    const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const pattern = (spelling) => {
+      const body = spelling.split(" ").map(escape).join("\\s*");
+      if (spelling.length > 6 && !capitalised.has(spelling)) return body;
+      return "(?<![A-Za-z0-9])" + body + "(?![A-Za-z0-9])";
+    };
+    const ordered = [...toSupplier.keys()].sort((a, b) => b.length - a.length);
+    const soldBy = new Map(Object.entries(raw.sold_by || {}).map(([k, v]) => [k, new Set(v)]));
+    return {
+      re: new RegExp(ordered.map(pattern).join("|"), "gi"),
+      toSupplier, capitalised, upper, soldBy,
+      pierce: raw.pierce_reagent ? new RegExp("^" + raw.pierce_reagent, "i") : null,
+      bare: new Map(ordered.map((s) => [s.replace(/ /g, ""), s])),
+    };
+  }
+
+  function suppliersNamed(text, sup) {
+    const out = new Set();
+    if (!sup || !text) return out;
+    sup.re.lastIndex = 0;
+    let m;
+    while ((m = sup.re.exec(text)) !== null) {
+      const printed = m[0];
+      let spelling = printed.toLowerCase().replace(/\s+/g, " ");
+      if (!sup.toSupplier.has(spelling)) spelling = sup.bare.get(spelling.replace(/ /g, "")) || spelling;
+      if (!sup.toSupplier.has(spelling)) continue;
+      if (sup.upper.has(spelling) && printed !== printed.toUpperCase()) continue;
+      if (sup.capitalised.has(spelling) && printed[0] !== printed[0].toUpperCase()) continue;
+      if (spelling === "pierce" && sup.pierce && sup.pierce.test(text.slice(m.index + printed.length))) continue;
+      out.add(sup.toSupplier.get(spelling));
+    }
+    return out;
+  }
+
+  function owns(supplier, named, sup) {
+    if (named.has(supplier)) return true;
+    const by = sup.soldBy.get(supplier);
+    return Boolean(by && [...by].some((s) => named.has(s)));
+  }
+
+  function isSharedShape(token) {
+    return /^\d+$/.test(normaliseIdentifier(token).replace(/[^A-Za-z0-9]/g, ""));
+  }
+
+  function clauseEndRe(flags) { return new RegExp(CLAUSE_END_SRC, flags); }
+
+  function lastStop(s, chars) {
+    let best = -1;
+    for (const c of chars) best = Math.max(best, s.lastIndexOf(c));
+    const re = clauseEndRe("g");
+    let m;
+    while ((m = re.exec(s)) !== null) best = Math.max(best, m.index);
+    return best;
+  }
+
+  function firstStop(s, chars) {
+    const found = chars.map((c) => s.indexOf(c)).filter((i) => i !== -1);
+    const m = clauseEndRe("").exec(s);
+    if (m) found.push(m.index);
+    return found.length ? Math.min(...found) : s.length;
+  }
+
+  /** The text describing the reagent at `text[start:end]`; the same bounds as
+   *  `europepmc_annotations.reagent_clause`, within CLAUSE_REACH of the span. */
+  function reagentClause(text, start, end) {
+    const from = Math.max(0, start - CLAUSE_REACH);
+    const s = text.slice(from, Math.min(text.length, end + CLAUSE_REACH));
+    const a = start - from, b = end - from;
+    let depth = 0, opened = -1;
+    for (let i = a - 1; i >= 0; i--) {
+      if (s[i] === ")") depth++;
+      else if (s[i] === "(") {
+        if (depth === 0) { opened = i; break; }
+        depth--;
+      }
+    }
+    if (opened === -1) {
+      const head = s.slice(0, a);
+      let tail = s.slice(b);
+      tail = tail.slice(0, firstStop(tail, ["("]));
+      const joined = JOINED_RE.exec(tail);
+      return head.slice(lastStop(head, [")"]) + 1) + " " + (joined ? tail.slice(0, joined.index) : tail);
+    }
+    const head = s.slice(0, opened);
+    let innerHead = s.slice(opened, a);
+    const tail = s.slice(b);
+    const close = tail.indexOf(")");
+    const innerTail = close !== -1 ? tail.slice(0, close) : tail;
+    let after = close !== -1 ? tail.slice(close + 1) : "";
+    if (clauseEndRe("").test(innerHead) || innerHead.includes(";")) {
+      innerHead = innerHead.slice(lastStop(innerHead, []) + 1);
+    }
+    const joined = JOINED_RE.exec(after);
+    if (joined) after = after.slice(0, joined.index);
+    return head.slice(lastStop(head, [")", ","]) + 1) + innerHead + " " + innerTail + " "
+      + after.slice(0, firstStop(after, [",", "("]));
+  }
+
+  function pageNames(record, page, index) {
+    const sup = index.suppliers;
+    if (owns(record.s || "", page.suppliers(), sup)) return true;
+    const names = [record.g, ...(index.aliasesOf.get(record.g) || [])];
+    if (record.cl && cloneIsDistinctive(record.cl)) names.push(record.cl);
+    const lowered = page.lowered();
+    return names.some((name) => name && new RegExp(
+      "(?<![a-z0-9])" + name.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(?![a-z0-9])"
+    ).test(lowered));
+  }
+
+  /** null, or why a hit on an all-digit number is another supplier's product. */
+  function sharedNumberRefusal(record, token, text, start, end, page, index) {
+    const sup = index.suppliers;
+    if (!sup || !record || !isSharedShape(token)) return null;
+    const named = suppliersNamed(reagentClause(text, start, end), sup);
+    if (named.size && !owns(record.s || "", named, sup)) return "another_supplier";
+    if (!pageNames(record, page, index)) return "article_never_names_it";
+    return null;
+  }
+
+  /** What the whole page names, worked out once per scan and only if asked. */
+  function pageFacts(pageText, index) {
+    let suppliers = null, lowered = null;
+    return {
+      suppliers: () => suppliers || (suppliers = suppliersNamed(pageText, index.suppliers)),
+      lowered: () => lowered === null ? (lowered = pageText.toLowerCase()) : lowered,
+    };
+  }
+
+  /**
    * Which applications are in play at a given offset. Looks in the enclosing
    * sentence first, then widens to a paragraph-sized window. Returns [] when
    * nothing is stated — the caller then falls back to a whole-antibody verdict.
@@ -965,9 +1126,13 @@
     return hit.status.level === "blue";      // no data on the antibody, but its target is characterised
   }
 
-  function findMentions(text, index, blocks, paper) {
+  function findMentions(text, index, blocks, paper, pageText) {
     const hits = [];
     const claimed = [];
+    // The whole page, for "does it name this antibody's supplier, gene or
+    // clone anywhere". A rescan of new nodes is given a subtree as `text`, so
+    // content.js passes the document's text separately.
+    const page = pageFacts(pageText == null ? text : pageText, index);
 
     function overlaps(start, end) {
       return claimed.some((r) => start < r[1] && end > r[0]);
@@ -1009,7 +1174,7 @@
       // Exact first, always: a stored number that really contains the character
       // still wins on its own form before the collapsed key is consulted.
       const collapsed = collapseIdentifier(token);
-      const rrid = index.catalogue[normaliseKey(key)]
+      let rrid = index.catalogue[normaliseKey(key)]
         || (collapsed && index.catalogueCollapsed
             ? index.catalogueCollapsed.get(collapsed) : undefined);
       // A declared-target notice is looked up in the SAME pass rather than in
@@ -1022,6 +1187,13 @@
       if (!rrid && !listed) continue;
       if (looksLikeMeasurement(text, start, end)) continue;
       if (isWeakIdentifier(key) && !hasContext(text, start, end)) continue;
+      // Another supplier's product carrying the same all-digit number: drop
+      // OUR record and let a declared-target notice, which has its own
+      // supplier gate, still stand.
+      if (rrid && sharedNumberRefusal(index.antibodies[rrid], token, text, start, end, page, index)) {
+        if (!listed) continue;
+        rrid = undefined;
+      }
 
       // The notice draws RED off a supplier's datasheet rather than off a
       // verdict, so it clears the higher bar the INFERRED marks clear and not
@@ -1093,6 +1265,7 @@
       if (!cloneIsDistinctive(key) && !/\bclone\b/i.test(text.slice(Math.max(0, start - 60), end + 20))) continue;
 
       const record = index.antibodies[rrid] || null;
+      if (sharedNumberRefusal(record, token, text, start, end, page, index)) continue;
       const hit = buildHit({ text, start, end, matched: token, rrid, record, index, blocks, paper, via: "clone" });
       if (!worthShowing(hit)) continue;
       claimed.push([start, end]);
@@ -1260,7 +1433,10 @@
 
     const aliasMap = new Map();
     const aliasCollapsed = new Map();
+    const aliasesOf = new Map();
     for (const [alias, gene] of Object.entries(raw.aliases || {})) {
+      if (!aliasesOf.has(gene)) aliasesOf.set(gene, []);
+      aliasesOf.get(gene).push(alias);
       aliasMap.set(normaliseKey(alias), gene);
       aliasCollapsed.set(normaliseKey(alias).replace(/[-\s_]/g, ""), gene);
     }
@@ -1336,7 +1512,8 @@
       catalogue: raw.catalogue || {},
       clones: raw.clones || {},
       catalogueCollapsed,
-      geneSet, geneMap, geneCollapsed, aliasMap, aliasCollapsed,
+      geneSet, geneMap, geneCollapsed, aliasMap, aliasCollapsed, aliasesOf,
+      suppliers: prepareSuppliers(raw.supplier_spellings),
     };
   }
 
@@ -1361,5 +1538,9 @@
     normaliseIdentifier,
     collapseIdentifier,
     normaliseRrid,
+    sharedNumberRefusal,
+    reagentClause,
+    suppliersNamed,
+    pageFacts,
   };
 })(typeof globalThis !== "undefined" ? globalThis : self);

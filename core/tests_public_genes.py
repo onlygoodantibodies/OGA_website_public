@@ -455,3 +455,36 @@ class TheHeadingNamesOnlyWhatWasImagedTests(TestCase):
         self.assertIn("1 MAPT antibody across WB and ICC-IF.", body)
         self.assertIn("antibodies tested across WB and ICC-IF.", body)
         self.assertNotIn("ICC-IF and FC", body)
+
+
+class TheReportLinkNamesItsJournalTests(TestCase):
+    """The banner's report button says which journal published the paper.
+
+    `Report.f1000_doi` holds the gene's journal article; C9orf72's is eLife,
+    and the page labelled it "F1000 Report" (28 Nov 2026)."""
+    databases = {"pipeline_db", "academy_db"}
+
+    def _label(self, **report):
+        from core.views import _get_report_link
+        from pipeline.models import Report
+        target = Target.objects.create(gene_name="C9orf72")
+        Report.objects.create(target=target, **report)
+        return _get_report_link(target)[1]
+
+    def test_an_elife_paper_is_called_one(self):
+        self.assertEqual(self._label(f1000_doi="https://doi.org/10.7554/eLife.48363"),
+                         "eLife Paper")
+
+    def test_an_f1000_paper_is_still_an_f1000_report(self):
+        self.assertEqual(self._label(
+            f1000_doi="https://doi.org/10.12688/f1000research.192373.1"),
+            "F1000 Report")
+
+    def test_another_publisher_is_named_generically(self):
+        self.assertEqual(self._label(
+            f1000_doi="https://doi.org/10.1371/journal.pbio.3003984"),
+            "Published Paper")
+
+    def test_zenodo_is_unchanged(self):
+        self.assertEqual(self._label(zenodo_doi="https://doi.org/10.5281/zenodo.1"),
+                         "Zenodo Report")

@@ -29,6 +29,7 @@ from collections import defaultdict
 
 from pipeline.models import (Antibody, CellLine, ExperimentSession, Report,
                              Target, TargetNomination)
+from pipeline.services import doi as doi_svc
 from pipeline.services import ko_validation
 from pipeline.services import session_board
 from pipeline.services.target_board import (APPLICATIONS, application_coverage,
@@ -177,7 +178,9 @@ def steps_for(target: Target) -> list[dict]:
 
     out.append(_step(
         "reported", "Reported", report,
-        ("Zenodo" if report and report.zenodo_doi else "F1000") if report else "",
+        (("Zenodo" if report.zenodo_doi
+          else doi_svc.journal(report.f1000_doi) or "Published")
+         if report else ""),
         "Not written up. A gene counts as completed once it has a Zenodo DOI or "
         "a published F1000 date — there is nothing to tick.",
         f"/pipeline/target/{pk}/"))

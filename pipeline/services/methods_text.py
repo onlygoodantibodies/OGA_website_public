@@ -103,7 +103,10 @@ _NOTES = [
     re.compile(r"\s*\blisted (?:in|under)\s+[^;()]*$", re.I),
     re.compile(r"\s*\((?:methods|text)\)|\s*\bper methods\b", re.I),
     re.compile(r"^\s*Table\s*\d+\s*(?:lists|:)?\s*", re.I),
-    re.compile(r"^\s*peroxidase[- ]conjugated(?:\s+secondary)?\s*:\s*", re.I),
+    re.compile(r"^\s*peroxidase[- ]conjugated(?:\s+secondary)?\s*:\s*", re.I),    # The report's own hedge, quoted by the extractor: "('unless otherwise
+    # stated')" has nothing to refer to once it is in somebody else's paper.
+    re.compile(r"\s*\(\s*['\u2018\u201c\"]?unless otherwise (?:stated|noted|indicated)"
+               r"['\u2019\u201d\"]?\s*\)", re.I),
 ]
 # Pointers into the report's own tables, legends and figures. Meaningful to
 # the person who extracted them; in somebody else's paper "(Fig 1A)" would
@@ -264,9 +267,29 @@ def _samples(cells: str) -> str:
     return "Samples" if re.search(r"medium|media|serum|tissue|brain|testis", cells, re.I) else "Lysates"
 
 
+_AMOUNT = re.compile(r"\d\s*(?:[µu]g|ng|mg)\b|^\s*~?\s*1\s*(?:[:/]|in\s)\s*\d", re.I)
+
+
+def _amount_and_when(dil: str) -> tuple[str, str]:
+    """``incubated 30 minutes on ice; 0.625 µg/mL`` → the amount and the
+    time, apart: the extraction put both in one box, in either order, and
+    "at incubated 30 minutes …" is what printing it whole gave."""
+    parts = [p.strip() for p in _top_split(dil, r";")]
+    amounts = [p for p in parts if _AMOUNT.search(p)]
+    if not amounts or len(amounts) == len(parts):
+        return dil, ""
+    rest = [re.sub(r"^(?:incubated|for)\s+", "", p, flags=re.I)
+            for p in parts if p not in amounts]
+    return "; ".join(amounts), "; ".join(r for r in rest if r)
+
+
 def _secondary(sec: str, dil: str, time_cond: str = "") -> str:
     if not (sec or dil):
         return ""
+    if dil:
+        dil, when_dil = _amount_and_when(dil)
+        if when_dil:
+            time_cond = "; ".join(t for t in (time_cond, when_dil) if t)
     how = ""
     if dil:
         how = f", {_used(dil)}" if _is_dilution(dil) else f" at {dil}"

@@ -172,7 +172,7 @@ def render_plan_pdf(rec, request):
         url = request.build_absolute_uri(oga.get("gene_page_url", ""))
         story.append(Spacer(1, 4))
         story.append(_p(f"✓ <b>{gene} is in the OGA knockout-controlled dataset.</b> Start from the "
-                        f"characterisation data and recommended antibodies: "
+                        f"antibodies its characterisation data supports: "
                         f'<a href="{url}" color="#1f6f54">{url}</a>', styles["body"]))
 
     # 2. Recommended protocol

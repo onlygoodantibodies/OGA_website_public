@@ -130,3 +130,20 @@ def display(value) -> str:
     if low.startswith("https://"):
         return text[len("https://"):]
     return text
+
+
+#: Who published a record, by the DOI's own prefix. The `f1000_doi` column holds
+#: the gene's journal article, and not every one is in F1000Research: C9orf72's
+#: is eLife (10.7554/eLife.48363), moved there from the Zenodo column on
+#: 28 Nov 2026, and the gene page labelled it "F1000 Report".
+_JOURNALS = (("10.12688/f1000research.", "F1000"),
+             ("10.7554/elife.", "eLife"),
+             ("10.5281/zenodo.", "Zenodo"))
+
+
+def journal(value) -> str:
+    """``"F1000"``, ``"eLife"`` or ``"Zenodo"`` for a stored DOI, or ``""``
+    when the prefix is none of those — a caller names it generically then,
+    rather than guessing a publisher."""
+    naked = _strip_prefix(str(value or "").strip()).lower()
+    return next((name for prefix, name in _JOURNALS if naked.startswith(prefix)), "")

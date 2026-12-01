@@ -777,3 +777,149 @@ class TheTextAroundASpanIsTheRecordsTextTests(SimpleTestCase):
         self.assertEqual(E.abstract_blocks(record), [
             ("Title", "Ca2+ and TARDBP in HAP1 cells"),
             ("Abstract", "Methods Blots used MAB7778. Next.")])
+
+
+SHARED_INDEX = {
+    "source": "https://onlygoodantibodies.co.uk",
+    "aliases": {"synaptotagmin-1": "SYT1"},
+    "antibodies": {
+        # Synaptic Systems' SYT1 antibody and BioLegend's anti-mouse CD86 are
+        # both 105011: the snapshot attributed the CD86 papers to SYT1.
+        "AB_887832": {"n": "105011", "g": "SYT1", "s": "Synaptic Systems", "cl": "41.1",
+                      "a": {"WB": 2, "IP": 2, "IF": 1, "FC": 2}},
+        "AB_2631286": {"n": "12041", "g": "NR3C1", "s": "Cell Signaling Technology",
+                       "cl": "D6H2L", "a": {"WB": 2, "IP": 0, "IF": 0, "FC": 2}},
+        "AB_2144452": {"n": "10374-2-AP", "g": "MMP7", "s": "Proteintech",
+                       "a": {"WB": 2, "IP": 2, "IF": 0, "FC": 0}},
+    },
+}
+
+
+def _article(*methods):
+    paras = "".join(f"<p>{m}</p>" for m in methods)
+    return ("<article><front><article-meta><title-group><article-title>Macrophages in "
+            "tumours</article-title></title-group></article-meta></front><body>"
+            f"<sec><title>Materials and methods</title>{paras}</sec></body></article>")
+
+
+def _marks(xml, *rrids):
+    reagents = E.reagents_for({r: {"applications": ["WB"]} for r in rrids}, SHARED_INDEX)
+    refused = []
+    anns, _ = E.annotate(E.sections_from_jats(xml), reagents, SHARED_INDEX["source"],
+                         refused=refused)
+    return [a["exact"] for a in anns], refused
+
+
+class AnotherSuppliersProductWithTheSameNumberIsNotMarkedTests(SimpleTestCase):
+    """The test bundle of 5 Nov 2026 linked 92 CD86 papers to SYT1's results.
+    A refused span is listed, never dropped in silence."""
+
+    def test_a_number_whose_clause_names_another_supplier_is_refused(self):
+        marks, refused = _marks(_article(
+            "Cells were stained with APC anti-mouse CD86 (BioLegend, Cat# 105011) and "
+            "anti-synaptotagmin-1 from Synaptic Systems for comparison."), "AB_887832")
+        self.assertEqual(marks, [])
+        self.assertEqual([r["reason"] for r in refused], ["another_supplier"])
+        self.assertIn("[105011]", refused[0]["context"])
+
+    def test_a_number_in_an_article_that_never_names_the_reagent_is_refused(self):
+        """No supplier in the clause at all — BioLegend is in another sentence."""
+        marks, refused = _marks(_article(
+            "CD86 (Clone: GL-1, Catalog: 105011) was used at 1:100.",
+            "All flow antibodies were from BioLegend."), "AB_887832")
+        self.assertEqual(marks, [])
+        self.assertEqual([r["reason"] for r in refused], ["article_never_names_it"])
+
+    def test_the_real_reagent_is_still_marked(self):
+        """A neighbour's supplier, outside the number's own brackets, is not the
+        number's: the Abcam is the LAMP1 antibody's."""
+        marks, refused = _marks(_article(
+            "Antibodies against LAMP1 (ab24170, Abcam), GR (#12041) and Rab7 (#9367) "
+            "came from Cell Signaling Technology."), "AB_2631286")
+        self.assertEqual(marks, ["12041"])
+        self.assertEqual(refused, [])
+
+    def test_naming_the_gene_or_an_alias_is_enough_where_no_supplier_is_named(self):
+        marks, _ = _marks(_article("Synaptotagmin-1 was detected with antibody 105011 at 1:1000."),
+                          "AB_887832")
+        self.assertEqual(marks, ["105011"])
+
+    def test_a_prefixed_code_belongs_to_one_supplier_and_is_not_asked(self):
+        """A paper that misnames the supplier still used the product its code names."""
+        marks, refused = _marks(_article("p62 (Invitrogen, 10374-2-AP) at 1:1000."), "AB_2144452")
+        self.assertEqual(marks, ["10374-2-AP"])
+        self.assertEqual(refused, [])
+
+    def test_an_rrid_is_never_refused(self):
+        marks, _ = _marks(_article("CD86 (BioLegend, RRID:AB_887832) at 1:100."), "AB_887832")
+        self.assertEqual(marks, ["RRID:AB_887832"])
+
+    def test_ordinary_words_are_not_suppliers(self):
+        self.assertEqual(E.suppliers_named("the sigma receptor in Pierce IP Lysis Buffer, bd"), set())
+        self.assertEqual(E.suppliers_named("Sigma-Aldrich, Invitrogen and BD Pharmingen"),
+                         {"MilliporeSigma", "Thermo Fisher Scientific", "BD Biosciences"})
+
+    def test_the_build_report_lists_each_refusal_under_its_article(self):
+        artefact = {"rrids": ["AB_887832"], "tokens": [], "papers": ["0:1"], "by_pmid": {"111": 0}}
+        xml = _article("Macrophages were stained with anti-CD86 (BioLegend, 105011) for 30 min.")
+
+        def search(pmids, email):
+            return {"111": {"pmcid": "PMC111", "open_access": True, "title": "T", "abstract": "A"}}
+
+        with tempfile.TemporaryDirectory() as tmp:
+            rows, report = E.build(artefact, SHARED_INDEX, "oga", E.Cache(tmp), search=search,
+                                   fetch=lambda pmcid, email: xml, sleep=lambda s: None,
+                                   preprint_search=lambda ids, e: {})
+        self.assertEqual(rows, [])
+        self.assertEqual([(r["id"], r["reason"]) for r in report["refused_spans"]],
+                         [("PMC111", "another_supplier")])
+        lines = []
+        E.print_report(report, say=lambda *a, **k: lines.append(" ".join(map(str, a))))
+        self.assertTrue(any("spans refused" in line and "1" in line for line in lines), lines)
+
+    def test_what_real_methods_sections_print_is_still_read_as_the_supplier(self):
+        """From the 5 Nov bundle's refusals, re-checked by hand: each of these is
+        Cell Signaling's antibody, and each was refused before the spelling and
+        the clause were widened."""
+        for text in (
+                "Rab7Cell Signaling TechnologyCat# 12041, RRID: AB_1904103GM130BD BiosciencesCat",
+                "anti-GR (No. 12041) from CellSignaling Technology.",
+                "GR (#12041, 1:1000, Cell Signal Technology, MA, USA) was used.",
+                "PARP (1:1000, cat. 12041) from Cell Signaling Technology, and caspase from Abcam.",
+                "GR (#12041, New England Biolabs, Frankfurt, Germany) was used."):
+            with self.subTest(text=text):
+                marks, refused = _marks(_article(text), "AB_2631286")
+                self.assertEqual(marks, ["12041"], refused)
+
+    def test_a_previous_sentence_or_a_later_reagent_is_not_the_clause(self):
+        s = "Antibodies were from R&D Systems, MN, United States. GR (cat#12041) and actin."
+        i = s.index("12041")
+        self.assertEqual(E.suppliers_named(E.reagent_clause(s, i, i + 5)), set())
+
+
+class TheExtensionAndTheAnnotationsRefuseTheSameNumbersTests(SimpleTestCase):
+    """`core/data/shared_number_vectors.json` is read by this suite and by
+    `browser-extension/test/matcher.test.mjs`, so the all-digit rule cannot
+    drift between the two tools. Its spellings are what `index.json` ships."""
+
+    VECTORS = json.loads((Path(E.__file__).resolve().parent / "data" /
+                          "shared_number_vectors.json").read_text())
+
+    def test_the_spellings_in_the_file_are_the_ones_shipped(self):
+        self.assertEqual(self.VECTORS["supplier_spellings"], E.supplier_payload())
+
+    def test_every_vector(self):
+        aliases = {}
+        for alias, gene in self.VECTORS["aliases"].items():
+            aliases.setdefault(gene, []).append(alias)
+        for case in self.VECTORS["cases"]:
+            with self.subTest(case=case["name"]):
+                r = case["record"]
+                reagent = {"supplier": r["s"], "gene": r["g"], "clone": r["cl"],
+                           "gene_names": aliases.get(r["g"], []), "rrid": "AB_0",
+                           "catalogue": case["number"]}
+                text = case["text"]
+                start = text.index(case["number"])
+                got = E.shared_number_refusal(reagent, text, start, start + len(case["number"]),
+                                              case["page"] or text)
+                self.assertEqual(got, case["expect"])

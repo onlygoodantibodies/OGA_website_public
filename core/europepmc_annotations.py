@@ -289,6 +289,251 @@ def is_distinctive_clone(clone):
 
 
 # ---------------------------------------------------------------------------
+# A number two suppliers share.
+#
+# The snapshot joins CiteAb to OGA on catalogue number, and an all-digit number
+# belongs to nobody by its shape: Synaptic Systems' SYT1 antibody and
+# BioLegend's anti-mouse CD86 are both ``105011``. The join took the CD86
+# papers for SYT1, and the test bundle of 5 Nov 2026 carried 108 marks in 92
+# articles linking a macrophage stain to SYT1's results — every one of them
+# printing "BioLegend" beside the number or nowhere naming Synaptic Systems or
+# SYT1 at all. A prefixed code (``ab166610``, ``10374-2-AP``, ``sc-126``)
+# belongs to one supplier by its shape, so only the all-digit kind is asked.
+# Two questions, because each catches what the other cannot:
+#
+# * **the reagent's own clause names another supplier, and not its own** —
+#   ``CD86 (BioLegend, 105011)``;
+# * **the article never names the supplier, the gene or the clone** —
+#   ``CD86 (Clone: GL-1, Catalog: 105011)``, with BioLegend two sentences away.
+#
+# A refused span is counted and listed in the report, never dropped in silence.
+# ---------------------------------------------------------------------------
+
+#: Supplier -> the spellings a methods section uses for it, brands included,
+#: so Invitrogen is Thermo Fisher and R&D Systems is Bio-Techne. Suppliers OGA
+#: holds nothing from are listed too: their name can only ever contradict.
+SUPPLIER_SPELLINGS = {
+    "Thermo Fisher Scientific": ("thermo fisher", "thermofisher", "thermo scientific", "thermo",
+                                 "invitrogen", "life technologies", "ebioscience",
+                                 "molecular probes", "fisher scientific", "pierce"),
+    "Abcam": ("abcam",),
+    "Bio-Techne": ("bio-techne", "biotechne", "r&d systems", "r & d systems", "novus"),
+    "GeneTex": ("genetex",),
+    "Proteintech": ("proteintech", "ptglab"),
+    "Cell Signaling Technology": ("cell signaling", "cell signalling", "cell signal technology",
+                                  "cellsignal", "cst"),
+    "New England Biolabs": ("new england biolabs",),
+    "Aviva Systems Biology": ("aviva",),
+    "ABclonal": ("abclonal",),
+    "DSHB": ("dshb", "developmental studies hybridoma"),
+    "MilliporeSigma": ("milliporesigma", "millipore", "sigma-aldrich", "sigma aldrich", "sigma",
+                       "merck", "chemicon", "upstate"),
+    "ABCD Antibodies": ("abcd antibodies",),
+    "Abnova": ("abnova",),
+    "Synaptic Systems": ("synaptic systems", "sysy"),
+    "Institute for Protein Innovation": ("institute for protein innovation",),
+    "Abbexa": ("abbexa",),
+    "BioLegend": ("biolegend",),
+    "Santa Cruz Biotechnology": ("santa cruz",),
+    "Atlas Antibodies": ("atlas antibodies",),
+    "BD Biosciences": ("bd biosciences", "bd pharmingen", "pharmingen", "becton dickinson", "bd"),
+    "Miltenyi": ("miltenyi",),
+    "Jackson ImmunoResearch": ("jackson immunoresearch", "jackson"),
+    "Agilent": ("agilent", "dako"),
+    "Bethyl": ("bethyl",),
+    "Enzo": ("enzo",),
+    "Rockland": ("rockland",),
+    "Vector Laboratories": ("vector laboratories",),
+    "Bio-Rad": ("bio-rad", "biorad", "abd serotec"),
+    "Sino Biological": ("sino biological",),
+    "Boster": ("boster",),
+    "Affinity Biosciences": ("affinity biosciences",),
+    "Elabscience": ("elabscience",),
+    "HUABIO": ("huabio",),
+    "Zen-Bioscience": ("zen-bio", "zenbio"),
+    "Bioss": ("bioss",),
+    "Beyotime": ("beyotime",),
+    "Wanleibio": ("wanleibio",),
+    "Servicebio": ("servicebio",),
+    "Biorbyt": ("biorbyt",),
+    "Leica": ("leica", "novocastra"),
+    "Roche": ("roche", "ventana"),
+    "Tonbo": ("tonbo",),
+}
+#: Spellings that are also ordinary words or acronyms: a supplier only when
+#: capitalised (``BD`` and ``CST`` in capitals), so "sigma receptor" is not Sigma.
+_SPELLINGS_CAPITALISED = frozenset({
+    "bd", "cst", "sigma", "pierce", "enzo", "jackson", "roche", "leica", "merck", "thermo",
+    "bioss", "aviva", "upstate", "novus"})
+_SPELLINGS_UPPER = frozenset({"bd", "cst"})
+#: "Pierce IP Lysis Buffer" is a buffer, not an antibody's supplier.
+_PIERCE_REAGENT_RE = re.compile(r"\s+(?:IP|RIPA|BCA|ECL|protease|phosphatase|lysis)\b", re.I)
+#: One company selling another's catalogue under its own name: Sigma sells
+#: Atlas Antibodies' HPA codes as Prestige Antibodies, and New England Biolabs
+#: is Cell Signaling's distributor in Europe ("PLCγ2 (#3872, New England
+#: Biolabs, Frankfurt)").
+SOLD_BY = {"Atlas Antibodies": frozenset({"MilliporeSigma"}),
+           "Cell Signaling Technology": frozenset({"New England Biolabs"})}
+
+_SPELLING_TO_SUPPLIER = {spelling: supplier for supplier, spellings in SUPPLIER_SPELLINGS.items()
+                         for spelling in spellings}
+
+
+def _spelling_pattern(spelling):
+    """A spelling as a pattern. A table's cells arrive run together
+    (``RAB7ACell SignalingCat# 9367``) and authors drop the space
+    (``CellSignaling``), so a long spelling needs no word break around it and
+    none inside it; a short or ordinary-word one keeps both edges, or ``cst``
+    would be found inside a word."""
+    body = r"\s*".join(re.escape(word) for word in spelling.split(" "))
+    if len(spelling) > 6 and spelling not in _SPELLINGS_CAPITALISED:
+        return body
+    return r"(?<![A-Za-z0-9])" + body + r"(?![A-Za-z0-9])"
+
+
+_SUPPLIER_RE = re.compile("|".join(
+    _spelling_pattern(spelling)
+    for spelling in sorted(_SPELLING_TO_SUPPLIER, key=len, reverse=True)), re.I)
+
+
+def supplier_payload():
+    """The spellings, shipped to the browser extension in ``index.json`` as
+    ``supplier_spellings`` so ``matcher.js`` applies the same rule from the same
+    list (a JavaScript copy would be a second list that drifts). Plain JSON."""
+    return {
+        "spellings": {supplier: list(spellings)
+                      for supplier, spellings in SUPPLIER_SPELLINGS.items()},
+        "capitalised": sorted(_SPELLINGS_CAPITALISED),
+        "upper": sorted(_SPELLINGS_UPPER),
+        "sold_by": {supplier: sorted(by) for supplier, by in SOLD_BY.items()},
+        "pierce_reagent": _PIERCE_REAGENT_RE.pattern,
+    }
+
+
+def suppliers_named(text):
+    """The suppliers ``text`` names, by ``SUPPLIER_SPELLINGS``."""
+    out = set()
+    for match in _SUPPLIER_RE.finditer(text or ""):
+        printed = match.group(0)
+        spelling = re.sub(r"\s+", " ", printed.lower())
+        if spelling not in _SPELLING_TO_SUPPLIER:  # a space the author dropped
+            spelling = next(k for k in _SPELLING_TO_SUPPLIER if k.replace(" ", "") == spelling.replace(" ", ""))
+        if spelling in _SPELLINGS_UPPER and printed != printed.upper():
+            continue
+        if spelling in _SPELLINGS_CAPITALISED and not printed[0].isupper():
+            continue
+        if spelling == "pierce" and _PIERCE_REAGENT_RE.match(text, match.end()):
+            continue
+        out.add(_SPELLING_TO_SUPPLIER[spelling])
+    return out
+
+
+def is_shared_shape(token):
+    """An all-digit identifier: one any supplier's numbering could produce."""
+    return _NON_ALNUM.sub("", normalise_identifier(token)).isdigit()
+
+
+#: A semicolon, or a full stop that is not a methods section's abbreviation
+#: (``cat. no. 9532``, ``Co. Ltd.``, ``e.g.``).
+_CLAUSE_END = re.compile(
+    r";|(?<![A-Za-z]\.[A-Za-z])(?<!\bcat)(?<!\bCat)(?<!\bno)(?<!\bNo)(?<!\bnos)(?<!\bNos)"
+    r"(?<!\bInc)(?<!\bLtd)(?<!\bCo)(?<!\bco)(?<!\bref)(?<!\bcf)(?<!\bvs)(?<!\bapprox)"
+    r"\.\s")
+
+
+def _last_stop(text, stops):
+    found = [text.rfind(c) for c in stops] + [m.start() for m in _CLAUSE_END.finditer(text)][-1:]
+    return max(found + [-1])
+
+
+def _first_stop(text, stops):
+    found = [i for i in (text.find(c) for c in stops) if i != -1]
+    match = _CLAUSE_END.search(text)
+    if match:
+        found.append(match.start())
+    return min(found + [len(text)])
+
+
+def reagent_clause(sentence, start, end):
+    """The text that describes the reagent at ``sentence[start:end]``.
+
+    Inside brackets — ``CD86 (BioLegend, Cat# 105011)``, ``PARP (cat. 9532)
+    from Cell Signaling Technology`` — it is the whole bracket, the reagent's
+    name before it and what follows it up to the next comma. Outside brackets
+    it runs back to the previous ``)`` and forward to the next ``(``. Never
+    past a ``;`` or a full stop. In a list, a neighbour's supplier is outside
+    the reagent's own brackets, which is the whole point."""
+    depth, opened = 0, -1
+    for i in range(start - 1, -1, -1):
+        if sentence[i] == ")":
+            depth += 1
+        elif sentence[i] == "(":
+            if depth == 0:
+                opened = i
+                break
+            depth -= 1
+    if opened == -1:
+        head = sentence[:start]
+        back = _last_stop(head, (")",))
+        tail = sentence[end:]
+        tail = tail[:_first_stop(tail, ("(",))]
+        joined = re.search(r"\s(?:and|or|as well as|while)\s", tail)
+        return head[back + 1:] + " " + (tail[:joined.start()] if joined else tail)
+    head = sentence[:opened]
+    inner_head = sentence[opened:start]
+    tail = sentence[end:]
+    close = tail.find(")")
+    inner_tail = tail[:close] if close != -1 else tail
+    after = tail[close + 1:] if close != -1 else ""
+    if _CLAUSE_END.search(inner_head) or ";" in inner_head:
+        inner_head = inner_head[_last_stop(inner_head, ()) + 1:]
+    joined = re.search(r"\s(?:and|or|as well as|while)\s", after)
+    after = after[:joined.start()] if joined else after
+    return (head[_last_stop(head, (")", ",")) + 1:] + inner_head + " " + inner_tail + " "
+            + after[:_first_stop(after, (",", "("))])
+
+
+def owns(reagent, named):
+    """Whether a set of supplier names includes the reagent's supplier."""
+    supplier = reagent["supplier"]
+    return supplier in named or bool(SOLD_BY.get(supplier, frozenset()) & named)
+
+
+def article_names(reagent, text):
+    """Whether the article names the reagent's supplier, its gene (or an alias
+    the index holds) or its clone anywhere: the least a paper using it says."""
+    if owns(reagent, suppliers_named(text)):
+        return True
+    lowered = text.lower()
+    names = [reagent["gene"]] + list(reagent.get("gene_names") or [])
+    if is_distinctive_clone(reagent["clone"]):
+        names.append(reagent["clone"])
+    return any(name and re.search(r"(?<![a-z0-9])" + re.escape(name.lower()) + r"(?![a-z0-9])",
+                                  lowered) for name in names)
+
+
+#: Why a span was not annotated, in the report's words.
+REFUSALS = {
+    "another_supplier": "an all-digit number whose own clause names another supplier, not its own",
+    "article_never_names_it": ("an all-digit number in an article that never names the "
+                               "antibody's supplier, gene or clone"),
+}
+
+
+def shared_number_refusal(reagent, sentence, start, end, article_text):
+    """``None``, or the ``REFUSALS`` key for a span that is another supplier's
+    product carrying the same number."""
+    if not is_shared_shape(sentence[start:end]):
+        return None
+    named = suppliers_named(reagent_clause(sentence, start, end))
+    if named and not owns(reagent, named):
+        return "another_supplier"
+    if not article_names(reagent, article_text):
+        return "article_never_names_it"
+    return None
+
+
+# ---------------------------------------------------------------------------
 # Reagents: what the snapshot says a paper used, joined to what the index knows.
 # ---------------------------------------------------------------------------
 
@@ -300,6 +545,9 @@ def reagents_for(paper_record, index):
     to point at, so it is left out; the caller counts those papers.
     """
     antibodies = index.get("antibodies") or {}
+    aliases_of = {}
+    for alias, gene in (index.get("aliases") or {}).items():
+        aliases_of.setdefault(gene, []).append(alias)
     out = []
     for rrid, use in sorted(paper_record.items()):
         record = antibodies.get(rrid)
@@ -309,6 +557,7 @@ def reagents_for(paper_record, index):
             "rrid": rrid,
             "catalogue": (record.get("n") or "").strip(),
             "gene": record.get("g") or "",
+            "gene_names": sorted(aliases_of.get(record.get("g") or "", [])),
             "supplier": record.get("s") or "",
             "clone": (record.get("cl") or "").strip(),
             "codes": record.get("a") or {},
@@ -560,8 +809,12 @@ def spans_in(sentence, keys):
     return found
 
 
-def annotate(blocks, reagents, base_url):
+def annotate(blocks, reagents, base_url, refused=None):
     """``(anns, dropped)`` for one article, in reading order.
+
+    ``refused``, when given, is a list that receives one dict per span not
+    annotated because it is another supplier's product carrying the same
+    all-digit number (``shared_number_refusal``) — the report lists them.
 
     ``blocks`` is ``sections_from_jats``'s output. Sentences are numbered from 1
     across the article, chunks within the sentence, and every annotation quotes
@@ -576,13 +829,22 @@ def annotate(blocks, reagents, base_url):
     if not keys:
         return [], 0
     anns, dropped, sentence_no = [], 0, 0
+    article_text = " ".join(text for _, text in blocks)
     for section, text in blocks:
         for sentence in sentences(text):
             sentence_no += 1
             chunk = 0
-            for start, end, _kind, reagent in spans_in(sentence, keys):
+            for start, end, kind, reagent in spans_in(sentence, keys):
                 prefix = sentence[max(0, start - CONTEXT_CHARS):start]
                 postfix = sentence[end:end + CONTEXT_CHARS]
+                if kind != "rrid":
+                    reason = shared_number_refusal(reagent, sentence, start, end, article_text)
+                    if reason:
+                        if refused is not None:
+                            refused.append({"reason": reason, "rrid": reagent["rrid"],
+                                            "catalogue": reagent["catalogue"],
+                                            "context": prefix + "[" + sentence[start:end] + "]" + postfix})
+                        continue
                 if not (prefix or postfix):
                     dropped += 1
                     continue
@@ -837,6 +1099,18 @@ def papers_with_reagents(artefact, index):
     return out
 
 
+class _RefusalSink(list):
+    """A list ``annotate`` appends to, which files each refusal under the
+    article it came from, in the build's one list."""
+
+    def __init__(self, into, article_id):
+        super().__init__()
+        self._into, self._id = into, article_id
+
+    def append(self, item):
+        self._into.append({"id": self._id, **item})
+
+
 def build(artefact, index, provider, cache, email=None, limit=0, delay=DELAY_SECONDS,
           base_url=None, say=_say, search=search_records, fetch=full_text, sleep=time.sleep,
           preprint_search=search_preprints):
@@ -897,7 +1171,7 @@ def build(artefact, index, provider, cache, email=None, limit=0, delay=DELAY_SEC
             cache.preprints[ppr] = found.get(ppr)
         cache.save_preprints()
         sleep(delay)
-    rows, contextless = [], 0
+    rows, contextless, refused = [], 0, []
     for ppr, reagents in pending:
         record = cache.preprints.get(ppr, "missing")
         if record == "missing" or isinstance(record, str):
@@ -907,7 +1181,8 @@ def build(artefact, index, provider, cache, email=None, limit=0, delay=DELAY_SEC
             left_out["preprint_not_in_europe_pmc"].append(ppr)
             continue
         # The preprint's own record: its title and abstract.
-        anns, dropped = annotate(abstract_blocks(record), reagents, base_url)
+        anns, dropped = annotate(abstract_blocks(record), reagents, base_url,
+                                 refused=_RefusalSink(refused, ppr))
         contextless += dropped
         if anns:
             rows.append(row_for("PPR", ppr, provider, anns))
@@ -963,7 +1238,8 @@ def build(artefact, index, provider, cache, email=None, limit=0, delay=DELAY_SEC
         annotated = False
         # Every paper: the identifiers printed in the title or abstract, on
         # the PubMed record, which is all Europe PMC shows without full text.
-        anns, dropped = annotate(abstract_blocks(record), reagents, base_url)
+        anns, dropped = annotate(abstract_blocks(record), reagents, base_url,
+                                 refused=_RefusalSink(refused, pmid))
         contextless += dropped
         if anns:
             rows.append(row_for("MED", pmid, provider, anns))
@@ -992,7 +1268,8 @@ def build(artefact, index, provider, cache, email=None, limit=0, delay=DELAY_SEC
             if blocks is None:
                 left_out["text_fetch_failed"].append(pmid)
             else:
-                anns, dropped = annotate(blocks, reagents, base_url)
+                anns, dropped = annotate(blocks, reagents, base_url,
+                                         refused=_RefusalSink(refused, pmcid))
                 contextless += dropped
                 if anns:
                     rows.append(row_for("PMC", pmcid, provider, anns))
@@ -1018,6 +1295,7 @@ def build(artefact, index, provider, cache, email=None, limit=0, delay=DELAY_SEC
         # first run put 2,519 on one article and the total read as plausible.
         "most_annotated": {"id": busiest[1], "annotations": busiest[0]},
         "contextless_spans": contextless,
+        "refused_spans": refused,
         "where": where,
         "preprints": preprints,
         "left_out": left_out,
@@ -1055,6 +1333,20 @@ def print_report(report, say=_say):
         say(f"  spans not annotated           {report['contextless_spans']:>7,}  "
             f"(an identifier alone in its sentence, e.g. a table cell — the "
             f"platform needs text on one side)")
+    refused = report.get("refused_spans") or []
+    if refused:
+        by_reason = {}
+        for item in refused:
+            by_reason.setdefault(item["reason"], []).append(item)
+        say(f"  spans refused                 {len(refused):>7,}  (another supplier's product "
+            f"carrying the same all-digit number)")
+        for reason, items in by_reason.items():
+            per = {}
+            for item in items:
+                per[item["catalogue"]] = per.get(item["catalogue"], 0) + 1
+            top = ", ".join(f"{cat} ×{n}" for cat, n in sorted(per.items(), key=lambda kv: -kv[1])[:5])
+            say(f"    {len(items):>7,}  {REFUSALS[reason]}  [{top}]")
+            say(f"             e.g. {items[0]['id']}: {items[0]['context']}")
     say("  left out:")
     words = {
         "preprint_not_printed": ("preprints with no journal version whose own title and "
@@ -1306,11 +1598,14 @@ def check(artefact, index, email, say=_say):
     blocks = sections_from_jats(xml_text)
     say(f"\n{record['pmcid']}: {len(blocks)} blocks, sections "
         f"{sorted(set(s for s, _ in blocks))}")
-    anns, dropped = annotate(blocks, reagents, base_url)
+    refused = []
+    anns, dropped = annotate(blocks, reagents, base_url, refused=refused)
     say("\nThe PMC-record row (identifiers printed in the open-access full text):")
     say(json.dumps(row_for("PMC", record["pmcid"], "<provider>", anns), indent=2, ensure_ascii=False)[:6000])
     if dropped:
         say(f"\n{dropped} span(s) not annotated: an identifier alone in its sentence.")
+    for item in refused:
+        say(f"Refused ({REFUSALS[item['reason']]}): {item['context']}")
     if not anns:
         say("\nThe text was read but none of the reagent's identifiers were printed "
             "in it. That is a real outcome (CiteAb's join is on catalogue number, "

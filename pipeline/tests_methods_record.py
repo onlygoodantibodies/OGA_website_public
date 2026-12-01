@@ -291,6 +291,33 @@ class OnePrimaryOneSecondaryTests(SimpleTestCase):
                 self.assertEqual(plain.count("("), plain.count(")"), run["record_id"])
 
 
+class ATimeInTheDilutionBoxIsNotAnAmountTests(SimpleTestCase):
+    """The extraction put the secondary's incubation in its dilution box, in
+    either order, so the paragraph printed "at incubated 30 minutes on ice;
+    0.625 µg/mL" (NR3C1, PKN2, GNAQ, NFE2L2 FC; 29 Nov 2026)."""
+
+    def fc(self, dil, **extra):
+        c = M.clean_conditions("FC", {"secondary_ab": "goat anti-rabbit (RGAR005)",
+                                      "secondary_dilution": dil, **extra})
+        return M.paragraph("FC", c, label="X", amount="1/1000", host="rabbit")
+
+    def test_time_first(self):
+        self.assertIn("at 0.625 µg/mL for 30 minutes on ice.",
+                      self.fc("incubated 30 minutes on ice; 0.625 µg/mL"))
+
+    def test_time_and_buffer_first(self):
+        self.assertIn("at 0.83 µg/mL for 30 min on ice in 1% BSA PBS.",
+                      self.fc("30 min on ice in 1% BSA PBS; 0.83 µg/mL"))
+
+    def test_an_amount_alone_is_unchanged(self):
+        self.assertIn("at 0.625 µg/mL.", self.fc("0.625 µg/mL"))
+
+    def test_the_reports_own_hedge_is_dropped(self):
+        text = self.fc("0.625 µg/mL", fixation="4% PFA, 20 minutes on ice ('unless otherwise stated')")
+        self.assertIn("fixed in 4% PFA, 20 minutes on ice.", text)
+        self.assertNotIn("otherwise", text)
+
+
 class TheManifestCarriesTheMethodsTests(_Figures):
 
     def test_a_supportive_figure_s_row_carries_its_paragraph(self):

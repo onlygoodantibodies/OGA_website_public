@@ -105,7 +105,14 @@ def _get_report_link(target):
 
     if report:
         if report.f1000_doi:
-            return report.f1000_doi, 'F1000 Report'
+            # The column holds the gene's journal article, which is not always
+            # in F1000Research (C9orf72's is eLife), so the label is read off
+            # the DOI rather than the column's name.
+            from pipeline.services import doi as doi_svc
+            journal = doi_svc.journal(report.f1000_doi)
+            return report.f1000_doi, ('F1000 Report' if journal == 'F1000'
+                                      else f'{journal} Paper' if journal
+                                      else 'Published Paper')
         if report.zenodo_doi:
             return report.zenodo_doi, 'Zenodo Report'
 
@@ -669,7 +676,16 @@ def champions(request):
 
 def connect_your_ai(request):
     # The public "connect your AI to the OGA database" page (MCP connector).
-    return render(request, 'core/connect_your_ai.html')
+    # The "How to read a paper" guide is offered for copying because only Claude
+    # lists the connector's prompts in a menu; ChatGPT and Gemini users paste it
+    # (C9ORF72 demo, 28 Nov 2026). It is the connector's own reader, so the page
+    # and the connector cannot hand out two versions. None is drawn as "not
+    # available", never as an empty box.
+    from mcp_servers.common.content_pack import reading_guidance
+
+    return render(request, 'core/connect_your_ai.html', {
+        'reading_guide': reading_guidance(),
+    })
 
 
 def roadmap_institutions(request):

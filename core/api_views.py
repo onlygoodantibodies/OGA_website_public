@@ -1304,7 +1304,7 @@ def report_issue(request):
         )
 
     type_labels = {
-        'recommendation': 'Recommendation concern',
+        'recommendation': 'Concern about a result',
         'discontinued': 'Product discontinued',
         'technical': 'Technical image problem',
     }

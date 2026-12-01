@@ -6,7 +6,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Check a paper's antibodies with your AI — Only Good Antibodies</title>
-  <meta name="description" content="Connect the Only Good Antibodies database to Claude, ChatGPT, or any MCP-capable assistant so it can read a manuscript or preprint and flag which antibodies are independently knockout-controlled — with per-application results — and which specificity controls the paper shows for them. An early prototype.">
+  <meta name="description" content="Connect the Only Good Antibodies database to Claude, ChatGPT, Gemini, or any MCP-capable assistant so it can read a manuscript or preprint and flag which antibodies are independently knockout-controlled — with per-application results — and which specificity controls the paper shows for them. An early prototype.">
   <link rel="icon" type="image/x-icon" href="{% static 'core/up-logo.ico' %}">
   <link rel="stylesheet" href="{% static 'core/styles.css' %}">
   {% include 'core/_fonts.html' %}
@@ -53,6 +53,22 @@
     @media (min-width: 700px) { .ait-what { grid-template-columns: repeat(3, 1fr); } }
     .ait-what div { background: #f5f8fe; border-radius: .5rem; padding: 1rem 1.1rem; }
     .ait-cta { text-align: center; margin-top: 2.5rem; }
+    .ait-three { display: grid; grid-template-columns: 1fr; gap: 1.25rem; }
+    @media (min-width: 900px) { .ait-three { grid-template-columns: repeat(3, 1fr); } }
+    .ait-card .ait-inchat { margin: .25rem 0 0; font-size: .95rem; color: #333; }
+    .ait-dated { font-size: .9rem; color: #555; }
+    .ait-tips { padding-left: 1.2rem; }
+    .ait-tips > li { margin-bottom: .8rem; }
+    .ait-guide pre { white-space: pre-wrap; background: #f5f8fe; border: 1px solid #d9e6fb;
+      border-radius: .5rem; padding: 1rem; max-height: 22rem; overflow: auto; font-size: .85rem; }
+    .ait-example dt { font-weight: 700; color: #10428a; margin-top: .9rem; }
+    .ait-example dd { margin: .25rem 0 0 0; }
+    .ait-shots { display: grid; gap: 1rem; margin-top: 1.5rem;
+      grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
+    .ait-shots figure { margin: 0; }
+    .ait-shots img { width: 100%; height: auto; display: block; border: 1px solid #d9e6fb;
+      border-radius: .4rem; background: #fff; }
+    .ait-shots figcaption { font-size: .88rem; color: #333; margin-top: .4rem; }
     .ait-btn { display: inline-block; background: #2a7de1; color: #fff;
       padding: .8rem 1.6rem; border-radius: .5rem; text-decoration: none;
       font-weight: 700; }
@@ -64,8 +80,8 @@
 <section class="ait-hero">
   <div class="eyebrow"><span class="ait-proto">Prototype</span>Free · uses your own AI</div>
   <h1>Check the antibodies in a paper — with your own AI</h1>
-  <p>Connect the Only Good Antibodies database to Claude, ChatGPT, or any MCP-capable
-     assistant. Then, when you ask it to read or summarise a manuscript, preprint, or
+  <p>Connect the Only Good Antibodies database to Claude, ChatGPT, Gemini, or any
+     MCP-capable assistant. Then, when you ask it to read or summarise a manuscript, preprint, or
      methods section, it checks every antibody the paper cites against independent,
      knockout-controlled characterisation data from YCharOS (produced to community
      consensus protocols) — and tells you how each one performed, application by
@@ -102,8 +118,108 @@
   </div>
 
   <div class="ait-section">
+    <h2>Add it to your assistant</h2>
+    <p>The OGA database is a <strong>custom connector (MCP server)</strong>. You add it once,
+       sign in to OGA when asked, and then switch it on in the chats where you want it.
+       It worked on free ChatGPT and Gemini accounts.</p>
+    <p class="ait-dated">Menus as they were on 28 November 2026. These assistants rename
+       their settings often; if a name below has moved, look for “connectors”, “plugins” or
+       “apps” and an option to add a custom one by URL.</p>
+
+    <div class="ait-three">
+      <div class="ait-card">
+        <h3>Claude</h3>
+        <ol class="ait-steps">
+          <li>Go to <strong>claude.ai/plugins</strong> › <strong>Add</strong> ›
+              <strong>Add custom connector</strong>.</li>
+          <li>Name it (for example “OGA”), paste the connector URL, and press
+              <strong>Continue</strong>.</li>
+          <li>Keep the sign-in settings it detects and press <strong>Add</strong>.</li>
+          <li>Allow access on the OGA page that opens.</li>
+        </ol>
+        <p class="ait-inchat"><strong>In a chat:</strong> <strong>+</strong> ›
+           <strong>Plugins</strong> › <strong>OGA</strong>. The same menu offers
+           <strong>How to read a paper</strong> (below).</p>
+      </div>
+
+      <div class="ait-card">
+        <h3>ChatGPT</h3>
+        <ol class="ait-steps">
+          <li>Go to <strong>chatgpt.com/plugins</strong> › <strong>Add</strong> ›
+              <strong>Add custom MCP server</strong>.</li>
+          <li>Name it and paste the connector URL.</li>
+          <li>Tick <strong>I understand</strong> and choose <strong>Create as a
+              plugin</strong>.</li>
+          <li>Press <strong>Connect</strong> and sign in to OGA.</li>
+        </ol>
+        <p class="ait-inchat"><strong>In each chat:</strong> <strong>+</strong> ›
+           <strong>Only Good Antibodies</strong>. If you don't pick it, it isn't used.</p>
+      </div>
+
+      <div class="ait-card">
+        <h3>Gemini</h3>
+        <ol class="ait-steps">
+          <li>Open <strong>Customize</strong> › <strong>Connectors</strong> ›
+              <strong>+ Custom</strong> and paste the connector URL.</li>
+          <li>Accept, press <strong>Connect</strong>, and authorise OGA.</li>
+          <li>Name the app (it suggests “Oga Pipeline Readonly”; “OGA” is easier to
+              find) and press <strong>Connect</strong>.</li>
+        </ol>
+        <p class="ait-inchat"><strong>In each chat:</strong> type <strong>@</strong> and
+           choose the OGA app. Gemini's temporary chats have no connectors.</p>
+      </div>
+    </div>
+
+
+    <div class="ait-shots" aria-label="Key screens, 28 November 2026">
+      <figure>
+        <a href="{% static 'core/connect_your_ai/claude-1.webp' %}" target="_blank" rel="noopener">
+          <img src="{% static 'core/connect_your_ai/claude-1.webp' %}" width="593" height="365"
+               loading="lazy" alt="Claude's plugins page with the Add menu open, showing Add custom connector">
+        </a>
+        <figcaption><strong>Claude:</strong> claude.ai/plugins: Add › Add custom connector</figcaption>
+      </figure>
+      <figure>
+        <a href="{% static 'core/connect_your_ai/claude-2.webp' %}" target="_blank" rel="noopener">
+          <img src="{% static 'core/connect_your_ai/claude-2.webp' %}" width="994" height="686"
+               loading="lazy" alt="Claude's Add custom connector box with the name OGA connector and the connector URL filled in">
+        </a>
+        <figcaption><strong>Claude:</strong> Name it and paste the connector URL</figcaption>
+      </figure>
+      <figure>
+        <a href="{% static 'core/connect_your_ai/chatgpt-1.webp' %}" target="_blank" rel="noopener">
+          <img src="{% static 'core/connect_your_ai/chatgpt-1.webp' %}" width="380" height="190"
+               loading="lazy" alt="ChatGPT's plugins page with the Add menu open, showing Add custom MCP server">
+        </a>
+        <figcaption><strong>ChatGPT:</strong> chatgpt.com/plugins: Add › Add custom MCP server</figcaption>
+      </figure>
+      <figure>
+        <a href="{% static 'core/connect_your_ai/chatgpt-3.webp' %}" target="_blank" rel="noopener">
+          <img src="{% static 'core/connect_your_ai/chatgpt-3.webp' %}" width="585" height="230"
+               loading="lazy" alt="ChatGPT's custom MCP server form with the I understand box ticked and the Create as a plugin button">
+        </a>
+        <figcaption><strong>ChatGPT:</strong> Tick “I understand” before Create as a plugin</figcaption>
+      </figure>
+      <figure>
+        <a href="{% static 'core/connect_your_ai/gemini-1.webp' %}" target="_blank" rel="noopener">
+          <img src="{% static 'core/connect_your_ai/gemini-1.webp' %}" width="515" height="415"
+               loading="lazy" alt="Gemini's Connect to an MCP server box with the connector URL pasted in">
+        </a>
+        <figcaption><strong>Gemini:</strong> Customize › Connectors › + Custom: paste the URL</figcaption>
+      </figure>
+    </div>
+    <p class="ait-dated">Screens from 28 November 2026. Click one to see it full size.</p>
+
+    <div class="ait-note" style="background:#f5f8fe;border-color:#d9e6fb;">
+      <strong>Any MCP-capable assistant works.</strong> The OGA database is a standard
+      remote MCP server, so it also connects to Claude Code, Claude Desktop, and other MCP
+      clients. Paste the same URL wherever you add connectors.
+    </div>
+  </div>
+
+  <div class="ait-section">
     <h2>How to check a paper</h2>
-    <p>Once the database is connected (steps below), you drive it in plain language:</p>
+    <p>Once the database is connected, you drive it in plain language:</p>
     <ol class="ait-steps">
       <li><strong>Give your AI a paper.</strong> Paste the text or methods section, attach a
           PDF, or share a link.</li>
@@ -122,6 +238,78 @@
     <div class="ait-try"><strong>Try this:</strong> <code>“Summarise this preprint, then use
       the OGA tools to check whether the antibodies it uses are knockout-controlled: [paste
       the text or a link].”</code></div>
+  </div>
+
+  <div class="ait-section">
+    <h2>Getting a good answer</h2>
+    <p>We asked Claude, ChatGPT and Gemini the same questions with and without OGA
+       connected (the example further down). Four things made the difference:</p>
+    <ol class="ait-tips">
+      <li><strong>Check it is switched on in the chat.</strong> Adding the connector is
+          once; in ChatGPT and Gemini you also pick it in each chat. An assistant that
+          cannot see OGA answers from what it already knows, and none of them knew which
+          of the paper's antibodies had been knockout-tested.</li>
+      <li><strong>Name OGA in your question.</strong> “Use the OGA tools to check…” With
+          OGA selected but not named, one assistant searched the web instead and suggested
+          repeating the experiment with an antibody OGA's data does not support.</li>
+      <li><strong>Expect it to offer, then say yes.</strong> When you ask for a summary or a
+          review, the connector is built to answer that first and then <em>offer</em> the
+          antibody check, because a check uses your assistant's allowance and is yours to
+          ask for. Some assistants ran it unprompted and some offered and waited. A one-line
+          follow-up, “Are the antibodies they used reliable?”, got the OGA data from Claude
+          every time it was asked.</li>
+      <li><strong>Optionally, add the reading guide.</strong> <em>How to read a paper</em> is
+          OGA's short guide to working through a paper for its antibodies and their
+          controls. It changes how the assistant reads, not the data it gets. With it, Claude
+          answered a general question (“Where in a cell is C9ORF72 expressed?”) by leading
+          with the knockout-controlled study; on the paper below it offered the antibody
+          check rather than running it, so say yes. Claude offers it in the connector's menu; in ChatGPT
+          or Gemini, paste it above your question or attach it as a text file.</li>
+    </ol>
+
+    <div class="ait-guide">
+      {% if reading_guide %}
+      <p>
+        <button type="button" class="ait-copy" id="ait-guide-copy">Copy the guide</button>
+        <span id="ait-guide-copied" class="ait-dated" role="status"></span>
+      </p>
+      <details>
+        <summary>Read <em>How to read a paper</em></summary>
+        <pre id="ait-guide-text">{{ reading_guide }}</pre>
+      </details>
+      {% else %}
+      <p class="ait-dated">The reading guide is not available on this page right now. Claude
+         users can still add it from the connector's menu; the connector works without it.</p>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="ait-section">
+    <h2>An example: one paper, three assistants</h2>
+    <p>Satoh et al. 2012 (<em>Alzheimer's Research &amp; Therapy</em> 4:33) report C9orf72 in
+       dystrophic neurites in Alzheimer's brain, stained with two antibodies: sc-138763 (Santa
+       Cruz) and HPA023873 (Sigma). We attached the PDF and asked: <code>“What does this paper
+       show about where C9orf72 is in Alzheimer's brain? How confident can I be in it?”</code></p>
+    <dl class="ait-example">
+      <dt>Without OGA</dt>
+      <dd>ChatGPT said it would cite the paper, with moderate-to-high confidence. Gemini counted
+          the two antibodies agreeing with each other as support. Claude noted there was no
+          knockout control but had nothing to say about the antibodies themselves.</dd>
+      <dt>With OGA</dt>
+      <dd>Claude (Opus) and Gemini looked both antibodies up without being asked: on that day
+          OGA's knockout-controlled data was not supportive for sc-138763 in western blot,
+          immunoprecipitation or immunofluorescence, and not supportive for HPA023873 in
+          immunofluorescence. Both treated the localisation as unconfirmed and named GeneTex
+          GTX632041, which OGA's data supports for immunofluorescence, for a repeat. Claude
+          (Sonnet) offered the check and gave the same answer when asked.</dd>
+      <dt>Where it went wrong</dt>
+      <dd>ChatGPT, with OGA selected but not named, did not use it, suggested repeating the
+          work with sc-138763, and answered the follow-up from a web search. Hence tip 2.</dd>
+    </dl>
+    <p class="ait-dated">One run per set-up, 28 November 2026; the same question can get a
+       different answer on another run. OGA characterised these antibodies on cell lines,
+       not brain tissue. Current results for every C9ORF72 antibody are on the
+       <a href="{% url 'antibody_table' 'C9ORF72' %}">C9ORF72 page</a>.</p>
   </div>
 
   <div class="ait-section">
@@ -163,42 +351,6 @@
     </div>
   </div>
 
-  <div class="ait-section">
-    <h2>Add it to your assistant</h2>
-    <p>The OGA database is a <strong>custom connector (MCP server)</strong>. Add it once in
-       your assistant's settings, sign in when prompted, and it appears as a set of OGA data
-       tools you can use in any chat.</p>
-
-    <div class="ait-two">
-      <div class="ait-card">
-        <h3>Claude (claude.ai)</h3>
-        <ol class="ait-steps">
-          <li>Open <strong>Settings → Connectors</strong>.</li>
-          <li>Click <strong>Add custom connector</strong> and paste the URL above.</li>
-          <li>Sign in when prompted.</li>
-          <li>In any chat, paste a paper and ask: <em>“Summarise this and use the OGA tools
-              to check its antibodies.”</em></li>
-        </ol>
-      </div>
-
-      <div class="ait-card">
-        <h3>ChatGPT</h3>
-        <ol class="ait-steps">
-          <li>Open <strong>Settings → Connectors</strong> (or Apps &amp; Connectors).</li>
-          <li>Choose <strong>Add / Create connector</strong> and paste the URL above.</li>
-          <li>Sign in when prompted to authorise the connection.</li>
-          <li>Enable it in a chat and ask the same question.</li>
-        </ol>
-      </div>
-    </div>
-
-    <div class="ait-note" style="background:#f5f8fe;border-color:#d9e6fb;">
-      <strong>Any MCP-capable assistant works.</strong> The OGA database is a standard
-      remote MCP server, so it also connects to Claude Code, Claude Desktop, and other MCP
-      clients — paste the same URL wherever you add connectors.
-    </div>
-  </div>
-
   <div class="ait-note" style="background:#eefaf4;border-color:#bfe6d4;">
     <strong>Not ready to connect an assistant?</strong> You can still use OGA in your browser:
     browse any gene's independently characterised antibodies across the site, or use the
@@ -222,6 +374,16 @@
 
 </div>
 {% include 'core/footer.html' %}
+{% if reading_guide %}
+<script>
+  document.getElementById('ait-guide-copy').addEventListener('click', function () {
+    var said = document.getElementById('ait-guide-copied');
+    navigator.clipboard.writeText(document.getElementById('ait-guide-text').textContent)
+      .then(function () { said.textContent = 'Copied — paste it above your question.'; },
+            function () { said.textContent = 'Could not copy — open the guide below and select the text.'; });
+  });
+</script>
+{% endif %}
 
 </body>
 </html>

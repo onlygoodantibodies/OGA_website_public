@@ -121,3 +121,17 @@ def test_what_the_cell_prints_is_a_value_the_parser_accepts(typed):
     again, error = doi.parse(doi.display(stored))
     assert error == ""
     assert again == stored
+
+
+@pytest.mark.parametrize("stored, name", [
+    ("https://doi.org/10.12688/f1000research.192373.1", "F1000"),
+    ("https://doi.org/10.7554/eLife.48363", "eLife"),
+    ("10.5281/zenodo.23064495", "Zenodo"),
+    ("https://doi.org/10.1371/journal.pbio.3003984", ""),
+    ("", ""),
+])
+def test_the_journal_is_read_off_the_doi(stored, name):
+    """The `f1000_doi` column holds the gene's journal article, and C9orf72's
+    is eLife: the gene page called it an F1000 Report (28 Nov 2026). An
+    unknown publisher is "", never a guess."""
+    assert doi.journal(stored) == name

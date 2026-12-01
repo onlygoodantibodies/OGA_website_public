@@ -20,6 +20,24 @@ WHAT IS KEPT, AND WHAT IS DROPPED
   theirs; the source resolves most of those by comparing the gene and marks which
   hit it chose. An unresolved one is *not guessed at here* — it is dropped and
   counted.
+* **A match whose gene and supplier both disagree is refused** (29 Nov 2026).
+  The join settles a catalogue number with several CiteAb products on the gene,
+  but takes a number with ONE product as a ``single_match`` with nothing to
+  settle -- so Synaptic Systems' SYT1 antibody ``105011`` was matched to the only
+  ``105011`` CiteAb holds, BioLegend's anti-mouse CD86, and 146 macrophage papers
+  were served as SYT1 papers. The join already records ``gene_agrees`` and
+  ``supplier_agrees``; this refuses ``gene_agrees = 0`` unless the supplier is
+  ours or one of our supplier's brands (``Invitrogen Antibodies`` is Thermo
+  Fisher, ``R&D Systems`` is Bio-Techne), read with the Europe PMC builder's
+  ``suppliers_named``. Gene alone is not enough: CiteAb's gene field is often
+  wrong for a product that is plainly ours (CST 3547 "Rab5 (C8B1)" filed as
+  RAB5A, ABclonal's Syntaxin 4 as REXO4). Refused matches are counted and listed.
+* **Unpublished antibodies are left out.** From the 10 Oct 2026 file on, the join
+  also holds antibodies with no public figure (``assessment.tier = 'not yet
+  public'`` or ``'not on public site'``). This artefact is served to the public, so their RRIDs would say
+  which products OGA is testing before anything is released -- pre-release
+  information about a manufacturer's product, which goes only to that
+  manufacturer.
 * **RRID required.** The extension index is keyed on RRID, so a reagent without one
   has nothing to attach to. Counted, not silently skipped.
 * **Withdrawn attributions excluded.** CiteAb keeps a table of antibody-paper links
@@ -74,6 +92,43 @@ SELECT p.citeab_publication_id AS pid,
 """
 
 
+#: The join's labels for an antibody with no public figure: added before release
+#: (10 Oct 2026), or taken down since (the 19 SLC37A4, GLE1 and SLC27A2 ones).
+NOT_PUBLIC_TIERS = ("not yet public", "not on public site")
+
+
+_GENE_DISAGREES = """
+SELECT m.oga_id, m.citeabid, a.catalogue_number, a.supplier, a.gene_name,
+       m.supplier_agrees, p.company, p.gene_name AS citeab_gene, p.name AS citeab_name
+  FROM citeab_match m
+  JOIN antibody a       ON a.oga_id = m.oga_id
+  JOIN citeab_product p ON p.citeabid = m.citeabid
+ WHERE m.is_preferred = 1 AND m.gene_agrees = 0
+"""
+
+
+def same_supplier(ours, theirs, supplier_agrees):
+    """Whether CiteAb's company is our supplier or one of its brands. The join's
+    own ``supplier_agrees`` counts, and so does a brand both names resolve to:
+    the join marks ``Invitrogen Antibodies`` as disagreeing with Thermo Fisher."""
+    from core.europepmc_annotations import owns, suppliers_named
+    if supplier_agrees:
+        return True
+    named = suppliers_named(theirs or "")
+    return any(owns({"supplier": s}, named) for s in suppliers_named(ours or ""))
+
+
+def refused_matches(connection):
+    """``{(oga_id, citeabid): row}`` — preferred matches to another supplier's
+    product about another gene."""
+    return {(r["oga_id"], r["citeabid"]): r for r in connection.execute(_GENE_DISAGREES)
+            if not same_supplier(r["supplier"], r["company"], r["supplier_agrees"])}
+
+
+def _has_column(connection, table, column):
+    return any(row[1] == column for row in connection.execute(f"PRAGMA table_info({table})"))
+
+
 def _title_hash(title):
     return title_key(title) if normalise_title(title) else None
 
@@ -111,10 +166,26 @@ class Command(BaseCommand):
 
         out = Path(options["out"]) if options["out"] else DATA_DIR / f"citeab_papers_{vintage}.json"
 
+        refused = refused_matches(connection)
+        query = _ROWS.replace("SELECT p.citeab_publication_id AS pid,",
+                              "SELECT m.oga_id, m.citeabid, p.citeab_publication_id AS pid,")
+        unpublished = set()
+        if _has_column(connection, "assessment", "tier"):
+            unpublished = {r[0] for r in connection.execute(
+                "SELECT DISTINCT oga_id FROM assessment WHERE tier IN ({})".format(
+                    ", ".join("?" * len(NOT_PUBLIC_TIERS))), NOT_PUBLIC_TIERS)}
+
         per_paper = defaultdict(lambda: defaultdict(lambda: [0, set()]))
         papers_meta = {}
         tokens = Counter()
-        for row in connection.execute(_ROWS):
+        refused_pairs, unpublished_pairs = set(), set()
+        for row in connection.execute(query):
+            if (row["oga_id"], row["citeabid"]) in refused:
+                refused_pairs.add((row["oga_id"], row["pid"]))
+                continue
+            if row["oga_id"] in unpublished:
+                unpublished_pairs.add((row["oga_id"], row["pid"]))
+                continue
             pid = row["pid"]
             papers_meta[pid] = row
             entry = per_paper[pid][row["rrid"].strip()]
@@ -202,6 +273,8 @@ class Command(BaseCommand):
                 "papers_without_a_usable_title": no_title,
                 "papers_without_pubmed_or_preprint_id": no_id,
                 "titles_shared_by_two_papers_so_unusable": title_clash,
+                "pairs_refused_another_suppliers_product": len(refused_pairs),
+                "pairs_left_out_unpublished": len(unpublished_pairs),
             },
         }
 
@@ -224,6 +297,13 @@ class Command(BaseCommand):
         write(f"    {counts['papers_without_a_usable_title']:>5,} papers whose title normalises to nothing")
         write(f"    {counts['titles_shared_by_two_papers_so_unusable']:>5,} titles shared by two papers, so unusable as a key")
         write(f"    {counts['papers_without_pubmed_or_preprint_id']:>5,} papers with no PubMed or preprint id")
+        write(f"    {len(refused_pairs):>5,} (paper, reagent) pairs refused: matched to another "
+              f"supplier's product about another gene")
+        for r in sorted(refused.values(), key=lambda r: r["catalogue_number"]):
+            n = sum(1 for oga_id, _ in refused_pairs if oga_id == r["oga_id"])
+            write(f"            {r['supplier']} {r['catalogue_number']} ({r['gene_name']}) -> "
+                  f"{r['company']} {r['citeab_name'][:60]} ({r['citeab_gene']}): {n:,}")
+        write(f"    {len(unpublished_pairs):>5,} (paper, reagent) pairs for antibodies not yet public")
         write("")
         write(f"  {len(text)/1024:,.0f} KB uncompressed")
 
