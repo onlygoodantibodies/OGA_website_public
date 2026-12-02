@@ -252,3 +252,64 @@ class ThePublicFormsAreNeverCachedTests(SimpleTestCase):
         for name in ("request_key", "contact", "nominate_gene"):
             with self.subTest(name=name):
                 self.assertTrue(reverse(name).startswith(NEVER_CACHED_PREFIXES), reverse(name))
+
+
+class AnUpdateSaysWhatChangedAndWhatWentTests(_Fixture):
+    """A count with nothing under it invents the noun (a manufacturer, 2 Dec 2026:
+    "when you mention 6 changed results, what does this mean?")."""
+
+    def _update(self, results):
+        prev = SupplierMailing(consumer=self.abcam, kind="launch", subject="s",
+                               recipients="r", sent_at=timezone.now() - timedelta(days=8),
+                               fingerprint={"results": results, "pending": []})
+        return SD.build(self.abcam, prev)
+
+    def _keys(self):
+        good = Antibody.objects.get(catalogue_number="ab-good")
+        bad = Antibody.objects.get(catalogue_number="ab-bad")
+        return f"{good.pk}:WB", f"{bad.pk}:WB"
+
+    def test_a_changed_result_is_named_with_what_it_was(self):
+        good, bad = self._keys()
+        digest = self._update({good: "not_supportive", bad: "not_supportive"})
+        body = "\n".join(v for _, v in SM.paragraphs(digest, None, False))
+        self.assertIn("1 changed result: we looked at this one again", body)
+        self.assertIn("TRPA1 ab-good (WB): was not supportive, now supportive", body)
+
+        sheet = load_workbook(io.BytesIO(SD.workbook(digest)))["What's new"]
+        rows = [[c.value for c in r] for r in sheet.iter_rows()]
+        header = rows.index(next(r for r in rows if r[0] == "What"))
+        changed = [r for r in rows[header + 1:] if r[0] == "Changed"]
+        self.assertEqual(len(changed), 1)
+        self.assertEqual(changed[0][4:6], ["Not supportive", "Supportive"])
+
+    def test_a_result_no_longer_published_is_reported_and_is_news(self):
+        good, bad = self._keys()
+        digest = self._update({good: "supportive", bad: "not_supportive",
+                               "999999:IP": "supportive"})
+        self.assertEqual(digest.changes["new"], [])
+        self.assertEqual(digest.changes["changed"], [])
+        self.assertTrue(digest.has_news(), "A removed result alone sent nothing.")
+        body = "\n".join(v for _, v in SM.paragraphs(digest, None, False))
+        self.assertIn("1 result removed: no longer on our website", body)
+        self.assertIn("(antibody 999999, no longer on file) (IP): was supportive", body)
+        sheet = load_workbook(io.BytesIO(SD.workbook(digest)))["What's new"]
+        self.assertIn("Removed", [r[0].value for r in sheet.iter_rows()])
+
+
+class TheEmailsAreForInformationOnlyTests(AnUpdateSaysWhatChangedAndWhatWentTests):
+    """We do not tell these companies what to do (owner, 2 Dec 2026): the
+    email and its workbook say what OGA found, never what to do about it."""
+
+    def test_neither_the_email_nor_the_workbook_says_please(self):
+        good, bad = self._keys()
+        digest = self._update({good: "not_supportive", "999999:IP": "supportive"})
+        to, cc, contacts = SM.recipients(self.abcam)
+        msg = SM.build_message(digest, (None, None, []), b"x", "f.xlsx", to, cc, contacts, False)
+        book = load_workbook(io.BytesIO(SD.workbook(digest)))
+        cells = " ".join(str(c.value) for ws in book for row in ws.iter_rows()
+                         for c in row if c.value)
+        self.assertIn('"Report a problem" button', msg.body)
+        for where, text in (("email", msg.body), ("workbook", cells),
+                            ("sheet names", " ".join(book.sheetnames))):
+            self.assertNotIn("please", text.lower(), f"An instruction in the {where}.")

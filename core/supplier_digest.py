@@ -9,8 +9,8 @@ decides whether and when to send it.
 Nothing here decides a verdict. Every result is ``core/recommendations.py``'s
 ``describe`` and the review list is ``core/not_supportive.py::rows``, so the
 spreadsheet, the portal's own *Not supportive* tab and a public gene page
-cannot say three different things about one product. The workbook's *Please
-review* sheet uses that tab's default list (nothing supportive, and no
+cannot say three different things about one product. The workbook's *No
+supportive result* sheet uses that tab's default list (nothing supportive, and no
 *Limited support*), so its count is the same as the tab's.
 
 Four rules shape it.
@@ -48,6 +48,11 @@ from . import recommendations as R
 DB = 'pipeline_db'
 BASE_URL = 'https://onlygoodantibodies.co.uk'
 
+#: The emails and the workbook are for information only: they say what OGA
+#: found and never tell a manufacturer what to do (owner, 2 Dec 2026). This
+#: sheet was called "Please review" until then.
+NO_SUPPORTIVE_SHEET = 'No supportive result'
+
 #: A gap longer than this between two release days ends a review. The releases
 #: from one consortium meeting land over several days (25, 26 and 28 Sep 2026),
 #: and the next meeting is weeks away.
@@ -64,6 +69,21 @@ class Digest:
     fingerprint: dict
     changes: dict = field(default_factory=dict)
     since: object = None     # the previous mailing, or None
+    #: What the previous email reported, ``{"<antibody>:<app>": support}`` —
+    #: so a changed result can say what it was, not only what it is now.
+    before: dict = field(default_factory=dict)
+    #: Results the previous email reported that are no longer published, one
+    #: dict each (gene, catalogue number, application, what it was).
+    gone: list = field(default_factory=list)
+
+    def was(self, key):
+        """The rating the previous email gave ``key``, in words."""
+        return rating_words(self.before.get(key))
+
+    def changed_rows(self):
+        """The results whose rating moved since the last email, each with ``was``."""
+        keys = set(self.changes.get('changed', []))
+        return [dict(r, was=self.was(_key(r))) for r in self.results if _key(r) in keys]
 
     @property
     def antibody_count(self):
@@ -92,8 +112,11 @@ class Digest:
         return len(c.get('new', [])) + len(c.get('changed', []))
 
     def has_news(self):
+        # A result taken down is news too: a manufacturer told nothing would
+        # go on quoting a result the site no longer shows.
         c = self.changes
-        return bool(c.get('new') or c.get('changed') or c.get('new_pending'))
+        return bool(c.get('new') or c.get('changed') or c.get('gone')
+                    or c.get('new_pending'))
 
     def is_empty(self):
         return not self.results and not self.pending
@@ -113,10 +136,55 @@ def build(consumer, previous=None, base_url=BASE_URL):
                     for r in results},
         'pending': sorted(p['id'] for p in pending),
     }
+    before = ((previous.fingerprint or {}).get('results', {}) if previous else {})
     digest = Digest(consumer, company_ids, results, review, pending, fingerprint,
-                    since=previous)
+                    since=previous, before=before)
     digest.changes = diff(previous.fingerprint if previous else None, fingerprint)
+    if previous is not None:
+        digest.gone = _gone(digest.changes.get('gone', []), before)
     return digest
+
+
+def _key(row):
+    return f"{row['antibody_id']}:{row['application']}"
+
+
+def rating_words(support):
+    """A stored ``oga_support`` value as the email and sheet print it."""
+    if not support:
+        return 'no rating'
+    return _WORDS.get(support, support.replace('_', ' ').capitalize())
+
+
+def _gone(keys, before):
+    """The results the last email reported that are not published now.
+
+    The fingerprint holds only ``<antibody pk>:<application>``, so the gene and
+    catalogue number are looked up. Every key came from this organisation's own
+    previous email, so this names nothing it was not already sent. An antibody
+    deleted since keeps its row, with its pk where the catalogue number was.
+    """
+    from pipeline.models import Antibody
+
+    if not keys:
+        return []
+    split = [(k, *k.split(':', 1)) for k in keys]
+    ids = {int(pk) for _, pk, _ in split if pk.isdigit()}
+    found = {a.pk: a for a in Antibody.objects.using(DB)
+             .filter(pk__in=ids).select_related('target')}
+    out = []
+    for key, pk, application in split:
+        antibody = found.get(int(pk)) if pk.isdigit() else None
+        target = antibody.target if antibody and antibody.target_id else None
+        out.append({
+            'key': key,
+            'gene': (target.gene_name or '') if target else '',
+            'catalogue_number': (antibody.catalogue_number or '') if antibody
+                                else f'(antibody {pk}, no longer on file)',
+            'application': application,
+            'was': rating_words(before.get(key)),
+        })
+    return sorted(out, key=lambda r: (r['gene'], r['catalogue_number'], r['application']))
 
 
 def diff(before, after):
@@ -275,6 +343,7 @@ def workbook(digest, review=None):
         ws[f'A{ws.max_row}'].font = bold
         ws.append(['New results', len(c.get('new', []))])
         ws.append(['Results that changed', len(c.get('changed', []))])
+        ws.append(['Results no longer published', len(digest.gone)])
         ws.append(['New figures awaiting review', len(c.get('new_pending', []))])
         ws.append(['The "What\'s new" sheet lists them.'])
         ws.append([])
@@ -317,26 +386,42 @@ def workbook(digest, review=None):
     # ── What's new (updates only)
     if digest.since:
         ws = wb.create_sheet("What's new")
+        ws.append([f"What has changed since our email of {digest.since.sent_at:%d %B %Y}."])
+        ws[f'A{ws.max_row}'].font = bold
+        for line in ('New: the first result we have published for this antibody '
+                     'in this application.',
+                     'Changed: we looked at it again and the result is different. '
+                     '"Previously" shows the old result, "Now" the new one.',
+                     'Removed: no longer on our website.',
+                     'Awaiting review: a new figure, not published yet.'):
+            ws.append([line])
+        ws.append([])
         rows = []
         for r in digest.results:
-            key = f"{r['antibody_id']}:{r['application']}"
-            if key in new_keys or key in changed_keys:
-                rows.append(['New' if key in new_keys else 'Changed', r['gene'],
-                             r['catalogue_number'], r['application'], r['sentence'],
-                             r['gene_page_url']])
+            key = _key(r)
+            if key in new_keys:
+                rows.append(['New', r['gene'], r['catalogue_number'], r['application'],
+                             '', _WORDS.get(r['oga_support'], r['result']),
+                             r['sentence'], r['gene_page_url']])
+            elif key in changed_keys:
+                rows.append(['Changed', r['gene'], r['catalogue_number'], r['application'],
+                             digest.was(key), _WORDS.get(r['oga_support'], r['result']),
+                             r['sentence'], r['gene_page_url']])
+        for g in digest.gone:
+            rows.append(['Removed', g['gene'], g['catalogue_number'], g['application'],
+                         g['was'], 'No longer published', '', ''])
         pending_new = set(digest.changes.get('new_pending', []))
         for p in digest.pending:
             if p['id'] in pending_new:
                 rows.append(['Awaiting review', p['gene'], p['catalogue_number'],
-                             p['application'], 'Not published yet', ''])
-        table(ws, ['What', 'Gene', 'Catalogue number', 'Application', 'Result',
-                   'Gene page'], rows, [16, 12, 20, 12, 44, 52])
+                             p['application'], '', 'Not published yet', '', ''])
+        table(ws, ['What', 'Gene', 'Catalogue number', 'Application', 'Previously',
+                   'Now', 'In full', 'Gene page'], rows, [16, 12, 20, 12, 16, 18, 44, 52])
 
-    # ── Please review
-    ws = wb.create_sheet('Please review')
+    # ── No supportive result
+    ws = wb.create_sheet(NO_SUPPORTIVE_SHEET)
     ws.append(['Antibodies where no application tested came back supportive. '
-               'Please review these products. Each row links to the public gene '
-               'page with the figures.'])
+               'Each row links to the public gene page with the figures.'])
     ws.append([NS.LIST_NOTE])
     ws['A2'].alignment = Alignment(wrap_text=False)
     ws.append([])
@@ -380,8 +465,9 @@ def workbook(digest, review=None):
     ws = wb.create_sheet('Awaiting review')
     ws.append(['Your figures that OGA has cropped from a finished report and that '
                'are waiting for the review meeting. They are NOT published and '
-               'may change. The portal\'s Pre-release tab shows them. Please tell '
-               'us about a wrong catalogue number, lot or RRID before release.'])
+               'may change. The portal\'s Pre-release tab shows them. A wrong '
+               'catalogue number, lot or RRID can still be corrected before '
+               'release.'])
     ws.append([])
     table(ws, ['Gene', 'Catalogue number', 'Application', 'Queued on'],
           [[p['gene'], p['catalogue_number'], p['application'],

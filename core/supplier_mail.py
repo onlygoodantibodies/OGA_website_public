@@ -68,8 +68,28 @@ def _greeting(contacts, any_role=False):
     return 'Dear ' + ', '.join(first[:-1]) + f' and {first[-1]},'
 
 
+#: How many changed or removed results the body names before pointing at the sheet.
+LISTED = 15
+
+
+def _label(row):
+    gene = f"{row['gene']} " if row['gene'] else ''
+    return f"{gene}{row['catalogue_number']} ({row['application']})"
+
+
 def _plural(n, word, plural=None):
     return f"{n} {word if n == 1 else (plural or word + 's')}"
+
+
+def _new_since(digest):
+    """``" (6 of them new since our last email)"`` — so the pending total and
+    the opening line's count of *new* figures do not read as disagreeing."""
+    if digest.since is None:
+        return ''
+    new = len(set(digest.changes.get('new_pending', [])) & {p['id'] for p in digest.pending})
+    if not new or new == len(digest.pending):
+        return ''
+    return f" ({new} of them new since our last email)"
 
 
 def paragraphs(digest, review, with_screenshot):
@@ -102,26 +122,60 @@ def paragraphs(digest, review, with_screenshot):
             f"published results across {_plural(len(digest.genes), 'gene')}.")))
     else:
         c = digest.changes
-        bits = []
-        if c.get('new'):
-            bits.append(_plural(len(c['new']), 'new result'))
-        if c.get('changed'):
-            bits.append(_plural(len(c['changed']), 'changed result'))
-        if c.get('new_pending'):
-            bits.append(_plural(len(c['new_pending']), 'new figure') + ' awaiting review')
-        out.append(('p', (
-            f"New for {name} since our last email on "
-            f"{digest.since.sent_at:%d %B}: {'; '.join(bits) or 'nothing'}. "
-            "The attached spreadsheet has everything so far, and its "
-            "\"What's new\" sheet lists what changed.")))
+        since = f"{digest.since.sent_at:%d %B}"
+        changed = digest.changed_rows()
+        new_keys = set(c.get('new', []))
         new_genes = sorted({r['gene'] for r in digest.results
-                            if f"{r['antibody_id']}:{r['application']}" in set(c.get('new', []))})
-        if new_genes:
-            out.append(('p', f"Genes with new results: {', '.join(new_genes)}."))
+                            if f"{r['antibody_id']}:{r['application']}" in new_keys
+                            and r['gene']})
+        # One line per kind of news, each saying in plain words what it means
+        # — "6 changed results" with nothing under it was the question
+        # a manufacturer had to ask (2 Dec 2026).
+        out.append(('p', f"Here is what is new for {name} since our last email on {since}:"))
+        if new_keys:
+            genes = f" (genes: {', '.join(new_genes)})" if new_genes else ''
+            out.append(('li', (
+                f"{_plural(len(new_keys), 'new result')}: published for the "
+                f"first time{genes}.")))
+        if changed:
+            out.append(('li', (
+                f"{_plural(len(changed), 'changed result')}: we looked at "
+                f"{'this one' if len(changed) == 1 else 'these'} again and the "
+                f"result is now different. Listed below.")))
+        if digest.gone:
+            out.append(('li', (
+                f"{_plural(len(digest.gone), 'result')} removed: no longer on "
+                f"our website. Listed below.")))
+        if c.get('new_pending'):
+            out.append(('li', (
+                f"{_plural(len(c['new_pending']), 'new figure')} waiting for "
+                f"our review: not published yet.")))
+        if not (new_keys or changed or digest.gone or c.get('new_pending')):
+            out.append(('li', 'Nothing new.'))
+
+        if changed:
+            out.append(('p', 'Changed results:'))
+            for r in changed[:LISTED]:
+                out.append(('li', (
+                    f"{_label(r)}: was {r['was'].lower()}, now "
+                    f"{SD.rating_words(r['oga_support']).lower()}")))
+            if len(changed) > LISTED:
+                out.append(('p', f"…and {len(changed) - LISTED} more on the "
+                                 "\"What's new\" sheet."))
+        if digest.gone:
+            out.append(('p', 'Removed results (no longer on our website):'))
+            for g in digest.gone[:LISTED]:
+                out.append(('li', f"{_label(g)}: was {g['was'].lower()}"))
+            if len(digest.gone) > LISTED:
+                out.append(('p', f"…and {len(digest.gone) - LISTED} more on the "
+                                 "\"What's new\" sheet."))
+        out.append(('p', (
+            "The attached spreadsheet has all your results. Its \"What's new\" "
+            "sheet has this list too, with links to each gene page.")))
 
     counts = digest.counts()
     if digest.results:
-        out.append(('p', 'By application:'))
+        out.append(('p', 'All your results so far, by application:'))
     for app in SD.R.APPLICATIONS:
         row = counts[app]
         total = sum(row.values())
@@ -133,17 +187,18 @@ def paragraphs(digest, review, with_screenshot):
 
     if digest.review:
         out.append(('p', (
-            f"Please review: {_plural(len(digest.review), 'antibody', 'antibodies')} "
-            "had no application come back supportive. They are listed on the "
-            "\"Please review\" sheet, each with a link to its figures, so your "
-            "product team can decide what to do. The portal's Not supportive "
-            "tab shows the same list with the figures side by side.")))
+            f"{_plural(len(digest.review), 'antibody', 'antibodies')} had no "
+            "application come back supportive. They are listed on the "
+            f"\"{SD.NO_SUPPORTIVE_SHEET}\" sheet, each with a link to its "
+            "figures. The portal's Not supportive tab shows the same list with "
+            "the figures side by side.")))
     if digest.pending:
         one = len(digest.pending) == 1
         out.append(('p', (
             f"{_plural(len(digest.pending), 'figure')} of your antibodies "
             f"({', '.join(digest.pending_genes)}) "
-            f"{'is' if one else 'are'} awaiting our review. "
+            f"{'is' if one else 'are'} awaiting our review"
+            f"{_new_since(digest)}. "
             f"{'It is' if one else 'They are'} not published yet, and you can "
             f"see {'it' if one else 'them'} in the portal's Pre-release tab.")))
 
@@ -153,6 +208,11 @@ def paragraphs(digest, review, with_screenshot):
         f"comparison with other suppliers. {name} has one portal key, shared by "
         f"everyone there. Anyone at {name} can have it emailed to them "
         f"straight away from the button below, using their work address.")))
+    out.append(('p', (
+        "The portal's \"Report a problem\" button, under each of your "
+        "antibodies, sends a note straight to us with the antibody's details "
+        "attached: a wrong catalogue number or RRID, or a result you would "
+        "like us to look at again.")))
     out.append(('button', f"Open the data portal|{PORTAL_URL}"))
     out.append(('button', f"Request your company's key|{KEY_URL}"))
 

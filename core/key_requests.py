@@ -103,7 +103,7 @@ def _send_key(consumer, email, name):
         f"This key belongs to {consumer.name}, not to you personally. Everyone "
         f"at {consumer.name} uses the same one. It shows your own products' "
         "results and figures, the per-gene comparison with other suppliers, "
-        "and your figures that are awaiting OGA's review. Please keep it "
+        "and your figures that are awaiting OGA's review. It is meant for use "
         "inside the company.\n\n"
         "If you did not ask for this, you can ignore this email. The key was "
         "only sent to your address.\n\n"
