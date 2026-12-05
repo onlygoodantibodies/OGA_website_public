@@ -28,10 +28,10 @@
 - An antibody OGA recommends buying
 - The first antibody that was tested
 
-6. An antibody shows "Limited support — detects the target" for western blot. What does that mean?
+6. An antibody shows "Other bands present, interpret data with care" for western blot. What does that mean?
 - It was not tested by western blot
 - The data fully supports it for western blot
-* It was tested and the data does not support western blot overall, but it was seen to detect the target
+* A band is lost in the knockout, so it detects the target, but other clear bands stay, so the data needs interpreting with care
 - Nothing on-target was seen
 
 7. An antibody is Supportive for western blot. What does that tell you about immunofluorescence?

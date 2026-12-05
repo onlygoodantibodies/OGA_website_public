@@ -48,6 +48,13 @@ SECRET_KEY = os.environ.get(
 # `runserver` keeps serving static/media without extra flags. See AUDIT.md §4.
 DEBUG = os.environ.get('DEBUG', 'True') == 'True'
 
+# The western blot's three public results (owner, 5 Dec 2026) — the go-live
+# switch, off until the owner signs go-live off. `core/recommendations.py::
+# wb_three_results` is the one reader; set `OGA_WB_THREE_RESULTS=1` on the
+# OGA_website and OGA_MCP services (and the crons that build public files)
+# only after `wb_levels.apply_held`. See the `wb-rating` skill.
+OGA_WB_THREE_RESULTS = os.environ.get('OGA_WB_THREE_RESULTS', '') == '1'
+
 # `oga-website` is this service's name on Render's private network, and the
 # only way the MCP service's usage reports reach it (MCP_USAGE_URL): the apex
 # bounces them 403 at Cloudflare, and the public Render subdomain has been

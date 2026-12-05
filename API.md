@@ -155,13 +155,16 @@ then the images from a CDN that is not us.
 ## 3. What a result means
 
 A result is **per application** — support in western blot says nothing about
-immunofluorescence. Every antibody carries `oga_support` with one of four values
+immunofluorescence. Every antibody carries `oga_support` with one of <!-- wb3:off -->four values
 per application:
-
+<!-- /wb3:off --><!-- wb3:on -->five values
+per application, one of which only a western blot takes:
+<!-- /wb3:on -->
 | Value | Printed as | Means |
 |---|---|---|
 | `supportive` | Supportive | The characterisation data supports this application in the conditions tested. |
-| `limited_support` | Limited support | Tested; the data does not support this application overall, and the antibody was still seen to do what the application is for. |
+<!-- wb3:on -->| `other_bands_present` | Other bands present, interpret data with care | **Western blot only.** A distinct band is lost in the knockout and something clear stays. Neither supportive nor not supportive: the data is potentially supportive and needs to be interpreted with care. [The three western blot results](https://onlygoodantibodies.co.uk/western-blot-results/) shows examples. |
+<!-- /wb3:on -->| `limited_support` | Limited support | Tested; the data does not support this application overall, and the antibody was still seen to do what the application is for.<!-- wb3:on --> IP, ICC-IF, FC and IHC; a western blot is never `limited_support`.<!-- /wb3:on --> |
 | `not_supportive` | Not supportive | Tested, and nothing on-target was seen. |
 | `not_tested` | Not tested | Nobody has run it. |
 
@@ -179,7 +182,8 @@ still on every response and **is not going away** — but it cannot express
 | `oga_support` | `oga_recommendations` reports |
 |---|---|
 | `supportive` | `recommended` |
-| `limited_support` | `not_recommended` |
+<!-- wb3:on -->| `other_bands_present` | `not_recommended` |
+<!-- /wb3:on -->| `limited_support` | `not_recommended` |
 | `not_supportive` | `not_recommended` |
 | `not_tested` | `not_tested` |
 
@@ -1410,7 +1414,26 @@ until something actually changes.
 The version in `openapi.json` (`info.version`) is this API's, not the site's.
 It is **not** the `v1` in the URL — that is the path and has not moved.
 
-### 2.8.1 — 27 November 2026
+<!-- wb3:on -->### 2.9.0 — 5 December 2026
+
+**Added: a fifth `oga_support` value, `other_bands_present`, for western blot
+only.** A western blot result is now one of three: *Supportive*, *Other bands
+present, interpret data with care*, or *Not supportive*
+([what each means, with example blots](https://onlygoodantibodies.co.uk/western-blot-results/)).
+The middle one is its own result, neither supportive nor not supportive, and
+it replaces both of the older middle readings on a western blot: `supportive`
+with the qualifier *detects the target, but is not selective*, and
+`limited_support`. IP, ICC-IF, FC and IHC are unchanged and keep
+`limited_support`. This is a new enum value: a strictly generated client may
+reject it, so regenerate from `openapi.json`.
+
+**Changed: `oga_recommendations[WB]`** reads `not_recommended` for the middle
+result, so some antibodies that read `recommended` now read
+`not_recommended`. Read `oga_support` instead. The published western blot
+results were also re-read at the same time, so some antibodies' results moved
+between the three.
+
+<!-- /wb3:on -->### 2.8.1 — 27 November 2026
 
 **Changed: `oga_display[application].sentence`** names the protocols a result
 was obtained under: *Supportive under the consensus protocols — detects the

@@ -24,7 +24,45 @@ what to do when there is something to do.
 """
 from __future__ import annotations
 
-CHANGELOG = [
+#: The western blot's three results (owner, 5 Dec 2026) — **held back until
+#: go-live**: it joins ``CHANGELOG`` only while
+#: ``recommendations.wb_three_results()`` is on, so ``CURRENT``, the
+#: ``OGA-API-Version`` header and ``openapi.json`` move on the day the values
+#: start being served and not before. Its API.md section sits between
+#: ``<!-- wb3:on -->`` markers for the same reason (`core/views.py::
+#: unreleased_sections`). Date it the day it goes live.
+WB_THREE_RESULTS_RELEASE = {
+    "version": "2.9.0",
+    "date": "2026-12-05",
+    "summary": "A western blot result is one of three: Supportive, Other "
+               "bands present (interpret data with care), or Not supportive. "
+               "The middle one is a new value.",
+    "changes": [
+        {"kind": "added", "where": "oga_support[WB]",
+         "what": "A new value, other_bands_present: a distinct band is lost "
+                 "in the knockout and something clear stays. It is neither "
+                 "supportive nor not supportive; the data needs to be "
+                 "interpreted with care. Western blot only - IP, ICC-IF, FC "
+                 "and IHC keep limited_support. It replaces both "
+                 "\"supportive\" with a not-selective qualifier and "
+                 "limited_support on a western blot.",
+         "action": "If you switch on oga_support, add a case for "
+                   "other_bands_present. A strictly generated client may "
+                   "reject a value it has not seen; regenerate it from "
+                   "openapi.json."},
+        {"kind": "changed", "where": "oga_recommendations[WB]",
+         "what": "An antibody in the middle western blot result now reads "
+                 "not_recommended. Some read recommended before. "
+                 "/changelog/ is the only notice keyless callers get.",
+         "action": "Read oga_support rather than oga_recommendations."},
+        {"kind": "changed", "where": "oga_display[WB].words",
+         "what": "\"Other bands present, interpret data with care\" for the "
+                 "middle result.",
+         "action": "None."},
+    ],
+}
+
+_RELEASED = [
     {
         "version": "2.8.1",
         "date": "2026-11-27",
@@ -227,6 +265,12 @@ CHANGELOG = [
     },
 ]
 
+def _published():
+    from core.recommendations import wb_three_results
+    return ([WB_THREE_RESULTS_RELEASE] if wb_three_results() else []) + _RELEASED
+
+
+CHANGELOG = _published()
 CURRENT = CHANGELOG[0]["version"]
 
 

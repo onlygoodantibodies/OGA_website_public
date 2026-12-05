@@ -237,14 +237,21 @@ wget -i urls.txt -P images/</code></div>
         <h2>What a result means</h2>
         <p>A result is <strong>per application</strong> — support in western
            blot says nothing about immunofluorescence. Every antibody carries
-           <code>oga_support</code> with one of four values per application,
-           the same four rungs these pages print.</p>
+           <code>oga_support</code> with one of {% if wb_three_results %}five
+           values per application, one of them for western blot only
+           (<a href="{{ wb_results_url }}">the three western blot results</a>){% else %}four values per application,
+           the same four rungs these pages print{% endif %}.</p>
         <table class="da-table">
             <tr><th>Value</th><th>Printed as</th><th>Means</th></tr>
             <tr><td class="da-value da-yes">supportive</td>
                 <td>Supportive</td>
                 <td>The characterisation data supports that application in the
                     conditions tested.</td></tr>
+            {% if wb_three_results %}<tr><td class="da-value da-part">other_bands_present</td>
+                <td>{{ other_bands_words }}</td>
+                <td>Western blot only. A distinct band is lost in the knockout
+                    and something clear stays: neither supportive nor not
+                    supportive, the data needs interpreting with care.</td></tr>{% endif %}
             <tr><td class="da-value da-part">limited_support</td>
                 <td>Limited support</td>
                 <td>Tested; the data does not support that application overall,
@@ -271,6 +278,8 @@ wget -i urls.txt -P images/</code></div>
             <tr><th>oga_support</th><th>oga_recommendations reports</th></tr>
             <tr><td class="da-value da-yes">supportive</td>
                 <td class="da-value">recommended</td></tr>
+            {% if wb_three_results %}<tr><td class="da-value da-part">other_bands_present</td>
+                <td class="da-value">not_recommended</td></tr>{% endif %}
             <tr><td class="da-value da-part">limited_support</td>
                 <td class="da-value">not_recommended</td></tr>
             <tr><td class="da-value da-no">not_supportive</td>

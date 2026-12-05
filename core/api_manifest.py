@@ -805,6 +805,9 @@ def _readme_for(version, count):
                                           subsequent_indent='      ')
             for word, meaning in (
                 (R.CELL_WORDS[R.RECOMMENDED], R.MEANINGS[R.RECOMMENDED]),
+                # The western blot's own middle result, once it is public.
+                *(((R.OTHER_BANDS_WORDS + ' (western blot)',
+                    R.OTHER_BANDS_MEANING),) if R.wb_three_results() else ()),
                 (R.LIMITED_WORDS, R.LIMITED_MEANING),
                 (R.CELL_WORDS[R.NOT_RECOMMENDED],
                  R.MEANINGS[R.NOT_RECOMMENDED]),

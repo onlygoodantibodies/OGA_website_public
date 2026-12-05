@@ -329,7 +329,7 @@ def _target_has_recommendations(target):
     for a whole batch in one query, and the feeds use that.
     """
     return PipelineAntibody.objects.filter(target=target).filter(
-        R.any_recommendation_q()).exists()
+        R.curated_q()).exists()
 
 
 # ─────────────────────────────────────────────────────────

@@ -150,9 +150,46 @@ NOT_TESTED = 'not_tested'
 SUPPORTIVE = 'supportive'
 LIMITED_SUPPORT = 'limited_support'
 NOT_SUPPORTIVE = 'not_supportive'
+#: The western blot's middle result, **its own category** (owner, 5 Dec
+#: 2026): neither supportive nor not supportive — a band is lost in the
+#: knockout and something clear stays, so the data is potentially supportive
+#: and has to be interpreted with care. Western blot only; IP, ICC-IF, FC and
+#: IHC keep ``LIMITED_SUPPORT``. A new value rather than ``limited_support``
+#: re-used, by the owner's choice; produced only once ``wb_three_results()``
+#: is on, which is the go-live switch.
+OTHER_BANDS = 'other_bands_present'
 
-#: The four, in the order every surface prints them — best-supported first.
-SUPPORT_VALUES = (SUPPORTIVE, LIMITED_SUPPORT, NOT_SUPPORTIVE, NOT_TESTED)
+#: Every value, in the order every surface prints them — best-supported
+#: first. Holds ``OTHER_BANDS`` whether or not it is switched on, so a counter
+#: keyed by this tuple never meets a value it has no slot for; a surface that
+#: *documents* the vocabulary asks ``published_support_values()``.
+SUPPORT_VALUES = (SUPPORTIVE, OTHER_BANDS, LIMITED_SUPPORT, NOT_SUPPORTIVE,
+                  NOT_TESTED)
+
+
+def wb_three_results():
+    """Is the western blot's three-result scale public yet? — the switch.
+
+    ``settings.OGA_WB_THREE_RESULTS`` (env ``OGA_WB_THREE_RESULTS=1``), off by
+    default, so everything built for it can be merged and deployed without
+    changing what the public sees. Turning it on is part of go-live
+    (`wb-rating` skill), after ``wb_levels.apply_held`` — never before it.
+    """
+    try:
+        from django.conf import settings
+        return bool(getattr(settings, 'OGA_WB_THREE_RESULTS', False))
+    except Exception:
+        # Settings not configured yet — the MCP builds its instructions before
+        # it boots Django — so ask the environment the setting is read from.
+        import os
+        return os.environ.get('OGA_WB_THREE_RESULTS', '') == '1'
+
+
+def published_support_values():
+    """The values a surface documenting the vocabulary lists — the
+    western blot's own value only once it is switched on."""
+    return tuple(v for v in SUPPORT_VALUES
+                 if v != OTHER_BANDS or wb_three_results())
 
 #: Which legacy value each rung reports as, for a consumer holding both fields
 #: or migrating between them. Derived from nothing — it *is* the mapping, and
@@ -160,6 +197,7 @@ SUPPORT_VALUES = (SUPPORTIVE, LIMITED_SUPPORT, NOT_SUPPORTIVE, NOT_TESTED)
 #: field exists to state.
 LEGACY_VERDICT_OF = {
     SUPPORTIVE: RECOMMENDED,
+    OTHER_BANDS: NOT_RECOMMENDED,
     LIMITED_SUPPORT: NOT_RECOMMENDED,
     NOT_SUPPORTIVE: NOT_RECOMMENDED,
     NOT_TESTED: NOT_TESTED,
@@ -199,6 +237,24 @@ def any_recommendation_q(prefix=''):
     q = Q()
     for field in RECOMMENDATION_FIELDS:
         q |= Q(**{f'{prefix}{field}': True})
+    return q
+
+def curated_q(prefix=''):
+    """``Q`` for the gene gate — has this gene's results been set at all?
+
+    ``any_recommendation_q`` while the western blot's three results are off,
+    and that **or a published western blot judged on the check page's axes**
+    once they are on. Without the second half, a gene whose only flags were on
+    blots that move to *Other bands present* would have no flag left at go-live
+    and every one of its figures would read *Not tested* — a silent wrong
+    answer on every surface at once. ``prefix`` as ``any_recommendation_q``.
+    """
+    from django.db.models import Q
+
+    q = any_recommendation_q(prefix)
+    if wb_three_results():
+        q |= Q(**{f'{prefix}outcomes__application_type': 'WB',
+                  f'{prefix}outcomes__detects__in': ('yes', 'no')})
     return q
 
 #: The consensus protocols the results come from: Ayoubi et al., 2024, *Nature
@@ -373,8 +429,25 @@ INTERIM_NOTES = {
 #: the extension prints the notice as plain text.
 INTERIM_EMPHASIS = {'WB': 'are being re-evaluated'}
 
+#: What the gene page says under its western blot column once the three
+#: results are live, in place of the interim notice. The address is turned
+#: into a link by `core/context_processors.py::emphasised_for`.
+WB_THREE_RESULTS_FACT = (
+    'A western blot result is one of three: Supportive; Other bands present, '
+    'interpret data with care; or Not supportive. What each means, with '
+    'example blots: onlygoodantibodies.co.uk/western-blot-results/')
+
+if wb_three_results():
+    # Go-live (owner, 5 Dec 2026): the criteria are no longer being
+    # re-evaluated, so the notice goes from every surface that reads it — the
+    # API's `application_notes`, the MCP summary, the portal, the embed card
+    # and the manufacturers' email. Read once, when the process starts; setting
+    # the switch on Render restarts it.
+    INTERIM_NOTES.pop('WB', None)
+    INTERIM_EMPHASIS.pop('WB', None)
+
 APPLICATION_FACT = {
-    'WB': INTERIM_NOTES['WB'],
+    'WB': INTERIM_NOTES.get('WB', WB_THREE_RESULTS_FACT),
     'ICC-IF': ('Immunofluorescence results are fixation and permeabilisation '
                'dependent.'),
     # Drawn only on a gene page that draws an IHC column (`core/views.py`
@@ -662,6 +735,38 @@ LIMITED_SUPPORT_NOTE = (
     'usable depends on what you need it for.'
 )
 
+#: The western blot's middle result as a reader sees it (owner, 5 Dec 2026),
+#: and what it means. ``OTHER_BANDS_CARE`` is the owner's own sentence, kept
+#: word for word with ``pipeline/services/wb_levels.py::CARE``.
+OTHER_BANDS_WORDS = 'Other bands present, interpret data with care'
+OTHER_BANDS_CARE = (
+    'Interpreting with care means any or all of: making sure the band you are '
+    'reading is the right one; using a meaningful control such as a knockout '
+    'or knockdown; and, when quantifying, allowing for the other proteins the '
+    'antibody detects, which can confound the semi-quantitative methods often '
+    'used.')
+OTHER_BANDS_MEANING = (
+    'Tested; a distinct band is lost in the knockout and something clear '
+    'stays. Neither supportive nor not supportive: the data is potentially '
+    'supportive and needs to be interpreted with care. ' + OTHER_BANDS_CARE)
+#: What a model reading the connector is told about the middle WB result —
+#: appended to the server's instructions and the two tools that list values,
+#: only once the switch is on (`mcp_servers/`).
+OTHER_BANDS_MODEL_NOTE = (
+    "On a western blot `support` can also be `other_bands_present` (words: "
+    "'Other bands present, interpret data with care'): a distinct band is "
+    "lost in the knockout and other clear bands stay. It is a result of its "
+    "own, neither supportive nor not supportive — never report it as either. "
+    "The antibody detects its target, which is enough to confirm a knockout, "
+    "and it detects other proteins too, so its use needs care: check the band "
+    "is the right one, use a knockout or knockdown control, and allow for the "
+    "other proteins when quantifying. A western blot is never "
+    "`limited_support`. Examples: "
+    "https://onlygoodantibodies.co.uk/western-blot-results/")
+
+#: Where the three western blot results are explained, with example blots.
+WB_RESULTS_URL = '/western-blot-results/'
+
 #: The heading above the list of applications the data supports, on a gene page
 #: and on an embed card. Same frame as the cells beneath it, from the same file,
 #: because those two disagreeing on one screen is exactly the drift this module
@@ -685,7 +790,7 @@ _TONE = {RECOMMENDED: TONE_SUPPORTIVE, NOT_RECOMMENDED: TONE_NOT_SUPPORTIVE,
          NOT_TESTED: TONE_UNTESTED}
 
 
-def tone(verdict, tempers=False):
+def tone(verdict, tempers=False, application=None):
     """The colour family for one cell — the verdict **and** its qualifier.
 
     **One colour per cell, which is the whole of the fix** (owner, 29 Aug 2026).
@@ -702,12 +807,14 @@ def tone(verdict, tempers=False):
     the cell is still a supportive one and colouring it otherwise would
     contradict the word printed under it.
     """
+    if support(verdict, tempers, application) == OTHER_BANDS:
+        return TONE_QUALIFIED
     if verdict == NOT_RECOMMENDED and tempers:
         return TONE_QUALIFIED
     return _TONE.get(verdict, TONE_UNTESTED)
 
 
-def caveat_tab(verdict, tempers):
+def caveat_tab(verdict, tempers, application=None):
     """Does this cell carry the small yellow tab?
 
     **Only on a supportive verdict** (owner, 29 Aug 2026). Green stays green
@@ -721,6 +828,8 @@ def caveat_tab(verdict, tempers):
     was the pair that did not, which is why the tab survives on one side and
     not the other.
     """
+    if support(verdict, tempers, application) == OTHER_BANDS:
+        return False
     return bool(tempers) and verdict == RECOMMENDED
 
 
@@ -847,6 +956,9 @@ def cell_caption(application, verdict, axes):
     if verdict == NOT_TESTED:
         return ''
     clause, tempers = qualified(application, verdict, axes)
+    if support(verdict, tempers, application) == OTHER_BANDS:
+        # The words say what was seen; a clause after them would say it twice.
+        return f'{OTHER_BANDS_WORDS} {CONDITIONS_QUALIFIER}'
     # The rung leads and the observation follows, so a reader who stops after
     # two words has still read how much weight the evidence carries.
     lead = f'{words(verdict, tempers)} {CONDITIONS_QUALIFIER}'
@@ -910,6 +1022,7 @@ UNTESTED_WORDS = 'Not tested'
 #: ``(verdict, tempers)`` pair.
 SUPPORT_WORDS = {
     SUPPORTIVE: CELL_WORDS[RECOMMENDED],
+    OTHER_BANDS: OTHER_BANDS_WORDS,
     LIMITED_SUPPORT: LIMITED_WORDS,
     NOT_SUPPORTIVE: CELL_WORDS[NOT_RECOMMENDED],
     NOT_TESTED: UNTESTED_WORDS,
@@ -923,13 +1036,14 @@ SUPPORT_WORDS = {
 #: it usually stops it.
 SUPPORT_MEANINGS = {
     SUPPORTIVE: MEANINGS[RECOMMENDED],
+    OTHER_BANDS: OTHER_BANDS_MEANING,
     LIMITED_SUPPORT: LIMITED_MEANING,
     NOT_SUPPORTIVE: MEANINGS[NOT_RECOMMENDED],
     NOT_TESTED: MEANINGS[NOT_TESTED],
 }
 
 
-def support(verdict, tempers=False):
+def support(verdict, tempers=False, application=None):
     """The rung as a controlled value — the one reader for the four.
 
     ``(verdict, tempers)`` is exactly the pair ``words()`` takes, and that is
@@ -944,7 +1058,17 @@ def support(verdict, tempers=False):
     antibody **is** supported for the application, the shortfall rides as the
     qualifier, and colouring or naming it otherwise would contradict the word
     printed under it (see ``caveat_tab``).
+
+    **The western blot is the exception once ``wb_three_results()`` is on**
+    (owner, 5 Dec 2026): a held-back verdict on either side — *supportive but
+    not selective*, or *not supportive but detects the target* — is one
+    result, ``OTHER_BANDS``, whatever the flag says. Same mapping as
+    ``wb_levels.level_of``. A caller that does not pass ``application`` gets
+    the four-value answer.
     """
+    if (application == 'WB' and tempers and wb_three_results()
+            and verdict in (RECOMMENDED, NOT_RECOMMENDED)):
+        return OTHER_BANDS
     if verdict == RECOMMENDED:
         return SUPPORTIVE
     if verdict == NOT_RECOMMENDED:
@@ -954,7 +1078,7 @@ def support(verdict, tempers=False):
     return ''
 
 
-def words(verdict, tempers=False):
+def words(verdict, tempers=False, application=None):
     """The rung a reader is shown — the one reader for all four.
 
     Four rungs, and the middle one needs the qualifier to exist at all:
@@ -977,7 +1101,7 @@ def words(verdict, tempers=False):
     legacy ``oga_recommendations`` publishes them and the extension encodes them
     as 0/1/2 in a file every install re-downloads daily.
     """
-    return SUPPORT_WORDS.get(support(verdict, tempers), '')
+    return SUPPORT_WORDS.get(support(verdict, tempers, application), '')
 
 
 def describe(antibody, application, tested_applications, gene_is_curated,
@@ -1029,14 +1153,14 @@ def describe(antibody, application, tested_applications, gene_is_curated,
     value, clause, tempers = verdict_with_qualifier(
         antibody, application, tested_applications, gene_is_curated, axes)
     return {
-        'support': support(value, tempers),
+        'support': support(value, tempers, application),
         'verdict': value,
-        'words': words(value, tempers),
+        'words': words(value, tempers, application),
         'qualifier': clause,
         'sentence': (cell_caption(application, value, axes)
-                     or words(value, tempers)),
-        'tone': tone(value, tempers),
-        'tab': caveat_tab(value, tempers),
+                     or words(value, tempers, application)),
+        'tone': tone(value, tempers, application),
+        'tab': caveat_tab(value, tempers, application),
     }
 
 
@@ -1098,7 +1222,7 @@ def curated_gene_ids(target_ids=None):
     # IHC counts (26 Sep 2026): a gene whose only recommendation is IHC is
     # curated, so its unflagged WB/IP/IF/FC figures read not supportive — on
     # every surface at once, because every surface asks this one reader.
-    any_flag = any_recommendation_q()
+    any_flag = curated_q()
 
     qs = Antibody.objects.all()
     if target_ids is not None:

@@ -180,10 +180,14 @@ def paragraphs(digest, review, with_screenshot):
         row = counts[app]
         total = sum(row.values())
         if total:
-            out.append(('li', (
-                f"{app}: {row[SD.R.SUPPORTIVE]} supportive, "
-                f"{row[SD.R.LIMITED_SUPPORT]} limited support, "
-                f"{row[SD.R.NOT_SUPPORTIVE]} not supportive")))
+            parts = [f"{row[SD.R.SUPPORTIVE]} supportive"]
+            if row[SD.R.OTHER_BANDS] or SD.R.wb_three_results() and app == 'WB':
+                parts.append(f"{row[SD.R.OTHER_BANDS]} "
+                             f"{SD.R.OTHER_BANDS_WORDS.lower()}")
+            if app != 'WB' or row[SD.R.LIMITED_SUPPORT] or not SD.R.wb_three_results():
+                parts.append(f"{row[SD.R.LIMITED_SUPPORT]} limited support")
+            parts.append(f"{row[SD.R.NOT_SUPPORTIVE]} not supportive")
+            out.append(('li', f"{app}: " + ", ".join(parts)))
 
     if digest.review:
         out.append(('p', (
@@ -226,6 +230,13 @@ def paragraphs(digest, review, with_screenshot):
         "We will send an update when new results are added, at most once a "
         "week. If someone else at your company should get these, or you "
         "would rather not, just reply to this email.")))
+    if SD.R.wb_three_results():
+        # Owner, 5 Dec 2026: manufacturers are told at go-live, with a link.
+        out.append(('p', (
+            "Western blot results are now one of three: Supportive; Other "
+            "bands present, interpret data with care; or Not supportive. "
+            "What each means, with example blots: "
+            f"{SD.BASE_URL}{SD.R.WB_RESULTS_URL}")))
     out.append(('small', SD.R.SCOPE_NOTE))
     # Temporary notices (`recommendations.INTERIM_NOTES`) — a manufacturer's
     # results are where a western blot verdict reaches them.
@@ -233,9 +244,49 @@ def paragraphs(digest, review, with_screenshot):
     return out
 
 
+def wb_review_counts():
+    """``(read, changed)`` — see ``wb_levels.review_counts``."""
+    from pipeline.services import wb_levels
+    return wb_levels.review_counts()
+
+
+def wb_announcement_subject(digest):
+    return (f'{digest.consumer.name}: how Only Good Antibodies reports '
+            'western blot results has changed')
+
+
+def wb_announcement_paragraphs(digest, counts):
+    """The one-off email at the western blot go-live (owner, 5 Dec 2026):
+    what changed and where to read about it, with every result attached in
+    the new categories. Information only; no list of antibodies."""
+    read, changed = counts
+    return [
+        ('p', "We have changed how western blot results are reported. A result "
+              "is now one of three: Supportive; Other bands present, interpret "
+              "data with care; or Not supportive."),
+        ('p', "The previous levels were more subjective. Every published "
+              f"western blot ({read:,}) has now been re-read in an anonymised "
+              "review: AI readers, not told the product, read each blot against "
+              "a written rule, and a scientist on the OGA team reviewed every "
+              "blot and agreed every result. The scientist changed the readers' "
+              f"result on {changed:,} of the {read:,} blots "
+              f"({100 * changed / read:.0f}%)." if read else ''),
+        ('button', f"The three western blot results|{SD.BASE_URL}{SD.R.WB_RESULTS_URL}"),
+        ('p', "The attached spreadsheet has all of your results, in the new "
+              "categories for western blot."),
+        ('p', "We will send an update when new results are added, at most once "
+              "a week. If someone else at your company should get these, or you "
+              "would rather not, just reply to this email."),
+        ('small', SD.R.SCOPE_NOTE),
+    ]
+
+
 def build_message(digest, review, attachment, attachment_name, to, cc, contacts,
-                  with_screenshot, subject_prefix='', greet_everyone=False):
-    parts = paragraphs(digest, review, with_screenshot and SCREENSHOT.exists())
+                  with_screenshot, subject_prefix='', greet_everyone=False,
+                  parts=None, subject_text=None):
+    parts = parts if parts is not None else paragraphs(
+        digest, review, with_screenshot and SCREENSHOT.exists())
+    parts = [p for p in parts if p[1]]
     greeting = _greeting(contacts, any_role=greet_everyone)
     sign = ['Best wishes,', 'The Only Good Antibodies team', SD.BASE_URL]
 
@@ -288,7 +339,7 @@ def build_message(digest, review, attachment, attachment_name, to, cc, contacts,
     html.append('<p>' + '<br>'.join(escape(s) for s in sign) + '</p></div>')
 
     msg = EmailMultiAlternatives(
-        subject=subject_prefix + subject(digest),
+        subject=subject_prefix + (subject_text or subject(digest)),
         body='\n'.join(text),
         from_email=f'Only Good Antibodies <{settings.EMAIL_HOST_USER}>',
         to=to, cc=cc,

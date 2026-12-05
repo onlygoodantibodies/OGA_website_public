@@ -111,6 +111,7 @@ characterisation data, which is all the extension's mark ever was.
 from __future__ import annotations
 
 import argparse
+import http.client
 import json
 import os
 import re
@@ -371,9 +372,12 @@ _PIERCE_REAGENT_RE = re.compile(r"\s+(?:IP|RIPA|BCA|ECL|protease|phosphatase|lys
 #: One company selling another's catalogue under its own name: Sigma sells
 #: Atlas Antibodies' HPA codes as Prestige Antibodies, and New England Biolabs
 #: is Cell Signaling's distributor in Europe ("PLCγ2 (#3872, New England
-#: Biolabs, Frankfurt)").
+#: Biolabs, Frankfurt)"). Proteintech bought Bethyl, whose A300-/A301- codes
+#: it now sells and the index files under Proteintech (owner, 5 Dec 2026): 15
+#: "A300-591A (Bethyl)" spans were refused as another supplier's.
 SOLD_BY = {"Atlas Antibodies": frozenset({"MilliporeSigma"}),
-           "Cell Signaling Technology": frozenset({"New England Biolabs"})}
+           "Cell Signaling Technology": frozenset({"New England Biolabs"}),
+           "Proteintech": frozenset({"Bethyl"})}
 
 _SPELLING_TO_SUPPLIER = {spelling: supplier for supplier, spellings in SUPPLIER_SPELLINGS.items()
                          for spelling in spellings}
@@ -412,8 +416,14 @@ def supplier_payload():
 
 def suppliers_named(text):
     """The suppliers ``text`` names, by ``SUPPLIER_SPELLINGS``."""
-    out = set()
-    for match in _SUPPLIER_RE.finditer(text or ""):
+    return {supplier for _, _, supplier in supplier_mentions(text)}
+
+
+def supplier_mentions(text):
+    """``[(start, end, supplier)]`` for each supplier ``text`` names, in order."""
+    out = []
+    text = text or ""
+    for match in _SUPPLIER_RE.finditer(text):
         printed = match.group(0)
         spelling = re.sub(r"\s+", " ", printed.lower())
         if spelling not in _SPELLING_TO_SUPPLIER:  # a space the author dropped
@@ -424,13 +434,24 @@ def suppliers_named(text):
             continue
         if spelling == "pierce" and _PIERCE_REAGENT_RE.match(text, match.end()):
             continue
-        out.add(_SPELLING_TO_SUPPLIER[spelling])
+        out.append((match.start(), match.end(), _SPELLING_TO_SUPPLIER[spelling]))
     return out
 
 
+#: ``MAB`` and digits is two suppliers' numbering, not one's: R&D Systems
+#: (Bio-Techne) and Chemicon (MilliporeSigma) both write it, and ``MAB3418`` is
+#: Bio-Techne's SOD1 antibody and Millipore's anti-MAP2 (clone AP20). Every one of
+#: 230 MAB3418 spans in 4,020 search-found papers was the MAP2 antibody (owner,
+#: 5 Dec 2026), so it is read like a bare number. ``MABN``/``MABT`` are
+#: Millipore's alone and keep the prefixed rule.
+_SHARED_PREFIX = re.compile(r"MAB\d+", re.I)
+
+
 def is_shared_shape(token):
-    """An all-digit identifier: one any supplier's numbering could produce."""
-    return _NON_ALNUM.sub("", normalise_identifier(token)).isdigit()
+    """An identifier any supplier's numbering could produce: all digits, or
+    the ``MAB`` and digits two suppliers both use."""
+    flat = _NON_ALNUM.sub("", normalise_identifier(token))
+    return flat.isdigit() or bool(_SHARED_PREFIX.fullmatch(flat))
 
 
 #: A semicolon, or a full stop that is not a methods section's abbreviation
@@ -501,12 +522,19 @@ def owns(reagent, named):
 
 def article_names(reagent, text):
     """Whether the article names the reagent's supplier, its gene (or an alias
-    the index holds) or its clone anywhere: the least a paper using it says."""
+    the index holds) or its clone anywhere: the least a paper using it says.
+
+    A clone that *is* the catalogue number is no evidence: DSHB's ``HERMES-1``
+    is both, so the span named itself and passed -- a melanocyte cell line
+    called HERMES-1 and a table of CD44's aliases were marked as the antibody
+    (5 Dec 2026). Such a reagent needs its supplier or its gene."""
     if owns(reagent, suppliers_named(text)):
         return True
     lowered = text.lower()
     names = [reagent["gene"]] + list(reagent.get("gene_names") or [])
-    if is_distinctive_clone(reagent["clone"]):
+    if (is_distinctive_clone(reagent["clone"])
+            and _NON_ALNUM.sub("", reagent["clone"]).lower()
+            != _NON_ALNUM.sub("", reagent.get("catalogue") or "").lower()):
         names.append(reagent["clone"])
     return any(name and re.search(r"(?<![a-z0-9])" + re.escape(name.lower()) + r"(?![a-z0-9])",
                                   lowered) for name in names)
@@ -531,6 +559,217 @@ def shared_number_refusal(reagent, sentence, start, end, article_text):
     if not article_names(reagent, article_text):
         return "article_never_names_it"
     return None
+
+
+REFUSALS["unattributed_another_supplier"] = (
+    "an identifier CiteAb does not credit to the paper, whose own clause names another supplier")
+REFUSALS["unattributed_article_never_names_it"] = (
+    "an identifier CiteAb does not credit to the paper, in an article that never names the "
+    "antibody's supplier, gene or clone")
+
+
+def following_bracket(sentence, end):
+    """The bracket that directly follows the span's own phrase, or ``""``:
+    ``IIH6C4 antibody (Millipore, 05-593-I)`` -- where the supplier is given
+    when the code is printed outside brackets. ``reagent_clause`` stops at that
+    ``(`` on purpose, and the extension's shared-number rule mirrors it, so this
+    is asked only of a span the snapshot did not attribute (4 Dec 2026: the
+    first search-found papers marked a Millipore product as DSHB's). A comma,
+    a semicolon, a full stop or a joining word before the bracket means it is
+    the next reagent's, and is not read; so does a ``)``, which closes a bracket
+    the span was already inside -- "Nrf2 (Cell Signaling Technology, 12721S)
+    Rabbit IgG-HRP (Abclonal, AS030)" is two reagents, not one."""
+    tail = sentence[end:]
+    opened = tail.find("(")
+    if opened == -1 or opened > 40:
+        return ""
+    between = tail[:opened]
+    if re.search(r"[,;.)]|\s(?:and|or|as well as|while)\s", between):
+        return ""
+    close = tail.find(")", opened)
+    return tail[opened + 1:close if close != -1 else len(tail)]
+
+
+def unattributed_refusal(reagent, sentence, start, end, article_text):
+    """``None``, or the ``REFUSALS`` key for a span the snapshot did not
+    attribute to the paper. The snapshot's word is missing, so the text has to
+    carry it: the span's own clause may not name another supplier, and the
+    article must name the antibody's supplier, gene or clone somewhere. Two
+    suppliers can print the same prefixed code (R&D's and Millipore's ``MAB``
+    numbering), which is what the supplier half is for."""
+    named = suppliers_named(reagent_clause(sentence, start, end)
+                            + " " + following_bracket(sentence, end))
+    if named and not owns(reagent, named):
+        return "unattributed_another_supplier"
+    if not article_names(reagent, article_text):
+        return "unattributed_article_never_names_it"
+    return None
+
+
+# ---------------------------------------------------------------------------
+# A supplier whose catalogue numbers are bare digits.
+#
+# Cell Signaling's numbers are ``9532`` and ``12721``: all digits, so
+# ``unattributed_keys`` never accepts one, and a CST paper was marked only where
+# CiteAb vouched for it -- the identifier search found 8% of CiteAb's
+# open-access papers for such antibodies against 90% for searchable ones (4 Dec
+# 2026). A bare number is safe without CiteAb's word only where the text itself
+# ties it to its supplier and its target, so ``bare_number_refusal`` asks more
+# than ``unattributed_refusal`` does. Trialled on twenty CST antibodies over
+# 9,721 NCBI full texts (4 Dec 2026): the traps it refuses are real -- Tocris
+# "#2725", Addgene "14558", a Zenodo record "61994", a lab value "± 2,527",
+# a range "1.20–41" -- and the 458 distinct new contexts it allowed read right.
+# ---------------------------------------------------------------------------
+
+#: Suppliers whose bare numbers ``unattributed_keys(bare_numbers=True)`` offers.
+BARE_NUMBER_SUPPLIERS = frozenset({"Cell Signaling Technology"})
+#: Cell Signaling's pack-size letters: ``9532S`` is 100 µl of 9532.
+BARE_NUMBER_SUFFIXES = ("S", "T", "P", "L", "F", "BF", "SF")
+#: Below this many digits a bare number is not offered at all.
+BARE_NUMBER_MIN_DIGITS = 4
+
+REFUSALS["bare_another_supplier"] = (
+    "a bare supplier number CiteAb does not credit to the paper, whose own clause names "
+    "another supplier")
+REFUSALS["bare_not_tied_to_supplier_and_target"] = (
+    "a bare supplier number CiteAb does not credit to the paper, which the text does not tie "
+    "to both its supplier and its target")
+
+
+def _target_names(reagent):
+    """The gene, its aliases and a distinctive clone, each also as a page
+    spells a trailing number: ``Beclin1``, ``beclin-1`` and ``beclin 1`` are one
+    name, and so are ``PARP1`` and ``PARP-1``."""
+    names = set()
+    for name in [reagent["gene"]] + list(reagent.get("gene_names") or []):
+        name = (name or "").strip().lower()
+        if not name:
+            continue
+        names.add(name)
+        split = re.match(r"^(.*?[a-z])[\s\-]?(\d+[a-z]?)$", name)
+        if split:
+            names |= {split.group(1) + sep + split.group(2) for sep in ("", "-", " ")}
+    if is_distinctive_clone(reagent["clone"]):
+        names.add(reagent["clone"].strip().lower())
+    return names
+
+
+def names_target(reagent, text):
+    """Whether ``text`` names the reagent's target (gene or alias, spelled as
+    ``_target_names`` allows) or its clone. The supplier does not count."""
+    lowered = (text or "").lower()
+    return any(re.search(r"(?<![a-z0-9])" + re.escape(name) + r"(?![a-z0-9])", lowered)
+               for name in _target_names(reagent))
+
+
+def nearest_supplier(sentence, start, end):
+    """The supplier named nearest to ``sentence[start:end]``, either side, or
+    ``None``. In "PARP (#9532), Bax (#5023) ... were from Cell Signaling" the
+    supplier is named once for the whole list."""
+    best = None
+    for s_start, s_end, supplier in supplier_mentions(sentence):
+        distance = start - s_end if s_end <= start else s_start - end
+        if distance >= 0 and (best is None or distance < best[0]):
+            best = (distance, supplier)
+    return best[1] if best else None
+
+
+def bare_number_refusal(reagent, sentence, start, end, article_text):
+    """``None``, or the ``REFUSALS`` key for a bare number (``9532``, ``9532S``)
+    the snapshot did not attribute to the paper.
+
+    Refused where the number's own clause names any supplier but its own (or
+    a company that sells it). Otherwise marked only where the text ties it to
+    both its supplier and its target, one of three ways:
+
+    * the clause names its supplier, and the article names its target or clone;
+    * the clause names its target or clone, and the supplier named nearest to
+      it in the sentence is its own ("PARP (#9532), ... from Cell Signaling");
+    * it is printed in a pack-size form (``9532S``), which is the supplier's
+      own shape, and the clause names its target or clone.
+    """
+    supplier = reagent["supplier"]
+    own = {supplier} | SOLD_BY.get(supplier, frozenset())
+    clause = reagent_clause(sentence, start, end)
+    named = suppliers_named(clause)
+    if (named | suppliers_named(following_bracket(sentence, end))) - own:
+        return "bare_another_supplier"
+    if named and names_target(reagent, article_text):
+        return None
+    if names_target(reagent, clause):
+        if nearest_supplier(sentence, start, end) in own:
+            return None
+        if sentence[end - 1:end].isalpha():
+            return None
+    return "bare_not_tied_to_supplier_and_target"
+
+
+def bare_number_keys(index):
+    """``{key: ("unattributed_bare", reagent)}`` for the bare numbers of
+    ``BARE_NUMBER_SUPPLIERS``, with their pack-size forms. Exact keys only:
+    the collapsed form read a range "1.20–41" as 12041. A number any other
+    antibody in the index carries, of any supplier, is left out: the clause
+    would have to decide between them and it is not asked to."""
+    record = {rrid: {} for rrid in (index.get("antibodies") or {})}
+    reagents = reagents_for(record, index)
+    holders = {}
+    for reagent in reagents:
+        for key in (("id", identifier_key(reagent["catalogue"])),
+                    ("collapsed", collapse_identifier(reagent["catalogue"]))):
+            if key[1]:
+                holders.setdefault(key[1], set()).add(reagent["rrid"])
+    keys = {}
+    for reagent in reagents:
+        number = reagent["catalogue"]
+        if (reagent["supplier"] not in BARE_NUMBER_SUPPLIERS or not number.isdigit()
+                or len(number) < BARE_NUMBER_MIN_DIGITS
+                or holders.get(identifier_key(number)) != {reagent["rrid"]}):
+            continue
+        for form in (number,) + tuple(number + s for s in BARE_NUMBER_SUFFIXES):
+            key = ("id", identifier_key(form))
+            if holders.get(key[1], {reagent["rrid"]}) == {reagent["rrid"]}:
+                keys.setdefault(key, ("unattributed_bare", reagent))
+    return keys
+
+
+def unattributed_keys(index, bare_numbers=False):
+    """``{key: (kind, reagent)}`` for identifiers that name one product on
+    their own, whatever paper prints them: every RRID, and every catalogue
+    number that is neither all digits nor under ``MIN_COLLAPSED`` characters.
+
+    CiteAb's paper list misses antibodies a paper plainly prints (Satoh 2012,
+    PMC3506947, names HPA023873 and is credited only with sc-138763), and the
+    build only looks for what the list names. These keys let it find the rest
+    -- but only the forms that cannot be another product's number: a bare
+    ``9532`` and a clone name stay behind the snapshot's word. A key two index
+    records share is dropped, as ``lookup_keys`` drops one two reagents share.
+    """
+    record = {rrid: {} for rrid in (index.get("antibodies") or {})}
+    keys, clashes = {}, set()
+
+    def put(key, kind, reagent):
+        if not key or not key[-1]:
+            return
+        if key in keys and keys[key][1]["rrid"] != reagent["rrid"]:
+            clashes.add(key)
+        keys.setdefault(key, (kind, reagent))
+
+    for reagent in reagents_for(record, index):
+        put(rrid_key(reagent["rrid"]), "unattributed_rrid", reagent)
+        catalogue = reagent["catalogue"]
+        # Searched for as before: a span found this way still passes
+        # ``unattributed_refusal``, and a ``MAB`` code is read like a bare
+        # number only once CiteAb has credited it (``is_shared_shape``).
+        if (catalogue and not is_weak_identifier(catalogue)
+                and not _NON_ALNUM.sub("", normalise_identifier(catalogue)).isdigit()):
+            put(("id", identifier_key(catalogue)), "unattributed", reagent)
+            put(("collapsed", collapse_identifier(catalogue)), "unattributed", reagent)
+    for key in clashes:
+        keys.pop(key, None)
+    if bare_numbers:
+        for key, hit in bare_number_keys(index).items():
+            keys.setdefault(key, hit)
+    return keys
 
 
 # ---------------------------------------------------------------------------
@@ -809,7 +1048,7 @@ def spans_in(sentence, keys):
     return found
 
 
-def annotate(blocks, reagents, base_url, refused=None):
+def annotate(blocks, reagents, base_url, refused=None, extra=None, added=None):
     """``(anns, dropped)`` for one article, in reading order.
 
     ``refused``, when given, is a list that receives one dict per span not
@@ -826,6 +1065,11 @@ def annotate(blocks, reagents, base_url, refused=None):
     of prefix and postfix is mandatory). Counted rather than silently skipped.
     """
     keys = lookup_keys(reagents)
+    if extra:
+        # The paper's own reagents win every key they hold; an identifier the
+        # snapshot did not credit only fills a key nothing else claims.
+        for key, hit in extra.items():
+            keys.setdefault(key, hit)
     if not keys:
         return [], 0
     anns, dropped, sentence_no = [], 0, 0
@@ -837,17 +1081,27 @@ def annotate(blocks, reagents, base_url, refused=None):
             for start, end, kind, reagent in spans_in(sentence, keys):
                 prefix = sentence[max(0, start - CONTEXT_CHARS):start]
                 postfix = sentence[end:end + CONTEXT_CHARS]
-                if kind != "rrid":
+                if kind == "unattributed":
+                    reason = unattributed_refusal(reagent, sentence, start, end, article_text)
+                elif kind == "unattributed_bare":
+                    reason = bare_number_refusal(reagent, sentence, start, end, article_text)
+                elif kind in ("rrid", "unattributed_rrid"):
+                    reason = None
+                else:
                     reason = shared_number_refusal(reagent, sentence, start, end, article_text)
-                    if reason:
-                        if refused is not None:
-                            refused.append({"reason": reason, "rrid": reagent["rrid"],
-                                            "catalogue": reagent["catalogue"],
-                                            "context": prefix + "[" + sentence[start:end] + "]" + postfix})
-                        continue
+                if reason:
+                    if refused is not None:
+                        refused.append({"reason": reason, "rrid": reagent["rrid"],
+                                        "catalogue": reagent["catalogue"],
+                                        "context": prefix + "[" + sentence[start:end] + "]" + postfix})
+                    continue
                 if not (prefix or postfix):
                     dropped += 1
                     continue
+                if added is not None and kind.startswith("unattributed"):
+                    added.append({"rrid": reagent["rrid"], "catalogue": reagent["catalogue"],
+                                  "section": section, "kind": kind,
+                                  "context": prefix + "[" + sentence[start:end] + "]" + postfix})
                 chunk += 1
                 anns.append({
                     "position": f"{sentence_no}.{chunk}",
@@ -969,7 +1223,36 @@ def _agent(email):
     return USER_AGENT + (f" (mailto:{email})" if email else "")
 
 
+#: Every way a request to Europe PMC fails on the wire. ``OSError`` covers
+#: URLError, HTTPError, timeouts and resets; ``HTTPException`` a reply cut off
+#: part-way (``IncompleteRead``), which stopped the 4 Dec new-papers run;
+#: ``ValueError`` a body that is not the JSON it should be.
+NETWORK_ERRORS = (OSError, ValueError, http.client.HTTPException)
+
+#: How long to wait before each further try of a request Europe PMC refused or
+#: dropped. It answered 503 to most of a run for stretches of 4 Dec 2026, and a
+#: batch given up on is a gap the next run has to fill.
+RETRY_WAITS = (0, 10, 30, 90)
+
+
+def _retrying(call, sleep, waits=RETRY_WAITS):
+    """``call()``, tried again after each wait in ``waits`` on a network error;
+    the last error is raised."""
+    error = None
+    for wait in waits:
+        if wait:
+            sleep(wait)
+        try:
+            return call()
+        except NETWORK_ERRORS as exc:
+            error = exc
+    raise error
+
+
 def fetch_json(url, email):
+    # A caller catches OSError, not URLError: a connection Europe PMC resets
+    # mid-reply is a ConnectionResetError, which URLError does not cover, and it
+    # stopped the first full run at the preprint step (4 Dec 2026).
     request = Request(url, headers={"User-Agent": _agent(email), "Accept": "application/json"})
     with urlopen(request, timeout=60) as response:
         return json.loads(response.read().decode("utf-8"))
@@ -1076,6 +1359,19 @@ class Cache:
     def put_text(self, pmcid, xml_text):
         self.text_path(pmcid).write_text(xml_text, encoding="utf-8")
 
+    def _ncbi_path(self, pmcid):
+        directory = self.directory / "ncbi_fulltext"
+        directory.mkdir(exist_ok=True)
+        return directory / f"{pmcid}.xml"
+
+    def get_ncbi(self, pmcid):
+        """NCBI's copy, ``""`` when NCBI returned no body, ``None`` if never asked."""
+        path = self._ncbi_path(pmcid)
+        return path.read_text(encoding="utf-8") if path.exists() else None
+
+    def put_ncbi(self, pmcid, xml_text):
+        self._ncbi_path(pmcid).write_text(xml_text or "", encoding="utf-8")
+
 
 def _say(*args, **kwargs):
     kwargs.setdefault("flush", True)
@@ -1099,6 +1395,147 @@ def papers_with_reagents(artefact, index):
     return out
 
 
+# ---------------------------------------------------------------------------
+# Screening on NCBI's copy before downloading Europe PMC's.
+#
+# Europe PMC's full text is the slow download of a build (30-60 s a request and
+# a 500 in five on 4 Dec 2026), and most papers found by a search mark nothing
+# (392 of 5,842 in the Cell Signaling trial). NCBI's copy of the same article
+# is a batch request away, so with ``screen`` the build reads NCBI's text first
+# and downloads Europe PMC's only where NCBI's yields a mark. **Every row is
+# still built from Europe PMC's text**: NCBI's differs in structure (keywords,
+# section titles, figures kept apart, TeX copies of formulas), so its
+# sentence numbers and sometimes its context do not match the record Europe
+# PMC displays (160 papers compared, 4 Dec 2026: of 147 with marks, 143 had the
+# same words either side and 74 the same rows). The screen only decides
+# whether to download; a paper it drops is listed in the report with why.
+# ---------------------------------------------------------------------------
+
+NCBI_EFETCH = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi"
+NCBI_TOOL = "oga_europepmc_annotations"
+NCBI_BATCH = 40
+NCBI_DELAY = 0.34                 # NCBI asks for at most 3 requests a second without a key
+_NCBI_ARTICLE_RE = re.compile(r"<article[\s>].*?</article>", re.S)
+_NCBI_PMCID_RE = re.compile(r'<article-id pub-id-type="(?:pmcid|pmc)"[^>]*>(?:PMC)?(\d+)</article-id>')
+
+SCREEN_REASONS = {
+    "no_mark_in_ncbi_text": ("NCBI's copy of the full text prints nothing this build would mark, "
+                             "so Europe PMC's was not downloaded"),
+    "ncbi_has_no_full_text": "NCBI returned no body for it; Europe PMC's was downloaded unscreened",
+    "ncbi_text_unreadable": "NCBI's copy could not be parsed; Europe PMC's was downloaded unscreened",
+    "ncbi_fetch_failed": "NCBI could not be asked; Europe PMC's was downloaded unscreened",
+}
+
+
+def ncbi_full_texts(pmcids):
+    """``{pmcid: article XML}`` for the PMC ids NCBI's efetch returns with a
+    body. Up to ``NCBI_BATCH`` at a time. No email or other personal detail is
+    sent; the tool name is."""
+    data = urlencode({"db": "pmc", "tool": NCBI_TOOL,
+                      "id": ",".join(p.replace("PMC", "") for p in pmcids)}).encode()
+    request = Request(NCBI_EFETCH, data=data, headers={"User-Agent": USER_AGENT})
+    with urlopen(request, timeout=180) as response:
+        text = response.read().decode("utf-8")
+    out = {}
+    for article in _NCBI_ARTICLE_RE.findall(text):
+        found = _NCBI_PMCID_RE.search(article)
+        if found and "<body" in article:
+            out["PMC" + found.group(1)] = article
+    return out
+
+
+def screen_blocks(xml_text):
+    """``sections_from_jats`` plus what NCBI's copy keeps where that walk does
+    not read it as Europe PMC's does: its ``<floats-group>`` of figures and
+    tables, and every table row on its own, since NCBI nests some tables
+    inside a paragraph and the cells then run together ("MilliporeMAB3420").
+    A mark in a table is still a reason to download; for a yes-or-no screen,
+    a row read twice costs nothing."""
+    blocks = sections_from_jats(xml_text)
+    root = ElementTree.fromstring(xml_text)
+    for element in root.iter():
+        if _local(element.tag) == "floats-group":
+            _walk(element, DEFAULT_SECTION, blocks)
+        elif _local(element.tag) == "tr":
+            _walk(element, "Table", blocks)
+    return blocks
+
+
+def _screen(candidates, cache, extra, base_url, screen, sleep, delay, say):
+    """``{pmcid: reason}`` for every open-access full text the candidates need
+    and Europe PMC's cache lacks; ``"kept"`` where NCBI's copy yields a mark."""
+    need = {}
+    for pmid, reagents in candidates:
+        record = cache.records.get(pmid) or {}
+        pmcid = record.get("pmcid")
+        if pmcid and record.get("open_access") and not cache.text_path(pmcid).exists():
+            need.setdefault(pmcid, []).extend(reagents)
+    if not need:
+        return {}
+    ask = [p for p in sorted(need) if cache.get_ncbi(p) is None]
+    if ask:
+        say(f"Screening {len(need):,} full texts on NCBI's copy first "
+            f"({len(ask):,} to fetch, {NCBI_BATCH} a request)...")
+    failed = set()
+    for batch in _batches(ask, NCBI_BATCH):
+        try:
+            found = _retrying(lambda: screen(batch), sleep)
+        except NETWORK_ERRORS as exc:
+            failed.update(batch)
+            say(f"  NCBI batch failed ({exc}); those are downloaded unscreened")
+            continue
+        for pmcid in batch:
+            cache.put_ncbi(pmcid, found.get(pmcid, ""))
+        sleep(max(delay, NCBI_DELAY))
+    verdicts = {}
+    for pmcid, reagents in need.items():
+        if pmcid in failed:
+            verdicts[pmcid] = "ncbi_fetch_failed"
+            continue
+        xml_text = cache.get_ncbi(pmcid)
+        if not xml_text:
+            verdicts[pmcid] = "ncbi_has_no_full_text"
+            continue
+        try:
+            blocks = screen_blocks(xml_text)
+        except ElementTree.ParseError:
+            verdicts[pmcid] = "ncbi_text_unreadable"
+            continue
+        anns, _ = annotate(blocks, reagents, base_url, extra=extra)
+        verdicts[pmcid] = "kept" if anns else "no_mark_in_ncbi_text"
+    return verdicts
+
+
+def _prefetch(candidates, cache, email, fetch, workers, say, skip=frozenset()):
+    """Download, ``workers`` at a time, every open-access full text the
+    candidates need and the cache lacks. A failure is left for the reading
+    loop, which asks once more and reports it."""
+    from concurrent.futures import ThreadPoolExecutor
+    wanted = sorted({(cache.records.get(pmid) or {}).get("pmcid") for pmid, _ in candidates
+                     if (cache.records.get(pmid) or {}).get("open_access")} - {None, ""})
+    wanted = [p for p in wanted if not cache.text_path(p).exists() and p not in skip]
+    if not wanted:
+        return
+    say(f"Downloading {len(wanted):,} open-access full texts, {workers} at a time...")
+    done = [0]
+
+    def one(pmcid):
+        for wait in (0, 5, 20):
+            time.sleep(wait)
+            try:
+                cache.put_text(pmcid, fetch(pmcid, email))
+                break
+            except NETWORK_ERRORS:
+                continue
+        done[0] += 1
+        if done[0] % 250 == 0:
+            say(f"  {done[0]:,} of {len(wanted):,}")
+        time.sleep(DELAY_SECONDS)
+
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        list(pool.map(one, wanted))
+
+
 class _RefusalSink(list):
     """A list ``annotate`` appends to, which files each refusal under the
     article it came from, in the build's one list."""
@@ -1113,7 +1550,8 @@ class _RefusalSink(list):
 
 def build(artefact, index, provider, cache, email=None, limit=0, delay=DELAY_SECONDS,
           base_url=None, say=_say, search=search_records, fetch=full_text, sleep=time.sleep,
-          preprint_search=search_preprints):
+          preprint_search=search_preprints, unattributed_ids=True, discovered=None, workers=1,
+          bare_numbers=False, screen=None):
     """Every submittable row, and a report that names what was left out.
 
     Returns ``(rows, report)``. ``report["left_out"]`` is a dict of reason ->
@@ -1131,6 +1569,23 @@ def build(artefact, index, provider, cache, email=None, limit=0, delay=DELAY_SEC
     became (``Preprint of`` on its record), whose reagents it joins, so the
     preprint's attribution never draws a mark on text that does not name the
     reagent.
+
+    **A paper found by searching for an identifier** (``discovered``,
+    ``{pmid: [what found it]}`` from ``core/europepmc_discovery.py``) is read
+    with no attributed reagents, so it is marked only where its own text prints
+    an identifier ``unattributed_keys`` accepts and ``unattributed_refusal``
+    lets through: the search is a reason to read the paper, never a mark.
+
+    ``workers`` above 1 downloads the open-access full texts that are not yet
+    cached that many at a time before the papers are read; the reading itself
+    is unchanged and still in order.
+
+    ``screen`` (``ncbi_full_texts``, or a stand-in) reads NCBI's copy of each
+    full text not yet cached and downloads Europe PMC's only where NCBI's
+    yields a mark. Rows always come from Europe PMC's text. The report's
+    ``screen`` names every paper screened out and every one downloaded
+    unscreened, with why, and lists apart a paper kept on NCBI's word whose
+    Europe PMC text then marked nothing.
     """
     base_url = base_url or index.get("source") or "https://onlygoodantibodies.co.uk"
     left_out = {"preprint_not_printed": [], "preprint_not_in_europe_pmc": [],
@@ -1141,6 +1596,11 @@ def build(artefact, index, provider, cache, email=None, limit=0, delay=DELAY_SEC
              "open_access_not_printed": []}
     preprints = {"own_record": [], "via_journal_version": [], "journal_version_added": [],
                  "journal_version_already_in_snapshot": [], "lookup_failed": []}
+    # Identifiers that name one product on their own, found in a paper whether
+    # or not CiteAb credits it (``unattributed_keys``); off, the build looks
+    # only for what the snapshot names, as it did until 4 Dec 2026.
+    extra = unattributed_keys(index, bare_numbers=bare_numbers) if unattributed_ids else None
+    unattributed = []
     candidates, pending = {}, []
     for identifier, reagents in papers_with_reagents(artefact, index):
         if not reagents:
@@ -1160,8 +1620,8 @@ def build(artefact, index, provider, cache, email=None, limit=0, delay=DELAY_SEC
         say(f"Asking Europe PMC which journal article {len(unknown):,} preprints became...")
     for batch in _batches(unknown, BATCH):
         try:
-            found = preprint_search(batch, email)
-        except (HTTPError, URLError, ValueError) as exc:
+            found = _retrying(lambda: preprint_search(batch, email), sleep)
+        except NETWORK_ERRORS as exc:
             failures += 1
             say(f"  preprint batch failed ({exc}); continuing")
             continue
@@ -1182,7 +1642,8 @@ def build(artefact, index, provider, cache, email=None, limit=0, delay=DELAY_SEC
             continue
         # The preprint's own record: its title and abstract.
         anns, dropped = annotate(abstract_blocks(record), reagents, base_url,
-                                 refused=_RefusalSink(refused, ppr))
+                                 refused=_RefusalSink(refused, ppr),
+                                 extra=extra, added=_RefusalSink(unattributed, ppr))
         contextless += dropped
         if anns:
             rows.append(row_for("PPR", ppr, provider, anns))
@@ -1200,6 +1661,15 @@ def build(artefact, index, provider, cache, email=None, limit=0, delay=DELAY_SEC
         else:
             preprints["journal_version_added"].append(pmid)
             candidates[pmid] = list(reagents)
+    found_by_search = {"papers": [], "annotated": [], "not_printed": []}
+    if discovered:
+        if extra is None:
+            extra = unattributed_keys(index, bare_numbers=bare_numbers)
+        for pmid in discovered:
+            if pmid not in candidates:
+                candidates[pmid] = []
+                found_by_search["papers"].append(pmid)
+    searched = set(found_by_search["papers"])
     candidates = list(candidates.items())
     if limit:
         candidates = candidates[:limit]
@@ -1212,8 +1682,8 @@ def build(artefact, index, provider, cache, email=None, limit=0, delay=DELAY_SEC
             f"({len(cache.records):,} already cached)...")
     for batch in _batches(unknown, BATCH):
         try:
-            found = search(batch, email)
-        except (HTTPError, URLError, ValueError) as exc:
+            found = _retrying(lambda: search(batch, email), sleep)
+        except NETWORK_ERRORS as exc:
             failures += 1
             say(f"  batch failed ({exc}); continuing")
             continue
@@ -1224,6 +1694,13 @@ def build(artefact, index, provider, cache, email=None, limit=0, delay=DELAY_SEC
                 pmid, {"pmcid": "", "open_access": False, "title": "", "abstract": ""})
         cache.save_records()
         sleep(delay)
+
+    verdicts = _screen(candidates, cache, extra, base_url, screen, sleep, delay, say) if screen else {}
+    screened = {"screened_out": [], "downloaded_unscreened": [], "kept": [],
+                "kept_but_europe_pmc_marked_nothing": []}
+    skip = {p for p, v in verdicts.items() if v == "no_mark_in_ncbi_text"}
+    if workers > 1:
+        _prefetch(candidates, cache, email, fetch, workers, say, skip=skip)
 
     for pmid, reagents in candidates:
         record = cache.records.get(pmid)
@@ -1239,7 +1716,8 @@ def build(artefact, index, provider, cache, email=None, limit=0, delay=DELAY_SEC
         # Every paper: the identifiers printed in the title or abstract, on
         # the PubMed record, which is all Europe PMC shows without full text.
         anns, dropped = annotate(abstract_blocks(record), reagents, base_url,
-                                 refused=_RefusalSink(refused, pmid))
+                                 refused=_RefusalSink(refused, pmid),
+                                 extra=extra, added=_RefusalSink(unattributed, pmid))
         contextless += dropped
         if anns:
             rows.append(row_for("MED", pmid, provider, anns))
@@ -1247,12 +1725,20 @@ def build(artefact, index, provider, cache, email=None, limit=0, delay=DELAY_SEC
             annotated = True
         # Open-access full text: the identifiers printed anywhere in it, on
         # the PMC record, which is the view a reader of the full text is on.
-        if has_full_text:
+        verdict = verdicts.get(pmcid) if has_full_text else None
+        if verdict == "no_mark_in_ncbi_text":
+            screened["screened_out"].append({"pmid": pmid, "pmcid": pmcid, "reason": verdict})
+        elif verdict and verdict != "kept":
+            screened["downloaded_unscreened"].append({"pmid": pmid, "pmcid": pmcid,
+                                                      "reason": verdict})
+        elif verdict == "kept":
+            screened["kept"].append(pmcid)
+        if has_full_text and verdict != "no_mark_in_ncbi_text":
             xml_text = cache.get_text(pmcid)
             if xml_text is None:
                 try:
-                    xml_text = fetch(pmcid, email)
-                except (HTTPError, URLError) as exc:
+                    xml_text = _retrying(lambda: fetch(pmcid, email), sleep)
+                except NETWORK_ERRORS as exc:
                     failures += 1
                     say(f"  {pmcid}: full text failed ({exc}); continuing")
                     xml_text = None
@@ -1269,7 +1755,8 @@ def build(artefact, index, provider, cache, email=None, limit=0, delay=DELAY_SEC
                 left_out["text_fetch_failed"].append(pmid)
             else:
                 anns, dropped = annotate(blocks, reagents, base_url,
-                                         refused=_RefusalSink(refused, pmcid))
+                                         refused=_RefusalSink(refused, pmcid),
+                                         extra=extra, added=_RefusalSink(unattributed, pmcid))
                 contextless += dropped
                 if anns:
                     rows.append(row_for("PMC", pmcid, provider, anns))
@@ -1277,9 +1764,22 @@ def build(artefact, index, provider, cache, email=None, limit=0, delay=DELAY_SEC
                     annotated = True
                 else:
                     where["open_access_not_printed"].append(pmid)
-        else:
+                    if verdict == "kept":
+                        screened["kept_but_europe_pmc_marked_nothing"].append(pmcid)
+        elif not has_full_text:
             where["no_open_access_full_text"].append(pmid)
-        if not annotated and pmid not in left_out["text_fetch_failed"]:
+        if verdict == "no_mark_in_ncbi_text" and not annotated:
+            # Not read on Europe PMC, so neither "the text did not bear it
+            # out" nor a CiteAb gap: it is listed under the screen.
+            continue
+        if pmid in searched:
+            # Found by a search, so CiteAb says nothing about it: a paper the
+            # text then does not bear out is the search's noise, not a gap.
+            if annotated:
+                found_by_search["annotated"].append(pmid)
+            elif pmid not in left_out["text_fetch_failed"]:
+                found_by_search["not_printed"].append(pmid)
+        elif not annotated and pmid not in left_out["text_fetch_failed"]:
             # CiteAb says the paper used it; nothing Europe PMC holds prints
             # an identifier of it. Named-entity annotations need the characters.
             left_out["identifier_not_printed"].append(pmid)
@@ -1296,6 +1796,9 @@ def build(artefact, index, provider, cache, email=None, limit=0, delay=DELAY_SEC
         "most_annotated": {"id": busiest[1], "annotations": busiest[0]},
         "contextless_spans": contextless,
         "refused_spans": refused,
+        "unattributed_spans": unattributed,
+        "found_by_search": found_by_search,
+        "screen": screened if screen else None,
         "where": where,
         "preprints": preprints,
         "left_out": left_out,
@@ -1339,7 +1842,7 @@ def print_report(report, say=_say):
         for item in refused:
             by_reason.setdefault(item["reason"], []).append(item)
         say(f"  spans refused                 {len(refused):>7,}  (another supplier's product "
-            f"carrying the same all-digit number)")
+            f"carrying the same number, or a span the text does not tie to the antibody)")
         for reason, items in by_reason.items():
             per = {}
             for item in items:
@@ -1347,6 +1850,41 @@ def print_report(report, say=_say):
             top = ", ".join(f"{cat} ×{n}" for cat, n in sorted(per.items(), key=lambda kv: -kv[1])[:5])
             say(f"    {len(items):>7,}  {REFUSALS[reason]}  [{top}]")
             say(f"             e.g. {items[0]['id']}: {items[0]['context']}")
+    added = report.get("unattributed_spans") or []
+    if added:
+        per = {}
+        for item in added:
+            per[item["catalogue"] or item["rrid"]] = per.get(item["catalogue"] or item["rrid"], 0) + 1
+        top = ", ".join(f"{cat} ×{n}" for cat, n in sorted(per.items(), key=lambda kv: -kv[1])[:8])
+        say(f"  found without CiteAb's word   {len(added):>7,}  (an RRID, or a catalogue number "
+            f"only one product carries, printed in a paper CiteAb lists for other antibodies)  [{top}]")
+        say(f"             e.g. {added[0]['id']}: {added[0]['context']}")
+    found = report.get("found_by_search") or {}
+    if found.get("papers"):
+        say(f"  found by searching            {len(found['papers']):>7,}  (papers CiteAb does not "
+            f"list, found by an RRID or a one-product catalogue number)")
+        say(f"    annotated                   {len(found['annotated']):>7,}")
+        sample = ", ".join(found["not_printed"][:5]) + (" …" if len(found["not_printed"]) > 5 else "")
+        say(f"    text did not bear it out    {len(found['not_printed']):>7,}  (the search matched; "
+            f"nothing in the text the build may mark)" + (f"  [{sample}]" if sample else ""))
+    screened = report.get("screen")
+    if screened:
+        out = screened["screened_out"]
+        say(f"  screened on NCBI's copy       {len(out) + len(screened['kept']) + len(screened['downloaded_unscreened']):>7,}  "
+            f"(full texts not yet cached)")
+        say(f"    kept, Europe PMC downloaded {len(screened['kept']):>7,}")
+        sample = ", ".join(x["pmcid"] for x in out[:5]) + (" …" if len(out) > 5 else "")
+        say(f"    screened out                {len(out):>7,}  ({SCREEN_REASONS['no_mark_in_ncbi_text']})"
+            + (f"  [{sample}]" if sample else ""))
+        by = {}
+        for item in screened["downloaded_unscreened"]:
+            by.setdefault(item["reason"], []).append(item["pmcid"])
+        for reason, ids in by.items():
+            say(f"    {len(ids):>7,}  {SCREEN_REASONS[reason]}  [{', '.join(ids[:5])}{' …' if len(ids) > 5 else ''}]")
+        empty = screened["kept_but_europe_pmc_marked_nothing"]
+        if empty:
+            say(f"    kept, but Europe PMC's text marked nothing {len(empty):,}  "
+                f"[{', '.join(empty[:5])}{' …' if len(empty) > 5 else ''}]  (NCBI's copy differs; worth a look)")
     say("  left out:")
     words = {
         "preprint_not_printed": ("preprints with no journal version whose own title and "
@@ -1557,7 +2095,7 @@ def load_index(path=None, email=None, say=_say):
         return json.loads(Path(path).read_text(encoding="utf-8")), str(path)
     try:
         return fetch_json(INDEX_URL, email), INDEX_URL
-    except (HTTPError, URLError, ValueError) as exc:
+    except NETWORK_ERRORS as exc:
         say(f"Could not fetch {INDEX_URL} ({exc}); using the bundled copy, which "
             f"holds {len(json.loads(BUNDLED_INDEX.read_text())['antibodies'])} antibodies.")
         return json.loads(BUNDLED_INDEX.read_text(encoding="utf-8")), str(BUNDLED_INDEX)
@@ -1629,6 +2167,22 @@ def main(argv=None):
     parser.add_argument("--cache", default=None, help="Cache directory. Default: <out>/cache")
     parser.add_argument("--out", default="europepmc_annotations", help="Output directory.")
     parser.add_argument("--delay", type=float, default=DELAY_SECONDS)
+    parser.add_argument("--search", action="store_true",
+                        help=("Also read papers CiteAb does not list, found by searching Europe "
+                              "PMC, its annotations API and NCBI's PMC for each antibody's RRID "
+                              "and one-product catalogue number (core/europepmc_discovery.py)."))
+    parser.add_argument("--bare-numbers", action="store_true",
+                        help=("Also mark Cell Signaling's bare numbers (9532) in papers CiteAb "
+                              "does not credit with them, where the number's own clause names "
+                              "Cell Signaling and the article names the target or clone "
+                              "(bare_number_refusal); with --search, also search NCBI for them. "
+                              "Off by default: trialled 4 Dec 2026, not yet decided."))
+    parser.add_argument("--screen", action="store_true",
+                        help=("Read NCBI's copy of each full text first and download Europe PMC's "
+                              "only where NCBI's yields a mark. Rows still come from Europe PMC's "
+                              "text; the report lists every paper screened out."))
+    parser.add_argument("--workers", type=int, default=1,
+                        help="Download full texts this many at a time. 4 is polite.")
     parser.add_argument("--apply", action="store_true",
                         help="Write the files. Without it, fetch, report, and write nothing.")
     parser.add_argument("--submit", action="store_true",
@@ -1671,7 +2225,7 @@ def main(argv=None):
     if args.check:
         try:
             return 0 if check(artefact, index, args.email) else 1
-        except (HTTPError, URLError) as exc:
+        except NETWORK_ERRORS as exc:
             print(f"Could not reach Europe PMC: {exc}", file=sys.stderr)
             return 2
 
@@ -1681,8 +2235,22 @@ def main(argv=None):
         return 2
     out_dir = Path(args.out)
     cache = Cache(args.cache or out_dir / "cache")
+    discovered = None
+    if args.search:
+        from core.europepmc_discovery import discover
+        found = discover(index, cache.directory, email=args.email,
+                         snapshot=artefact.get("by_pmid") or {}, delay=args.delay,
+                         bare_numbers=args.bare_numbers)
+        discovered = found["by_pmid"]
+        _say(f"Search: {found['terms']:,} questions; {len(discovered):,} papers CiteAb does not "
+             f"list; {found['already_in_snapshot']:,} it already does; {len(found['no_pmid']):,} "
+             f"PMC articles with no PubMed id, not read; {len(found['failures']):,} questions failed"
+             + (" (rerun to retry them)" if found["failures"] else ""))
     rows, report = build(artefact, index, args.provider or "<provider>", cache,
-                         email=args.email, limit=args.limit, delay=args.delay)
+                         email=args.email, limit=args.limit, delay=args.delay,
+                         discovered=discovered, workers=args.workers,
+                         bare_numbers=args.bare_numbers,
+                         screen=ncbi_full_texts if args.screen else None)
     print_report(report)
 
     checked = args.provider if args.apply else None

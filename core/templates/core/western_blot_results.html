@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Western Blot Results — Only Good Antibodies</title>
+    <meta name="description" content="The three western blot results: Supportive; Other bands present, interpret data with care; Not supportive. With example blots.">
+    {% load static %}
+    {% include 'core/_fonts.html' %}
+    <link rel="stylesheet" href="{% static 'core/styles.css' %}">
+    <style>
+        .wbr-result { margin: 0 0 2rem; padding-left: 14px; border-left: 6px solid #9ca3af; }
+        .wbr-result.supportive { border-left-color: #16a34a; }
+        .wbr-result.caveat { border-left-color: #d97706; }
+        .wbr-result.not-supportive { border-left-color: #dc2626; }
+        .wbr-examples { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 0.75rem; }
+        .wbr-examples img { width: 220px; max-width: 100%; height: auto; border: 1px solid #e5e7eb; background: #fff; }
+        .wbr-preview { background: #fef3c7; border: 1px solid #f59e0b; padding: 0.75rem 1rem; margin-bottom: 1rem; }
+    </style>
+</head>
+
+<body class="no-wobble">
+{% include 'core/cookie_banner.html' %}
+<script src="{% static 'core/script.js' %}"></script>
+
+{% include 'core/header.html' %}
+
+<section class="banner about-banner">
+    <div class="banner-text">
+        <h2>Western Blot Results</h2>
+    </div>
+</section>
+
+<section class="edu-container">
+    <section class="card edu-content">
+        {% if preview %}
+        <p class="wbr-preview"><strong>Preview.</strong> Only superusers can see this page. It goes public when the western blot's three results go live.</p>
+        {% endif %}
+        <h2>Western blot results</h2>
+        <p>Each antibody is tested in wild-type and knockout cells. The result is one of three.</p>
+
+        {% for r in results %}
+        <div class="wbr-result {{ r.tone }}" id="{{ r.label|slugify }}">
+            <h3>{{ r.label }}</h3>
+            <p>{{ r.means }}</p>
+            <div class="wbr-examples">
+                {% for img in r.examples %}
+                <img src="{% static img %}" alt="Example western blot, wild type and knockout: {{ r.label }}" loading="lazy">
+                {% endfor %}
+            </div>
+        </div>
+        {% endfor %}
+
+        <h3>Interpreting with care</h3>
+        <p>{{ care }}</p>
+
+        <h3>How the results were decided</h3>
+        <p>Each blot was read by AI readers, and a scientist on the OGA team reviewed every blot and agreed every result.</p>
+
+        <p>{{ scope_note }}</p>
+    </section>
+</section>
+
+<div class="footer-wrapper">
+    {% include 'core/footer.html' with footer_class="footer-publications" %}
+</div>
+
+</body>
+</html>

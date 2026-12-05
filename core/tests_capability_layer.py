@@ -396,7 +396,10 @@ class TheFourRungsAreOneDecisionTests(SimpleTestCase):
                         rec.words(verdict, tempers))
 
     def test_there_are_exactly_four_and_they_are_all_spoken_for(self):
-        self.assertEqual(len(rec.SUPPORT_VALUES), 4)
+        # Four published until the western blot's own middle value goes live
+        # (`tests_wb_three_results`); the tuple carries all five throughout.
+        self.assertEqual(len(rec.published_support_values()), 4)
+        self.assertEqual(len(rec.SUPPORT_VALUES), 5)
         self.assertEqual(sorted(rec.SUPPORT_WORDS), sorted(rec.SUPPORT_VALUES))
         self.assertEqual(sorted(rec.SUPPORT_MEANINGS), sorted(rec.SUPPORT_VALUES))
         self.assertEqual(sorted(rec.LEGACY_VERDICT_OF), sorted(rec.SUPPORT_VALUES))

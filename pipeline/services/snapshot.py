@@ -64,7 +64,11 @@ DB = "pipeline_db"
 # changed recommendation and outcome answer, which exists nowhere else.
 # 7 since 30 Sep 2026: ``MethodsRecord``/``AntibodyMethod`` joined — the
 # methods read out of the published reports, behind the Copy methods button.
-FORMAT_VERSION = 7
+# 8 since 5 Dec 2026: ``WbHeldDecision`` joined — the western blot decisions
+# held until they go public together, which exist nowhere else until then.
+# 9 since 5 Dec 2026: ``WbBlindRead``/``WbBlindReading`` joined — the copy of
+# the blind readers' western blot readings (``services/wb_blind_store.py``).
+FORMAT_VERSION = 9
 
 # Everything the lab authors, in dependency order — the order a restore would
 # want, and the order that reads sensibly in a diff.
@@ -78,7 +82,8 @@ CAPTURED = [
     "IhcResult",
     "Report", "PublicationImage", "PendingPublicationImage", "AntibodyOutcome",
     "MethodsRecord", "AntibodyMethod",
-    "JudgementChange",
+    "JudgementChange", "WbHeldDecision",
+    "WbBlindRead", "WbBlindReading",
     "PendingIhcFigure", "PendingIhcFigureAntibody",
     "IhcFigure", "IhcFigureAntibody",
     "FileAttachment",

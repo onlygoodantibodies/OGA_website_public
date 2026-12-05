@@ -226,6 +226,15 @@ RULES: list[tuple[str, str, str]] = [
     ("pipeline/data/wb_blind_reads.json", DROP,
      "Blind readers' proposed results for named commercial products, not "
      "applied; a result goes public through the site when a person sets it."),
+    ("pipeline/data/wb_blind_observations.json", DROP,
+     "What each blind reader recorded for those blots; the proposed results "
+     "are derived from it."),
+    ("bin/wb_rating/blind_read/brief10_test_set.json", DROP,
+     "The blots chosen to test the readers' next instructions, with the "
+     "readers' and the reviewer's results for named products: working data."),
+    ("pipeline/data/wb_consistency_reviews.json", DROP,
+     "A reviewer's notes on blots of named products they decided "
+     "differently: internal review working data."),
     ("bin/wb_rating/data/params.json", SHIP,
      "The prototype's fitted thresholds: eight numbers, nothing about any product."),
     ("academy/content/module3/module.json", SHIP,

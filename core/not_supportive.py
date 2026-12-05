@@ -66,7 +66,12 @@ LIST_NOTE = (
     "included and named apart — those are results where the antibody was still "
     "seen to do what the application is for, and they are not the same finding "
     "as 'Not supportive'."
-)
+) + (
+    # The western blot's middle result, once public (owner, 5 Dec 2026).
+    " Western blot results of 'Other bands present, interpret data with care' "
+    "are included and named apart too: a band is lost in the knockout and "
+    "other clear bands stay, which is neither supportive nor not supportive."
+    if R.wb_three_results() else "")
 
 #: What a reader is owed about scope, alongside the list. The dataset's own
 #: caveat, not a second wording of it.
@@ -223,7 +228,14 @@ def has_limited(findings):
     matching here would empty the tick, change the default list, and say
     nothing on any screen.
     """
-    return any(f['oga_support'] == R.LIMITED_SUPPORT for f in findings)
+    return any(f['oga_support'] in _CARE for f in findings)
+
+
+#: The results this list holds back unless the tick asks for them: *Limited
+#: support*, and the western blot's *Other bands present* once it is public —
+#: neither is *Not supportive*, and the middle WB result is its own category
+#: (owner, 5 Dec 2026).
+_CARE = (R.LIMITED_SUPPORT, R.OTHER_BANDS)
 
 
 def _finding(application, described, figure, base_url):
@@ -371,9 +383,9 @@ def summary(row_list, would_add=None):
         'antibodies': len(row_list),
         'findings': len(findings),
         'limited_support': sum(1 for f in findings
-                               if f['oga_support'] == R.LIMITED_SUPPORT),
+                               if f['oga_support'] in _CARE),
         'not_supportive': sum(1 for f in findings
-                              if f['oga_support'] != R.LIMITED_SUPPORT),
+                              if f['oga_support'] not in _CARE),
         'figures': sum(1 for f in findings if f['figure_url']),
         'genes': len({row['gene'] for row in row_list if row['gene']}),
         'per_application': per_application,

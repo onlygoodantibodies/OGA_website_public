@@ -409,8 +409,12 @@
     return Boolean(by && [...by].some((s) => named.has(s)));
   }
 
+  /* `MAB` and digits is two suppliers' numbering (0.4.4): R&D Systems and
+   * Chemicon both write it, and `MAB3418` is Bio-Techne's SOD1 antibody and
+   * Millipore's anti-MAP2. Same rule as `is_shared_shape` in the annotations. */
   function isSharedShape(token) {
-    return /^\d+$/.test(normaliseIdentifier(token).replace(/[^A-Za-z0-9]/g, ""));
+    const flat = normaliseIdentifier(token).replace(/[^A-Za-z0-9]/g, "");
+    return /^\d+$/.test(flat) || /^MAB\d+$/i.test(flat);
   }
 
   function clauseEndRe(flags) { return new RegExp(CLAUSE_END_SRC, flags); }
@@ -1507,6 +1511,9 @@
       // table as a fallback for a cached index that predates the key.
       qualifierWords: raw.qualifier_words || null,
       limitedSupportNote: raw.limited_support_note || null,
+      // The western blot's three results are live (5 Dec 2026). Absent from an
+      // index built before go-live, so the card keeps "limited support".
+      wbThreeResults: raw.wb_three_results === true,
       counts: raw.counts || {},
       antibodies: raw.antibodies || {},
       catalogue: raw.catalogue || {},

@@ -21,6 +21,8 @@ urlpatterns = [
     path('nominate/', views.nominate_gene, name='nominate_gene'),
     path('success/', views.success, name='success'),  # Success page
     path('using-the-data/', views.using_the_data, name='using_the_data'),
+    path('western-blot-results/', views.western_blot_results,
+         name='western_blot_results'),
     path('data-access/', views.data_access, name='data_access'),
     path('data-access/api/', views.api_reference, name='api_reference'),
     path('data-access/key/', views.request_key, name='request_key'),

@@ -63,6 +63,14 @@ def build_server(auth_settings=None, token_verifier=None, http_path=None,
     # (title + readOnlyHint) so clients and the connector-directory review can see
     # it. openWorldHint=False: the "world" is the closed OGA database, not the web.
     # Title is set both top-level and in annotations so any client reads it.
+    def _wb_doc(fn):
+        """Append the western blot's middle result to a tool's description
+        once it is public — the description is the model's instruction."""
+        from core.recommendations import OTHER_BANDS_MODEL_NOTE, wb_three_results
+        if wb_three_results():
+            fn.__doc__ = (fn.__doc__ or "") + "\n\n        " + OTHER_BANDS_MODEL_NOTE
+        return fn
+
     def _ro(title):
         return dict(title=title, annotations=ToolAnnotations(
             title=title, readOnlyHint=True, idempotentHint=True,
@@ -190,6 +198,7 @@ def build_server(auth_settings=None, token_verifier=None, http_path=None,
         return result
 
     @mcp.tool(**_ro("Antibody characterisation lookup (one antibody)"))
+    @_wb_doc
     def antibody_validation(rrid: Optional[str] = None, catalogue: Optional[str] = None,
                             gene: Optional[str] = None) -> dict:
         """Look up ONE antibody by RRID, catalogue number, or gene and report,
@@ -267,6 +276,7 @@ def build_server(auth_settings=None, token_verifier=None, http_path=None,
         return reply
 
     @mcp.tool(**_ro("Gene characterisation report"))
+    @_wb_doc
     def target_report(gene: str) -> dict:
         """Full characterisation report for ONE gene (target), in the same shape as
         the public data portal: every published antibody with its per-application,
@@ -287,6 +297,7 @@ def build_server(auth_settings=None, token_verifier=None, http_path=None,
         return result
 
     @mcp.tool(**_ro("Antibodies at one support level for a gene"))
+    @_wb_doc
     def antibodies_by_support(gene: str, application: str,
                               support: str = "supportive") -> dict:
         """Within ONE gene, the antibodies at one support level for one application.

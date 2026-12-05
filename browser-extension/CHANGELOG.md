@@ -3,6 +3,29 @@
 Starts at 0.1.7. Earlier releases predate this file; 0.1.5 and 0.1.6 exist as
 signed builds in `signed/` and the repository history is the record for them.
 
+## 0.4.5
+
+**The western blot's middle result has its own name.** From the day OGA's
+western blot results become three (Supportive; Other bands present, interpret
+data with care; Not supportive), the card, its WB chip and the mark's spoken
+label say *other bands present, interpret with care* for a western blot where
+they said *limited support*. It is the site's index that says the day has come
+(`wb_three_results`), so this build can be installed before then and changes
+nothing until it is. An older build goes on saying *limited support* for those
+blots, in amber, never *not supportive*. Immunoprecipitation,
+immunofluorescence and flow cytometry keep *limited support*.
+
+## 0.4.4
+
+**`MAB` codes are read like bare numbers.** R&D Systems and Chemicon (now
+Millipore) both number antibodies `MAB` and digits, so the shape says nothing
+about whose product it is: `MAB3418` is R&D's SOD1 antibody and Millipore's
+anti-MAP2 (clone AP20), and in 4,020 papers found by searching, every one of 230
+`MAB3418`s was the MAP2 antibody. A `MAB` code is now left unmarked where the
+words around it name a different company and not its own, or where the page
+never names its supplier, its gene or its clone, the rule 0.4.3 gave all-digit
+numbers. `MABN` and `MABT` codes are Millipore's alone and are unaffected.
+
 ## 0.4.3
 
 **A bare number is no longer taken for our antibody when the page says it is

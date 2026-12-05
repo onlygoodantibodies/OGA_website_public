@@ -215,7 +215,7 @@ def public_summary(target) -> dict:
     rows = []
     for app in R.APPLICATIONS:
         row = {"application": app, "figures": 0, R.SUPPORTIVE: 0,
-               R.LIMITED_SUPPORT: 0, R.NOT_SUPPORTIVE: 0}
+               R.OTHER_BANDS: 0, R.LIMITED_SUPPORT: 0, R.NOT_SUPPORTIVE: 0}
         for ab in antibodies:
             tested = {img.application_type for img in ab.publication_images.all()}
             if app not in tested:
@@ -223,17 +223,18 @@ def public_summary(target) -> dict:
             row["figures"] += 1
             value, _clause, tempers = R.verdict_with_qualifier(
                 ab, app, tested, curated, axes.get((ab.pk, app)))
-            rung = R.support(value, tempers)
+            rung = R.support(value, tempers, app)
             if rung in row:
                 row[rung] += 1
         if row["figures"]:
             row["unjudged"] = row["figures"] - sum(
-                row[k] for k in (R.SUPPORTIVE, R.LIMITED_SUPPORT,
-                                 R.NOT_SUPPORTIVE))
+                row[k] for k in (R.SUPPORTIVE, R.OTHER_BANDS,
+                                 R.LIMITED_SUPPORT, R.NOT_SUPPORTIVE))
             # Template-friendly names; the controlled values have no hyphen
             # problem but `limited_support` reads better spelled out.
             row["supportive"] = row[R.SUPPORTIVE]
             row["limited"] = row[R.LIMITED_SUPPORT]
+            row["other_bands"] = row[R.OTHER_BANDS]
             row["not_supportive"] = row[R.NOT_SUPPORTIVE]
             rows.append(row)
 

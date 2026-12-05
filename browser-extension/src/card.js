@@ -20,6 +20,18 @@
      antibody (owner, 29 Aug 2026). The CODES do not move: `a` is still 0/1/2,
      and this is display only, which is what makes a fourth rung safe. */
   const LIMITED_LABEL = "limited support";
+  /* The western blot's middle result (owner, 5 Dec 2026): its own result,
+     neither supportive nor not supportive. Drawn only once the index says
+     the three results are live (`wb_three_results`), so this build is safe to
+     ship before go-live; a WB middle result is `a` 1 with a qualifier then,
+     and the same chip and headline that said "limited support" say this. */
+  const OTHER_BANDS_LABEL = "other bands present, interpret with care";
+  let wbThree = false;
+
+  /** The middle rung's words for one application. */
+  function middleLabel(app) {
+    return wbThree && app === "WB" ? OTHER_BANDS_LABEL : LIMITED_LABEL;
+  }
 
   /* The clause after the verdict, keyed by the two-letter code the index ships
      per application. `core/recommendations.py::QUALIFIER_CODES` is the other
@@ -159,7 +171,10 @@
     const parts = [];
     // Limited first: it is the softer finding, and leading with the harder one
     // then softening reads as a retraction.
-    if (limited.length) parts.push(`${LIMITED_LABEL} for ${esc(limited.join(", "))}`);
+    const wbMiddle = limited.filter((a) => middleLabel(a) !== LIMITED_LABEL);
+    const rest = limited.filter((a) => middleLabel(a) === LIMITED_LABEL);
+    if (wbMiddle.length) parts.push(`${OTHER_BANDS_LABEL} for ${esc(wbMiddle.join(", "))}`);
+    if (rest.length) parts.push(`${LIMITED_LABEL} for ${esc(rest.join(", "))}`);
     // `plainLead` is red's "data ", which belongs to THIS segment and not to
     // the sentence — "Tested; data limited support for WB" is not English.
     if (plain.length) {
@@ -221,6 +236,7 @@
     // fallback, so a cached index predating the key still draws a sentence.
     served = (index && index.qualifierWords) || null;
     limitedNote = (index && index.limitedSupportNote) || null;
+    wbThree = Boolean(index && index.wbThreeResults);
   }
 
   /** The clause for a code — served if the index carries one, else baked. */
@@ -315,10 +331,14 @@
          as the gene page draws them. */
       const clause = clauseFor((status.qualifiers || {})[app]);
       const tempered = isLimited(status, app);
-      const shade = code === 1 && tempered ? " chip-q"
-                  : code === 2 && tempered ? " chip-tab" : "";
-      const rung = code === 1 && tempered ? LIMITED_LABEL : CODE_LABEL[code];
-      const words = rung + (clause ? ` — ${clause}` : "");
+      // A WB middle result still carrying its flag reads as the middle result
+      // too, as `core/recommendations.py::support` reads it.
+      const middle = tempered && (code === 1 || (code === 2 && wbThree && app === "WB"));
+      const shade = middle ? " chip-q" : code === 2 && tempered ? " chip-tab" : "";
+      const rung = middle ? middleLabel(app) : CODE_LABEL[code];
+      const words = middle && middleLabel(app) !== LIMITED_LABEL
+        ? rung
+        : rung + (clause ? ` — ${clause}` : "");
       return `<button type="button" class="chip chip-${CODE_CLASS[code]}${shade}${on}${here}"
         data-tab="${app}" aria-pressed="${app === selected}"
         title="${esc(APP_LABEL[app])}: ${esc(words)}${esc(note)}">
@@ -502,10 +522,20 @@
       // on-target. The clause is the point of the colour, so it is in the
       // headline rather than only in the rows underneath: a reader who takes
       // the headline alone must not take away "showed nothing".
-      case "yellow":
-        return withConditions(
-          `Limited support for ${esc(named(status.failed).join(", "))} — `
-          + esc(qualifierClause(status, named(status.failed))));
+      case "yellow": {
+        const failed = named(status.failed);
+        const wbMiddle = failed.filter((a) => middleLabel(a) !== LIMITED_LABEL);
+        const rest = failed.filter((a) => middleLabel(a) === LIMITED_LABEL);
+        const parts = [];
+        if (wbMiddle.length) {
+          parts.push(`Other bands present for ${esc(wbMiddle.join(", "))}, interpret with care`);
+        }
+        if (rest.length) {
+          parts.push(`Limited support for ${esc(rest.join(", "))} — `
+            + esc(qualifierClause(status, rest)));
+        }
+        return withConditions(parts.join("; "));
+      }
       case "mixed":
         return withConditions(`Supports ${esc(named(status.passed).join(", "))} — `
           + failedSide(status, named(status.failed)));

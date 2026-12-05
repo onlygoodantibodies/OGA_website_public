@@ -296,8 +296,8 @@ def _wording_for(ab, app, status, axes_by_app):
         return rung, "", words_for(value), words_for(value)
 
     clause, tempers = qualified(db_app, value, axes)
-    rung = support(value, tempers)
-    return (rung, clause, words_for(value, tempers),
+    rung = support(value, tempers, db_app)
+    return (rung, clause, words_for(value, tempers, db_app),
             cell_caption(db_app, value, axes))
 
 
@@ -321,6 +321,7 @@ def _factual_summary(ab, assessment, dois):
                 if assessment[a].get("support") == rung]
 
     supportive = _of("supportive")
+    other_bands = _of("other_bands_present")
     limited = _of("limited_support")
     notsup = _of("not_supportive")
     nottested = _of("not_tested")
@@ -331,6 +332,10 @@ def _factual_summary(ab, assessment, dois):
     if supportive:
         parts.append("Characterisation data supports "
                      + ", ".join(supportive) + ".")
+    if other_bands:
+        parts.append("Other bands present, interpret data with care, for "
+                     + ", ".join(other_bands) + " — a band is lost in the "
+                       "knockout and other clear bands stay.")
     if limited:
         parts.append("Limited support for " + ", ".join(limited)
                      + " — tested, not supported overall, and the antibody was "
@@ -613,6 +618,14 @@ def _site_applications():
 SUPPORT_RUNGS = ("supportive", "limited_support", "not_supportive", "not_tested")
 
 
+def support_rungs():
+    """``SUPPORT_RUNGS``, with the western blot's middle result once it is
+    public (`core.recommendations.wb_three_results`)."""
+    from core.recommendations import OTHER_BANDS, wb_three_results
+    return ((SUPPORT_RUNGS[0], OTHER_BANDS) + SUPPORT_RUNGS[1:]
+            if wb_three_results() else SUPPORT_RUNGS)
+
+
 def antibodies_by_support(application, support="supportive", gene=None, cap=500):
     """Within one gene, the antibodies at one rung for one application.
 
@@ -642,10 +655,10 @@ def antibodies_by_support(application, support="supportive", gene=None, cap=500)
             f"Unknown application '{application}'. Use one of: "
             + ", ".join(sorted(set(_APP_FIELD))) + ".")
     rung = (support or "").strip().lower()
-    if rung not in SUPPORT_RUNGS:
+    if rung not in support_rungs():
         raise ValueError(
             f"Unknown support value '{support}'. Use one of: "
-            + ", ".join(SUPPORT_RUNGS) + ".")
+            + ", ".join(support_rungs()) + ".")
     # A gene is REQUIRED — this tool answers "for gene X, which antibodies sit
     # at rung R for app Y?", not a whole-database list (which would let a
     # caller tally pass rates by vendor). Whole-DB analytics is out of scope by

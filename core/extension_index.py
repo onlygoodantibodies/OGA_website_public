@@ -48,6 +48,7 @@ from .recommendations import (APPLICATION_SCOPE as _R_APPLICATION_SCOPE,
                               NOT_TESTED as _R_NOT_TESTED,
                               capability_axes as _R_capability_axes,
                               QUALIFIER_CODES as _R_QUALIFIER_CODES,
+                              wb_three_results as _R_wb_three_results,
                               LIMITED_SUPPORT_NOTE as _R_LIMITED_NOTE,
                               qualifier_code as _R_qualifier_code,
                               verdict as _R_verdict,
@@ -463,6 +464,10 @@ def build_index(aliases=None):
         'qualifier_words': {code: clause
                             for code, (clause, _) in _R_QUALIFIER_CODES.items()},
         'limited_support_note': _R_LIMITED_NOTE,
+        # The western blot's three results are live: a build from 0.4.5 names
+        # the WB middle result "other bands present" (`card.js::middleLabel`);
+        # an older build ignores the key and goes on saying "limited support".
+        'wb_three_results': _R_wb_three_results(),
         # Which company a printed name is, for the rule that refuses an
         # all-digit catalogue number another supplier's product also carries
         # (Synaptic Systems' SYT1 antibody and BioLegend's anti-mouse CD86 are

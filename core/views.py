@@ -10,6 +10,7 @@ that remain in `core` — APIConsumer, ReviewedAntibody, ApiUsageDay — all
 route to academy_db.
 """
 
+import re
 from django.shortcuts import render, redirect, get_object_or_404
 from django.core.mail import send_mail, get_connection, EmailMessage
 from django.conf import settings
@@ -297,7 +298,7 @@ def _supplier_name(antibody):
 def _target_has_recommendations(target):
     """True if any antibody for this target has any recommendation set."""
     return PipelineAntibody.objects.filter(target=target).filter(
-        R.any_recommendation_q()).exists()
+        R.curated_q()).exists()
 
 
 # ─────────────────────────────────────────────────────────
@@ -547,7 +548,50 @@ def news(request):
 
 
 def using_the_data(request):
-    return render(request, 'core/using-the-data.html')
+    return render(request, 'core/using-the-data.html',
+                  {'wb_three_results': R.wb_three_results(),
+                   'wb_results_url': R.WB_RESULTS_URL})
+
+
+#: The example blots on the western blot results page, best-supported first.
+#: Copies of the readers' anchors (`bin/wb_rating/blind_read/anchors/`),
+#: which are crops of published OGA figures; chosen by Claude on 5 Dec 2026
+#: as the plainest of each — swap a file name to change one.
+WB_RESULT_EXAMPLES = {
+    'S': ('S_5.png', 'S_6.png'),
+    'O': ('O_1.png', 'O_4.png'),
+    'N': ('N_2.png', 'N_1.png'),
+}
+
+
+def western_blot_results(request):
+    """The three western blot results, explained with example blots.
+
+    **Hidden until go-live** (owner, 5 Dec 2026): a 404 while
+    ``recommendations.wb_three_results()`` is off, except to a superuser, so
+    the owner can read it on the live site first. A superuser's page is never
+    edge-cached (`cache_headers`), so the preview cannot leak into the cache.
+    """
+    from pipeline.services import wb_levels
+
+    if not (R.wb_three_results() or request.user.is_superuser):
+        raise Http404('No such page.')
+    results = [
+        {'code': code, 'label': wb_levels.LEVELS[code]['label'],
+         'tone': wb_levels.LEVELS[code]['tone'],
+         # Short on purpose (owner, 5 Dec 2026: simple, no extra detail):
+         # the first clause of the rule's own sentence, nothing added.
+         'means': wb_levels.LEVELS[code]['means'].split('. ')[0]
+                  .split(':')[0].rstrip('.') + '.',
+         'examples': [f'core/wb_results/{name}'
+                      for name in WB_RESULT_EXAMPLES[code]]}
+        for code in wb_levels.ORDER]
+    return render(request, 'core/western_blot_results.html', {
+        'results': results,
+        'care': R.OTHER_BANDS_CARE,
+        'scope_note': R.SCOPE_NOTE,
+        'preview': not R.wb_three_results(),
+    })
 
 
 def data_access(request):
@@ -643,9 +687,28 @@ def api_reference(request):
 
     return render(request, 'core/api_reference.html', {
         'body': markdown.markdown(
-            text, extensions=['fenced_code', 'tables', 'toc']),
+            unreleased_sections(text),
+            extensions=['fenced_code', 'tables', 'toc']),
         'error': None,
     })
+
+
+_WB3 = re.compile(r'<!-- wb3:(on|off) -->\n?(.*?)<!-- /wb3:\1 -->\n?', re.S)
+
+
+def unreleased_sections(text):
+    """A hand-written page with the western blot's three results in it, as
+    the public may see it today.
+
+    ``<!-- wb3:on -->…<!-- /wb3:on -->`` is kept only once
+    ``recommendations.wb_three_results()`` is on, and ``<!-- wb3:off -->…``
+    only until then, so API.md can carry the go-live text and the text it
+    replaces side by side and change on the day the values do. After go-live,
+    delete the ``off`` blocks and the markers.
+    """
+    on = R.wb_three_results()
+    return _WB3.sub(lambda m: m.group(2) if (m.group(1) == 'on') == on else '',
+                    text)
 
 
 def set_dark_mode(request):
@@ -985,12 +1048,12 @@ def antibody_table(request, gene_name):
             verdicts[app] = value
             # One colour per cell: the verdict and its qualifier together pick
             # green, amber or red, so amber never sits inside a red border.
-            states[key] = R.tone(value, tempers)
+            states[key] = R.tone(value, tempers, app)
             captions[key] = R.cell_caption(app, value, axes)
             # A supportive verdict the data fell short of keeps its green and
             # carries a small yellow tab; on a negative the same fact is the
             # cell's own colour.
-            tabs[key] = R.caveat_tab(value, tempers)
+            tabs[key] = R.caveat_tab(value, tempers, app)
         recommended = {
             _TEMPLATE_APP[app]: verdicts[app] == R.RECOMMENDED
             for app in R.APPLICATIONS
@@ -1730,7 +1793,7 @@ def _mixed_results(gene_name):
         found = {R.describe(ab, app, tested.get(ab.pk, set()), curated,
                             axes.get((ab.pk, app)))['support']
                  for app in R.APPLICATIONS}
-        if R.SUPPORTIVE in found and found & {R.LIMITED_SUPPORT, R.NOT_SUPPORTIVE}:
+        if R.SUPPORTIVE in found and found & {R.OTHER_BANDS, R.LIMITED_SUPPORT, R.NOT_SUPPORTIVE}:
             mixed += 1
     return {'mixed': mixed, 'published': len(antibodies)}
 

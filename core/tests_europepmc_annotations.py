@@ -6,8 +6,10 @@ found by running it. Four silent failures are pinned:
 * a printed identifier the extension would mark that this does not (the
   identifier rules drifting from ``matcher.js``), or a tag carrying more than
   the antibody's name (Europe PMC's schema has nowhere for it);
-* a span attributed to a reagent the snapshot did not say the paper used — the
-  page must never widen what CiteAb asserted;
+* a span attributed to a reagent the snapshot did not say the paper used —
+  except an RRID or a catalogue number only one product carries, which the
+  text ties to its supplier, gene or clone (4 Dec 2026); a bare number and a
+  clone never widen what CiteAb asserted;
 * a row the platform would refuse, written anyway;
 * a paper left out with nothing saying so.
 """
@@ -714,7 +716,12 @@ class PreprintsAreAnnotatedOnTheirOwnRecordAndThroughTheirJournalArticleTests(Si
         with tempfile.TemporaryDirectory() as tmp:
             return E.build(self._artefact(), INDEX, "oga", E.Cache(tmp), search=search,
                            fetch=lambda p, e: text, sleep=lambda s: None,
-                           preprint_search=lambda ids, e: preprints)
+                           preprint_search=lambda ids, e: preprints,
+                           # The text prints both antibodies with their
+                           # suppliers, so the unattributed rule would find the
+                           # second in 777 too; this class is about which
+                           # reagents a preprint passes to its journal article.
+                           unattributed_ids=False)
 
     def test_reagents_join_the_journal_article_and_a_new_one_is_added(self):
         rows, report = self._build({"PPR1": _preprint("111"), "PPR2": _preprint("777"),
@@ -755,6 +762,44 @@ class PreprintsAreAnnotatedOnTheirOwnRecordAndThroughTheirJournalArticleTests(Si
             E.build(artefact, INDEX, "oga", E.Cache(tmp), search=lambda p, e: {},
                     fetch=_no_network, sleep=lambda s: None, preprint_search=preprint_search)
         self.assertEqual(asked, ["PPR5"])
+
+    def test_a_connection_dropped_mid_reply_is_a_failure_counted_not_the_end_of_the_run(self):
+        # ConnectionResetError is an OSError and not a URLError, so it went
+        # past every handler and stopped the first full run (4 Dec 2026).
+        artefact = {"rrids": ["AB_10679421"], "tokens": [], "papers": ["0:1"],
+                    "by_pmid": {"PPR5": 0}}
+
+        import http.client
+        for error in (ConnectionResetError(104, "Connection reset by peer"),
+                      http.client.IncompleteRead(b"half a reply")):
+            def dropped(ids, email):
+                raise error
+
+            with self.subTest(error=type(error).__name__), tempfile.TemporaryDirectory() as tmp:
+                _, report = E.build(artefact, INDEX, "oga", E.Cache(tmp), search=lambda p, e: {},
+                                    fetch=_no_network, sleep=lambda s: None,
+                                    preprint_search=dropped)
+                self.assertGreaterEqual(report["failures"], 1)
+
+    def test_a_refusal_that_passes_is_waited_out_not_counted(self):
+        from urllib.error import HTTPError
+        artefact = {"rrids": ["AB_10679421"], "tokens": [], "papers": ["0:1"],
+                    "by_pmid": {"PPR5": 0}}
+        tries, waits = [], []
+
+        def busy_once(ids, email):
+            tries.append(ids)
+            if len(tries) == 1:
+                raise HTTPError("u", 503, "Service Temporarily Unavailable", None, None)
+            return {"PPR5": _preprint("")}
+
+        with tempfile.TemporaryDirectory() as tmp:
+            _, report = E.build(artefact, INDEX, "oga", E.Cache(tmp), search=lambda p, e: {},
+                                fetch=_no_network, sleep=waits.append, preprint_search=busy_once)
+        self.assertEqual(len(tries), 2)
+        self.assertIn(E.RETRY_WAITS[1], waits)
+        self.assertEqual(report["failures"], 0)
+        self.assertEqual(report["left_out"]["preprint_not_printed"], ["PPR5"])
 
     def test_a_preprint_europe_pmc_does_not_hold_is_listed_apart(self):
         artefact = {"rrids": ["AB_10679421"], "tokens": [], "papers": ["0:1", "0:1"],
@@ -923,3 +968,375 @@ class TheExtensionAndTheAnnotationsRefuseTheSameNumbersTests(SimpleTestCase):
                 got = E.shared_number_refusal(reagent, text, start, start + len(case["number"]),
                                               case["page"] or text)
                 self.assertEqual(got, case["expect"])
+
+
+def _found(xml, attributed=()):
+    """Spans drawn when the paper is credited with ``attributed`` and the build
+    may also find identifiers only one product carries."""
+    reagents = E.reagents_for({r: {"applications": ["WB"]} for r in attributed}, UNATTRIBUTED_INDEX)
+    refused, added = [], []
+    anns, _ = E.annotate(E.sections_from_jats(xml), reagents, UNATTRIBUTED_INDEX["source"],
+                         refused=refused, extra=E.unattributed_keys(UNATTRIBUTED_INDEX),
+                         added=added)
+    return [a["exact"] for a in anns], refused, added
+
+
+UNATTRIBUTED_INDEX = {
+    "source": "https://onlygoodantibodies.co.uk",
+    "antibodies": {
+        "AB_1845834": {"n": "HPA023873", "g": "C9orf72", "s": "Atlas Antibodies",
+                       "a": {"WB": 2, "IP": 0, "IF": 1, "FC": 0}},
+        "AB_10709750": {"n": "sc-138763", "g": "C9orf72", "s": "Santa Cruz Biotechnology",
+                        "a": {"WB": 2, "IP": 0, "IF": 0, "FC": 0}},
+        "AB_659884": {"n": "9532", "g": "PARP1", "s": "Cell Signaling Technology",
+                      "a": {"WB": 2, "IP": 0, "IF": 0, "FC": 0}},
+        "AB_2144452": {"n": "MAB1234", "g": "MMP7", "s": "R&D Systems",
+                       "a": {"WB": 2, "IP": 0, "IF": 0, "FC": 0}},
+    },
+}
+
+
+class AnIdentifierOnlyOneProductCarriesIsFoundWithoutCiteAbsWordTests(SimpleTestCase):
+    """CiteAb credited Satoh 2012 (PMC3506947) with sc-138763 alone; the paper
+    prints HPA023873 forty-four times and none was annotated (owner's review,
+    4 Dec 2026). A prefixed catalogue number or an RRID names one product, so
+    it is found in any paper the snapshot lists; a bare number is not."""
+
+    def test_a_prefixed_number_the_snapshot_missed_is_found(self):
+        marks, _, added = _found(_article(
+            "C9orf72 was detected with sc-138763 (Santa Cruz) or HPA023873 (Sigma)."),
+            attributed=["AB_10709750"])
+        self.assertEqual(marks, ["sc-138763", "HPA023873"])
+        self.assertEqual([a["catalogue"] for a in added], ["HPA023873"])
+
+    def test_an_all_digit_number_still_needs_the_snapshot(self):
+        marks, _, _ = _found(_article(
+            "PARP1 was blotted with Cell Signaling antibody #9532 at 1:1000."))
+        self.assertEqual(marks, [])
+
+    def test_a_clause_naming_another_supplier_refuses_it(self):
+        marks, refused, _ = _found(_article(
+            "MMP7 was detected with anti-MMP7 (Millipore, MAB1234) at 1:500."))
+        self.assertEqual(marks, [])
+        self.assertEqual(refused[0]["reason"], "unattributed_another_supplier")
+
+    def test_an_article_that_never_names_it_refuses_it(self):
+        marks, refused, _ = _found(_article(
+            "Patient HPA023873 was enrolled in the second cohort."))
+        self.assertEqual(marks, [])
+        self.assertEqual(refused[0]["reason"], "unattributed_article_never_names_it")
+
+    def test_an_rrid_is_found_on_its_own(self):
+        marks, _, added = _found(_article("Antibodies: RRID:AB_1845834 was used."))
+        self.assertEqual(marks, ["RRID:AB_1845834"])
+        self.assertEqual(len(added), 1)
+
+    def test_the_snapshots_own_reagents_keep_their_rules(self):
+        """A key the paper's own reagent holds is never replaced by the
+        unattributed one, so an attributed span is not reported as added."""
+        _, _, added = _found(_article("C9orf72 (Santa Cruz, sc-138763) at 1:200."),
+                             attributed=["AB_10709750"])
+        self.assertEqual(added, [])
+
+
+class APaperCiteAbDoesNotListIsReadOnlyForWhatItPrintsTests(SimpleTestCase):
+    """Searching Europe PMC and NCBI for an identifier finds papers CiteAb never
+    listed (4 Dec 2026). Silent failures pinned: a bare number asked of a
+    search index (anybody's number); a search hit drawn as a mark without the
+    text bearing it out; a paper the snapshot holds read twice; a found paper
+    that marks nothing reported as a CiteAb gap."""
+
+    def test_only_identifiers_one_product_carries_are_asked(self):
+        from core import europepmc_discovery as D
+        terms = D.search_terms(UNATTRIBUTED_INDEX)
+        asked = {t for _, t in terms}
+        self.assertIn("HPA023873", asked)
+        self.assertIn("AB_659884", asked, "an RRID is one product's whatever its catalogue")
+        self.assertNotIn("9532", asked)
+        self.assertEqual({s for s, t in terms if t == "HPA023873"}, {"ncbi"})
+        self.assertEqual({s for s, t in terms if t == "AB_1845834"}, {"annotations", "ncbi"})
+        every = D.search_terms(UNATTRIBUTED_INDEX, D.ALL_SOURCES)
+        self.assertEqual({s for s, t in every if t == "HPA023873"}, {"epmc", "ncbi"})
+
+    def test_a_phrase_ncbi_has_never_seen_finds_nothing_not_everything(self):
+        from core import europepmc_discovery as D
+
+        def fallback(url, email):
+            return {"esearchresult": {"count": "2407287", "idlist": ["1", "2", "3"],
+                                      "warninglist": {"phrasesignored": [],
+                                                      "quotedphrasesnotfound": ['"AB_3760205"']}}}
+
+        def found(url, email):
+            return {"esearchresult": {"count": "2", "idlist": ["7", "8"]}}
+
+        self.assertEqual(D.ncbi_ids("AB_3760205", None, fetch=fallback), [])
+        self.assertEqual([r["pmcid"] for r in D.ncbi_ids("AB_615042", None, fetch=found)],
+                         ["PMC7", "PMC8"])
+
+    def test_hits_are_joined_resolved_cached_and_the_snapshot_left_out(self):
+        from core import europepmc_discovery as D
+        asked = []
+
+        def finder(source):
+            def go(term, email):
+                asked.append((source, term))
+                if term == "HPA023873" and source == "epmc":
+                    return [{"pmid": "900", "pmcid": "PMC900"}, {"pmid": "111", "pmcid": ""}]
+                if term == "HPA023873" and source == "ncbi":
+                    return [{"pmid": "", "pmcid": "PMC900"}, {"pmid": "", "pmcid": "PMC901"},
+                            {"pmid": "", "pmcid": "PMC902"}]
+                return []
+            return go
+
+        finders = {s: finder(s) for s in D.ALL_SOURCES}
+        resolve = lambda pmcids, email: {p: {"PMC901": "901"}.get(p, "") for p in pmcids}
+        with tempfile.TemporaryDirectory() as tmp:
+            found = D.discover(UNATTRIBUTED_INDEX, tmp, snapshot={"111": 0}, finders=finders,
+                               sleep=lambda s: None, say=lambda *a, **k: None, resolve=resolve,
+                               sources=D.ALL_SOURCES)
+            self.assertEqual(sorted(found["by_pmid"]), ["900", "901"])
+            self.assertIn("ncbi:HPA023873", found["by_pmid"]["900"])
+            self.assertEqual(found["no_pmid"], ["PMC902"])
+            self.assertEqual(found["already_in_snapshot"], 1)
+            n = len(asked)
+            D.discover(UNATTRIBUTED_INDEX, tmp, snapshot={"111": 0}, finders=finders,
+                       sleep=lambda s: None, say=lambda *a, **k: None, resolve=resolve,
+                       sources=D.ALL_SOURCES)
+            self.assertEqual(len(asked), n, "a second run asks nothing again")
+
+    def test_a_supplier_in_the_bracket_after_an_unattributed_code_is_read(self):
+        s = "Mouse monoclonal anti-α-Dystroglycan IIH6C4 antibody (Millipore, 05-593-I) was used."
+        i = s.index("IIH6C4")
+        self.assertIn("Millipore", E.following_bracket(s, i + 6))
+        listed = "Dystroglycan IIH6C4, actin (Millipore) and tubulin."
+        i = listed.index("IIH6C4")
+        self.assertEqual(E.following_bracket(listed, i + 6), "", "the next reagent's bracket")
+        joined = "Dystroglycan IIH6C4 and actin (Millipore)."
+        self.assertEqual(E.following_bracket(joined, joined.index("IIH6C4") + 6), "")
+
+    def test_bethyl_is_proteintech(self):
+        reagent = {"catalogue": "A300-591A", "clone": "", "gene": "ARF1",
+                   "gene_names": [], "supplier": "Proteintech"}
+        s = "Blots were probed with A300-591A (Bethyl Laboratories) at 1:1000."
+        i = s.index("A300-591A")
+        self.assertIsNone(E.unattributed_refusal(reagent, s, i, i + 9, s))
+
+    def test_a_clone_that_is_the_catalogue_number_does_not_vouch_for_itself(self):
+        hermes = {"catalogue": "HERMES-1", "clone": "HERMES-1", "gene": "CD44",
+                  "gene_names": [], "supplier": "DSHB"}
+        line = "HERMES-1 cells (transformed melanocytes) were transfected with MC1R."
+        self.assertFalse(E.article_names(hermes, line), "a cell line called HERMES-1")
+        self.assertTrue(E.article_names(hermes, line + " CD44 was blotted."), "the gene still counts")
+        epr = {"catalogue": "ab109267", "clone": "EPR1403", "gene": "PLCG2",
+               "gene_names": [], "supplier": "Abcam"}
+        self.assertTrue(E.article_names(epr, "clone EPR1403 was used"), "a separate clone still counts")
+
+    def test_a_found_paper_is_marked_only_where_its_text_bears_it_out(self):
+        artefact = {"rrids": ["AB_10709750"], "tokens": [], "papers": ["0:1"],
+                    "by_pmid": {"111": 0}}
+        texts = {
+            "PMC900": _article("C9orf72 was blotted with HPA023873 (Atlas Antibodies) at 1:500."),
+            "PMC901": _article("Strain HPA023873 was isolated from soil."),
+        }
+
+        def search(pmids, email):
+            return {p: {"pmcid": f"PMC{p}", "open_access": True, "title": "T", "abstract": ""}
+                    for p in pmids}
+
+        with tempfile.TemporaryDirectory() as tmp:
+            rows, report = E.build(artefact, UNATTRIBUTED_INDEX, "oga", E.Cache(tmp),
+                                   search=search, fetch=lambda p, e: texts.get(p, _article("x")),
+                                   sleep=lambda s: None, preprint_search=_no_network,
+                                   say=lambda *a, **k: None,
+                                   discovered={"900": ["epmc:HPA023873"], "901": ["epmc:HPA023873"],
+                                               "111": ["epmc:sc-138763"]})
+        found = report["found_by_search"]
+        self.assertEqual(found["papers"], ["900", "901"], "111 is the snapshot's, read once")
+        self.assertEqual(found["annotated"], ["900"])
+        self.assertEqual(found["not_printed"], ["901"])
+        self.assertNotIn("901", report["left_out"]["identifier_not_printed"])
+        self.assertEqual([(r["id"], [a["exact"] for a in r["anns"]]) for r in rows],
+                         [("PMC900", ["HPA023873"])])
+
+
+BARE_INDEX = {
+    "source": "https://onlygoodantibodies.co.uk",
+    "aliases": {"beclin 1": "BECN1", "nrf2": "NFE2L2"},
+    "antibodies": {
+        "AB_659884": {"n": "9532", "g": "PARP1", "s": "Cell Signaling Technology", "cl": "46D11"},
+        "AB_1903911": {"n": "3495", "g": "BECN1", "s": "Cell Signaling Technology", "cl": "D40C5"},
+        "AB_2715528": {"n": "12721", "g": "NFE2L2", "s": "Cell Signaling Technology",
+                       "cl": "D1Z9C"},
+        "AB_0012041": {"n": "12041", "g": "ACSL5", "s": "Cell Signaling Technology"},
+        # One number, two suppliers: neither is offered without CiteAb's word.
+        "AB_0002527": {"n": "2527", "g": "TFRC", "s": "Cell Signaling Technology"},
+        "AB_0002528": {"n": "2527", "g": "CD86", "s": "BioLegend"},
+    },
+}
+
+
+def _bare(*methods, bare_numbers=True):
+    refused, added = [], []
+    anns, _ = E.annotate(E.sections_from_jats(_article(*methods)), [], BARE_INDEX["source"],
+                         refused=refused, added=added,
+                         extra=E.unattributed_keys(BARE_INDEX, bare_numbers=bare_numbers))
+    return [a["exact"] for a in anns], [r["reason"] for r in refused]
+
+
+class ABareCellSignalingNumberNeedsTheTextToTieItToSupplierAndTargetTests(SimpleTestCase):
+    """Cell Signaling's numbers are bare digits, so without CiteAb's word one
+    is marked only where the text ties it to Cell Signaling and to its target
+    (trial of 4 Dec 2026, every sentence below is one it met). Silent failures
+    pinned: a Tocris compound, a lab value or a range drawn as an antibody; a
+    number two suppliers share offered at all; the rule on without asking."""
+
+    def test_off_unless_asked(self):
+        self.assertEqual(_bare("NRF2 (Cell Signaling Technology, Cat# 12721) at 1:1000.",
+                               bare_numbers=False)[0], [])
+
+    def test_the_clause_names_the_supplier_and_the_article_the_target(self):
+        self.assertEqual(_bare("NRF2 (1:1000, Cell Signaling Technology, Cat# 12721).")[0],
+                         ["12721"])
+
+    def test_the_supplier_named_once_for_a_list_counts_where_the_target_is_beside_it(self):
+        marks, _ = _bare("Beclin1 (#3495), LC3 (#4108) and p62 (#5114) were purchased "
+                         "from Cell Signaling Technology.")
+        self.assertEqual(marks, ["3495"], "Beclin1 is the alias beclin 1 without its space")
+
+    def test_the_pack_size_form_with_its_target_beside_it_needs_no_supplier(self):
+        self.assertEqual(_bare("Membranes were probed with anti-Nrf2 (1:800; 12721S) and "
+                               "anti-HO-1 (1:1000; 43966S).")[0], ["12721S"])
+
+    def test_another_supplier_in_the_clause_refuses_it(self):
+        marks, why = _bare("NRF2 antibody (Santa Cruz, 12721) was used at 1:500.")
+        self.assertEqual((marks, why), ([], ["bare_another_supplier"]))
+
+    def test_another_supplier_in_the_bracket_after_it_refuses_it(self):
+        marks, why = _bare("NRF2 antibody 12721 (Santa Cruz) was used; other antibodies "
+                           "were from Cell Signaling Technology.")
+        self.assertEqual((marks, why), ([], ["bare_another_supplier"]))
+
+    def test_the_next_reagents_bracket_is_not_its_own(self):
+        """A span already inside brackets has had its supplier said; the
+        bracket after the ``)`` is the next reagent's."""
+        self.assertEqual(E.following_bracket("Nrf2 (Cell Signaling Technology, 12721S) "
+                                             "Rabbit IgG-HRP (Abclonal, AS030).", 39), "")
+        self.assertEqual(_bare("Nrf2 (Cell Signaling Technology, 12721S) Rabbit IgG-HRP "
+                               "(Abclonal, AS030) was used.")[0], ["12721S"])
+
+    def test_a_number_nothing_ties_to_the_antibody_is_refused(self):
+        marks, why = _bare("Fludarabine was from Tocris (cat. no. 3495); Beclin 1 antibodies "
+                           "were from Cell Signaling Technology.")
+        self.assertEqual((marks, why), ([], ["bare_not_tied_to_supplier_and_target"]))
+
+    def test_a_pack_size_form_labelled_as_another_target_is_refused(self):
+        marks, why = _bare("Antibodies to cleaved caspase 9 (#9532S, 1:1000) and Bax "
+                           "(#2772, 1:1000) were used.")
+        self.assertEqual((marks, why), ([], ["bare_not_tied_to_supplier_and_target"]))
+
+    def test_a_range_is_never_read_as_a_number(self):
+        """Only the exact form is a key: collapsed, "1.20–41" was 12041."""
+        self.assertEqual(_bare("ACSL5 antibody (Cell Signaling) was used; uric acid "
+                               "4.05 (1.20–41) mg/dL.")[0], [])
+
+    def test_a_number_two_suppliers_carry_is_not_offered(self):
+        keys = E.bare_number_keys(BARE_INDEX)
+        self.assertNotIn(("id", "2527"), keys)
+        self.assertIn(("id", "9532s"), keys)
+        self.assertNotIn(("collapsed", "12721"), keys)
+
+    def test_the_search_asks_for_the_number_beside_the_supplier(self):
+        from core import europepmc_discovery as D
+        asked = {t for s, t in D.search_terms(BARE_INDEX, bare_numbers=True) if s == "ncbi"}
+        self.assertTrue({"bare:9532", "9532S", "bare:12721"} <= asked)
+        self.assertNotIn("bare:2527", asked)
+        self.assertNotIn("bare:9532", {t for _, t in D.search_terms(BARE_INDEX)})
+        self.assertEqual(D.ncbi_query("bare:9532"),
+                         '"9532" AND ("Cell Signaling" OR "Cell Signalling" OR "CST")')
+        self.assertEqual(D.ncbi_query("9532S"), '"9532S"')
+
+
+class NCBIsCopyDecidesWhatToDownloadNeverWhatIsWrittenTests(SimpleTestCase):
+    """``screen`` reads NCBI's copy first and downloads Europe PMC's only where
+    it yields a mark (4 Dec 2026). Silent failures pinned: a row built from
+    NCBI's text; a screened-out paper reported as nothing at all, or as a
+    CiteAb gap; a kept paper Europe PMC's text then marks nothing dropped
+    unlisted; a paper NCBI could not answer for screened out."""
+
+    ARTEFACT = {"rrids": ["AB_10709750"], "tokens": [], "papers": ["0:1"],
+                "by_pmid": {"1": 0, "2": 0, "3": 0, "4": 0, "5": 0}}
+    MARKED = _article("C9orf72 was detected with sc-138763 (Santa Cruz) at 1:200.")
+    EPMC_MARKED = _article("Keywords: C9orf72", "C9orf72 was detected with sc-138763 "
+                           "(Santa Cruz Biotechnology) at 1:200.")
+    BLANK = _article("Nothing here names an antibody.")
+
+    def _build(self, ncbi, epmc, screen=True, fails=False):
+        downloaded = []
+
+        def search(pmids, email):
+            return {p: {"pmcid": f"PMC{p}", "open_access": True, "title": "T", "abstract": ""}
+                    for p in pmids}
+
+        def fetch(pmcid, email):
+            downloaded.append(pmcid)
+            return epmc[pmcid]
+
+        def ncbi_fetch(pmcids):
+            if fails:
+                raise OSError("NCBI down")
+            return {p: ncbi[p] for p in pmcids if ncbi.get(p)}
+
+        with tempfile.TemporaryDirectory() as tmp:
+            rows, report = E.build(self.ARTEFACT, UNATTRIBUTED_INDEX, "oga", E.Cache(tmp),
+                                   search=search, fetch=fetch, sleep=lambda s: None,
+                                   preprint_search=_no_network, say=lambda *a, **k: None,
+                                   screen=ncbi_fetch if screen else None)
+        return rows, report, downloaded
+
+    def test_a_paper_whose_ncbi_copy_marks_nothing_is_not_downloaded_and_is_listed(self):
+        rows, report, downloaded = self._build(
+            ncbi={"PMC1": self.MARKED, "PMC2": self.BLANK, "PMC3": self.MARKED,
+                  "PMC4": "", "PMC5": self.BLANK},
+            epmc={"PMC1": self.EPMC_MARKED, "PMC3": self.BLANK, "PMC4": self.EPMC_MARKED})
+        self.assertEqual(sorted(downloaded), ["PMC1", "PMC3", "PMC4"])
+        screen = report["screen"]
+        self.assertEqual([x["pmcid"] for x in screen["screened_out"]], ["PMC2", "PMC5"])
+        self.assertEqual({x["reason"] for x in screen["screened_out"]}, {"no_mark_in_ncbi_text"})
+        self.assertNotIn("2", report["left_out"]["identifier_not_printed"],
+                         "not read on Europe PMC, so not a CiteAb gap")
+        self.assertEqual(screen["kept_but_europe_pmc_marked_nothing"], ["PMC3"])
+        self.assertEqual([(x["pmcid"], x["reason"]) for x in screen["downloaded_unscreened"]],
+                         [("PMC4", "ncbi_has_no_full_text")])
+
+    def test_rows_are_built_from_europe_pmcs_text(self):
+        rows, _, _ = self._build(ncbi={"PMC1": self.MARKED, "PMC2": "", "PMC3": "",
+                                       "PMC4": "", "PMC5": ""},
+                                 epmc={p: self.EPMC_MARKED for p in
+                                       ("PMC1", "PMC2", "PMC3", "PMC4", "PMC5")})
+        row = next(r for r in rows if r["id"] == "PMC1")
+        self.assertEqual(row["anns"][0]["position"], "4.1",
+                         "Europe PMC's sentence count; NCBI's copy has no keywords line and says 3.1")
+        self.assertIn("(Santa Cruz Biotechnology)", row["anns"][0]["postfix"])
+
+    def test_ncbi_unreachable_screens_nothing_out(self):
+        _, report, downloaded = self._build(
+            ncbi={}, epmc={p: self.EPMC_MARKED for p in ("PMC1", "PMC2", "PMC3", "PMC4", "PMC5")},
+            fails=True)
+        self.assertEqual(len(downloaded), 5)
+        self.assertEqual({x["reason"] for x in report["screen"]["downloaded_unscreened"]},
+                         {"ncbi_fetch_failed"})
+
+    def test_off_unless_asked(self):
+        _, report, downloaded = self._build(
+            ncbi={}, epmc={p: self.BLANK for p in ("PMC1", "PMC2", "PMC3", "PMC4", "PMC5")},
+            screen=False)
+        self.assertEqual(len(downloaded), 5)
+        self.assertIsNone(report["screen"])
+
+    def test_a_table_ncbi_nests_in_a_paragraph_is_still_read(self):
+        """PMC5697095: cells run together as "MilliporeMAB3420" in the paragraph."""
+        xml = ("<article><body><sec><title>Methods</title><p>Antibodies were:<table-wrap>"
+               "<table><tr><td>Tau1</td><td>Millipore</td><td>HPA023873</td><td>1:100</td></tr>"
+               "</table></table-wrap></p></sec></body></article>")
+        texts = [t for _, t in E.screen_blocks(xml)]
+        self.assertIn("Tau1 Millipore HPA023873 1:100", texts)

@@ -77,13 +77,13 @@ def _support_schema():
     """
     return {
         'type': 'string',
-        'enum': list(R.SUPPORT_VALUES),
+        'enum': list(R.published_support_values()),
         'description': (
             'What the characterisation data shows for one application, in the '
             'four rungs every OGA page prints. **This is the field to switch '
             'on.**\n\n'
             + '\n'.join(f'- `{value}` - {R.SUPPORT_MEANINGS[value]}'
-                        for value in R.SUPPORT_VALUES)
+                        for value in R.published_support_values())
             + '\n\nThe legacy `oga_recommendations` reports `'
             + R.LEGACY_VERDICT_OF[R.LIMITED_SUPPORT] + '` for both `'
             + R.LIMITED_SUPPORT + '` and `' + R.NOT_SUPPORTIVE
@@ -219,7 +219,7 @@ def _schemas():
                         'words': {
                             'type': 'string',
                             'enum': [R.SUPPORT_WORDS[v]
-                                     for v in R.SUPPORT_VALUES],
+                                     for v in R.published_support_values()],
                             'description': 'The rung as printed.'},
                         'qualifier': {
                             'type': 'string',
@@ -432,7 +432,8 @@ def _schemas():
                     # enum and the words a page prints must be the same list,
                     # and a hand-kept copy is the one that survives a rewording
                     # by going quietly wrong.
-                    'enum': [R.SUPPORT_WORDS[v] for v in R.SUPPORT_VALUES],
+                    'enum': [R.SUPPORT_WORDS[v]
+                             for v in R.published_support_values()],
                     'description': (
                         "The same result in the words OGA's own pages print, "
                         'one rung per `oga_support` value. Switch on '

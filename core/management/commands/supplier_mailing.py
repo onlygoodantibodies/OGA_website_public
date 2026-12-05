@@ -24,6 +24,7 @@ name.
 """
 from __future__ import annotations
 
+import os
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -40,6 +41,23 @@ from core.models import APIConsumer, SupplierMailing
 #: start time drifts by minutes: exactly seven days would sometimes land an
 #: update on day eight.
 MIN_INTERVAL = timedelta(days=7) - timedelta(hours=4)
+
+
+#: How the announcement is recognised among an organisation's emails.
+ANNOUNCEMENT_SUBJECT = 'how Only Good Antibodies reports western blot results has changed'
+
+
+def announcement_due(now):
+    """``None`` with no ``WB_ANNOUNCEMENT_ON`` on the service, ``False``
+    before that day, ``True`` from it."""
+    raw = os.environ.get('WB_ANNOUNCEMENT_ON', '').strip()
+    if not raw:
+        return None
+    return timezone.localdate(now) >= date.fromisoformat(raw)
+
+
+def announced(consumer):
+    return consumer.mailings.filter(subject__contains=ANNOUNCEMENT_SUBJECT).exists()
 
 
 def configuration_gaps():
@@ -94,6 +112,10 @@ class Command(BaseCommand):
                             help='Send every email to this address only. Records nothing.')
         parser.add_argument('--updates-only', action='store_true',
                             help='Never send a first email (for the weekly cron).')
+        parser.add_argument('--wb-announcement', action='store_true',
+                            help='The one-off western blot go-live email (5 Dec 2026): '
+                                 'what changed, a link, and every result attached. '
+                                 'Not held to the weekly limit; recorded as an update.')
         parser.add_argument('--only', action='append', default=[], metavar='NAME',
                             help='Only this organisation (repeatable).')
         parser.add_argument('--write-dir', metavar='DIR',
@@ -136,11 +158,36 @@ class Command(BaseCommand):
         now = timezone.now()
         connection = get_connection(timeout=30) if sending else None
         sent = skipped = failed = 0
+        forced = opts['wb_announcement']
+        if forced and opts['updates_only']:
+            raise CommandError('Choose --wb-announcement or --updates-only, not both.')
+        # The cron's half (owner, 5 Dec 2026): with WB_ANNOUNCEMENT_ON set on
+        # the service, --updates-only holds every email until that day, then
+        # sends the announcement once to each organisation that has not had
+        # it, then carries on as before.
+        due = announcement_due(now) if opts['updates_only'] else None
+        if due is False:
+            self.stdout.write('Held: the western blot announcement is scheduled for '
+                              f"{os.environ.get('WB_ANNOUNCEMENT_ON')}; nothing is sent before it.")
+            return
+        counts = SM.wb_review_counts() if (forced or due) else None
+        if counts:
+            self.stdout.write(f"Western blots read: {counts[0]}; the scientist "
+                              f"changed the readers' result on {counts[1]}.")
 
         for consumer in consumers:
             previous = SupplierMailing.cursor_for(consumer)
-            digest = SD.build(consumer, previous)
-            kind, reason = decide(digest, previous, now, opts['updates_only'])
+            announcing = forced or (due and not announced(consumer))
+            if announcing:
+                # Every result, not what changed: the email is about the
+                # new categories, never about individual antibodies moving.
+                digest = SD.build(consumer, None)
+                kind, reason = ((SupplierMailing.UPDATE, 'western blot announcement')
+                                if digest.antibody_count else
+                                (None, 'nothing to report: no published results'))
+            else:
+                digest = SD.build(consumer, previous)
+                kind, reason = decide(digest, previous, now, opts['updates_only'])
             to, cc, contacts = SM.recipients(consumer)
             head = (f"{consumer.name}: {digest.antibody_count} antibodies, "
                     f"{len(digest.review)} to review, {len(digest.pending)} awaiting review")
@@ -151,16 +198,22 @@ class Command(BaseCommand):
                 self.stdout.write(f"  skip  {head} — {reason}")
                 continue
 
-            with_shot = (consumer.mailings.filter(kind__in=SupplierMailing.CURSOR_KINDS)
+            with_shot = (not announcing and
+                         consumer.mailings.filter(kind__in=SupplierMailing.CURSOR_KINDS)
                          .count() < SM.SCREENSHOT_EMAILS)
+            extra = ({'parts': SM.wb_announcement_paragraphs(digest, counts),
+                      'subject_text': SM.wb_announcement_subject(digest)}
+                     if announcing else {})
             blob = SD.workbook(digest, review)
             name = SD.attachment_name(digest)
             if opts['preview_to']:
                 msg = SM.build_message(
                     digest, review, blob, name, [opts['preview_to']], [], contacts,
-                    with_shot, subject_prefix=f"[PREVIEW to {', '.join(to)}; cc {', '.join(cc)}] ")
+                    with_shot, subject_prefix=f"[PREVIEW to {', '.join(to)}; cc {', '.join(cc)}] ",
+                    **extra)
             else:
-                msg = SM.build_message(digest, review, blob, name, to, cc, contacts, with_shot)
+                msg = SM.build_message(digest, review, blob, name, to, cc, contacts, with_shot,
+                                       **extra)
             line = (f"  {kind:6} {head} — {reason}; to {', '.join(to)}; cc {', '.join(cc)}"
                     + ('; with screenshot' if with_shot and SM.SCREENSHOT.exists() else ''))
             if with_shot and not SM.SCREENSHOT.exists():
@@ -189,7 +242,8 @@ class Command(BaseCommand):
                     consumer=consumer, kind=kind, sent_at=timezone.now(),
                     subject=msg.subject, recipients=f"to: {', '.join(to)}; cc: {', '.join(cc)}",
                     attachment=name, antibodies=digest.antibody_count,
-                    not_supportive=len(digest.review), changes=digest.change_count,
+                    not_supportive=len(digest.review),
+                    changes=0 if announcing else digest.change_count,
                     fingerprint=digest.fingerprint)
 
         mode = ('sent' if opts['send'] else f"previewed to {opts['preview_to']}"

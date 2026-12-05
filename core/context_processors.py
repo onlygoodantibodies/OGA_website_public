@@ -42,9 +42,18 @@ def _emphasised(note, fragment):
     return format_html('{}<strong>{}</strong>{}', before, found, after)
 
 
+_WB_RESULTS_ADDRESS = 'onlygoodantibodies.co.uk' + R.WB_RESULTS_URL
+
+
 def emphasised_for(app, text):
     """``text`` (a sentence about ``app``) with that application's interim
-    notice phrase in bold, escaped — or just escaped when it has none."""
+    notice phrase in bold, escaped — or just escaped when it has none. The
+    western blot results page's address, where a sentence prints it, is a
+    link (``R.WB_THREE_RESULTS_FACT``)."""
+    if _WB_RESULTS_ADDRESS in text:
+        before, _, after = text.partition(_WB_RESULTS_ADDRESS)
+        return format_html('{}<a href="{}">{}</a>{}', before, R.WB_RESULTS_URL,
+                           _WB_RESULTS_ADDRESS, after)
     fragment = R.INTERIM_EMPHASIS.get(app, '')
     return _emphasised(text, fragment) if fragment else escape(text)
 
@@ -53,6 +62,11 @@ def recommendation_scope(request):
     """What an OGA recommendation does and does not cover, plus the protocols."""
     return {
         'scope_note': R.SCOPE_NOTE,
+        # The western blot's three results — the go-live switch, for the
+        # hand-written pages that describe the scale (owner, 5 Dec 2026).
+        'wb_three_results': R.wb_three_results(),
+        'wb_results_url': R.WB_RESULTS_URL,
+        'other_bands_words': R.OTHER_BANDS_WORDS,
         # The same sentence with the clause about the reader's own experiment
         # in bold — `SCOPE_EMPHASIS` says why that clause and not another. Drawn
         # by `_recommendation_caveat.html`; `scope_note` stays beside it as the

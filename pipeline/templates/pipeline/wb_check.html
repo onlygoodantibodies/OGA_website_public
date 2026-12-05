@@ -41,6 +41,8 @@
   .wbc-card { background: #fff; border: 2px solid var(--border); border-radius: 10px; overflow: hidden; display: flex; flex-direction: column; }
   .wbc-card.differs { border-color: var(--amber); }
   .wbc-card.checked { border-color: var(--green); }
+  .wbc-set button.is-held { background: var(--navy); color: #fff; border-color: var(--navy); font-weight: 700; }
+  .wbc-set button.is-held small { color: #dbeafe; }
   .wbc-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--border); }
   .wbc-cat { font-weight: 700; color: var(--navy); }
   .wbc-flag { font-size: .72rem; font-weight: 600; }
@@ -54,7 +56,19 @@
   .wbc-row small { display: block; text-transform: uppercase; letter-spacing: .05em; font-size: .65rem; color: var(--muted); margin-bottom: 3px; }
   .wbc-seen { font-size: .82rem; margin: 5px 0 0; }
   .wbc-how { font-size: .75rem; color: var(--muted); margin: 3px 0 0; }
-  .wbc-set { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: auto; }
+  .wbc-reasons { margin: 0; padding-left: 16px; font-size: .78rem; }
+  .wbc-reasons li { margin: 2px 0; }
+  #wbc-extra { margin: 10px 0 0; }
+  .wbc-ref, .wbc-point { background: #fff; border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; margin: 0 0 10px; font-size: .82rem; }
+  .wbc-point { border-left: 4px solid #b45309; }
+  .wbc-point.looked { border-left-color: #15803d; }
+  .wbc-ref h3, .wbc-point h3 { margin: 0 0 6px; font-size: .85rem; font-weight: 600; }
+  .wbc-ref-figs { display: flex; gap: 12px; flex-wrap: wrap; }
+  .wbc-ref-fig { text-align: center; }
+  .wbc-ref-fig img { display: block; height: 220px; width: auto; max-width: 260px; object-fit: contain; cursor: zoom-in; border: 1px solid var(--border); border-radius: 6px; background: #fff; }
+  .wbc-point ul { margin: 4px 0; padding-left: 18px; }
+  .wbc-point p { margin: 4px 0; }
+  .wbc-set { display: grid; grid-template-columns: 1fr; gap: 6px; margin-top: auto; }
   .wbc-set button { border: 1px solid #cbd5e1; background: #fff; border-radius: 6px; padding: 7px 6px; font-size: .78rem; cursor: pointer; text-align: center; line-height: 1.2; }
   .wbc-set button.is-now { background: #e2e8f0; font-weight: 700; }
   .wbc-set button.is-read { border-color: var(--navy); box-shadow: inset 0 0 0 1px var(--navy); }
@@ -73,17 +87,24 @@
   <h1 class="text-2xl font-bold" style="color:#0b406d">Check western blots against the rule</h1>
   <p class="text-sm text-gray-600 mt-1" style="max-width:64rem">
     One gene at a time, and only the blots two readers read differently from
-    what the public page says now; the tick box below shows the rest. Under
+    what the public page says now, plus the ones the readers disagreed with
+    each other on; the tick box below shows the rest. Under
     each blot is what it reads as on the public site and what the readers made
     of it under the rule below. The readers were not told the product. They
     looked at all of a gene's blots together to see where its protein runs,
     then each wrote down what they saw on every blot; the result is
     worked out from that, the same way for every blot. Where the two differed a
-    third read it, and the majority is shown.
-    <b>Press a result to set it.</b> That writes the recommendation and both
-    answers on <a href="{% url 'pipeline:outcomes' %}" style="color:#1d4ed8;text-decoration:underline">Judge outcomes</a>
-    together and is kept in its history. The supplier is left off these cards
-    on purpose. A result describes the blot under the consensus protocol, not
+    third read it, and the majority is shown. Each gene opens with its
+    clearest blots, to judge the others against, and with any
+    <b>consistency point</b>: blots a reviewer thought look alike and were
+    given different results.
+    <b>Press a result to record your decision.</b> A decision is held:
+    <b>nothing on the public site changes</b> until every held decision is
+    made public together, with the new public wording for western blots. You
+    can press again to change one. (A result set on
+    <a href="{% url 'pipeline:outcomes' %}" style="color:#1d4ed8;text-decoration:underline">Judge outcomes</a>
+    is still public at once.) The supplier is left off these cards on
+    purpose. A result describes the blot under the consensus protocol, not
     the product in every use.
   </p>
 
@@ -99,10 +120,22 @@
   <div class="wbc-stats">
     <div class="wbc-stat">Blots read: <b id="wbc-total-read">—</b></div>
     <div class="wbc-stat">Read differently from the public page, still to review: <b id="wbc-total-differ">—</b></div>
+    <div class="wbc-stat">Same as the public page, but the readers disagreed with each other: <b id="wbc-total-split">—</b></div>
+    <div class="wbc-stat">Consistency points to look at: <b id="wbc-total-consistency">—</b></div>
     <div class="wbc-stat" id="wbc-total-check-box">Left to check in all: <b id="wbc-total-check">—</b></div>
-    <div class="wbc-stat">Results changed this visit: <b id="wbc-changed">0</b></div>
-    <button type="button" class="wbc-btn" id="wbc-publish" disabled>Show changes on the public pages</button>
-    <span class="wbc-why" id="wbc-publish-why">Nothing has been changed this visit.</span>
+    <div class="wbc-stat">Decisions held for go-live: <b id="wbc-held">—</b></div>
+    <div class="wbc-stat">of which change a published result: <b id="wbc-held-changes">—</b></div>
+    <span class="wbc-why" id="wbc-held-why">Held decisions are not public. They all go public together.</span>
+  </div>
+
+  {% comment %}The readers' readings live in files that arrive with a deploy;
+  the database holds a copy (services/wb_blind_store.py). This line says
+  whether the copy is level, and a superuser's press brings it level. It
+  writes that copy and nothing else.{% endcomment %}
+  <div class="wbc-stats" id="wbc-store">
+    <div class="wbc-stat">Readers' notes kept in the database: <b id="wbc-store-count">—</b></div>
+    <button type="button" class="wbc-btn" id="wbc-store-btn" disabled>Store the readers' notes</button>
+    <span class="wbc-why" id="wbc-store-why"></span>
   </div>
 
   {% comment %}The page opens on the blots the readers read differently from
@@ -110,7 +143,7 @@
   and the count beside the tick says how much that is.{% endcomment %}
   <label class="wbc-why" style="display:block;margin:10px 0 0;font-size:13px;color:#374151">
     <input type="checkbox" id="wbc-all"{% if show_all %} checked{% endif %}>
-    Also show the blots the readers read the same as the public page
+    Also show the blots the readers agreed on and read the same as the public page
     (<span id="wbc-same-count">—</span>)
   </label>
 
@@ -124,6 +157,7 @@
     <span class="wbc-why" id="wbc-accept-why"></span>
   </div>
   <div id="wbc-gene-line"></div>
+  <div id="wbc-extra"></div>
 
   <div id="wbc-grid"><div class="wbc-empty">Loading…</div></div>
 
@@ -142,13 +176,12 @@ const URL_GENES = "{% url 'pipeline:wb_check_genes' %}";
 const URL_GENE = "{% url 'pipeline:wb_check_gene' %}";
 const URL_SET = "{% url 'pipeline:wb_check_set' %}";
 const URL_ACCEPT = "{% url 'pipeline:wb_check_accept' %}";
-const URL_PUBLISH = "{% url 'pipeline:wb_check_publish' %}";
+const URL_STORE = "{% url 'pipeline:wb_check_store' %}";
 const WANTED = '{{ requested_gene|escapejs }}';
 const LEVELS = {{ levels_json|safe }};
 
 let genes = [];
 let state = null;      /* the gene on screen, as the server last answered */
-let changed = 0;
 let order = [];
 let all = [];          /* every gene the readers have been through */
 /* What was set this visit stays on screen: agreeing with the readers ends
@@ -156,7 +189,7 @@ let all = [];          /* every gene the readers have been through */
 const kept = new Set();
 const keptGenes = new Set();
 function showAll() { return document.getElementById('wbc-all').checked; }
-function left(g) { return showAll() ? g.to_check : g.differ; }
+function left(g) { return showAll() ? g.to_check : g.differ + (g.split || 0) + (g.consistency || 0); }
 function view() { return {only: showAll() ? 'all' : 'differ', keep: Array.from(kept)}; }
 
 function esc(s) {
@@ -189,6 +222,67 @@ async function ask(url, body) {
   return data;
 }
 
+/* The database copy of the readers' readings: how many blots it holds, how
+   many it is behind the files, and the button that brings it level. */
+let storeStamp = '';
+let storedLast = null;
+function drawStored(st) {
+  if (!st) return;
+  storedLast = st;
+  storeStamp = st.stamp;
+  const behind = st.to_write + st.gone;
+  document.getElementById('wbc-store-count').textContent =
+    st.stored + ' of ' + st.on_file + ' blots';
+  const btn = document.getElementById('wbc-store-btn');
+  const why = document.getElementById('wbc-store-why');
+  if (st.current) {
+    btn.disabled = true;
+    btn.textContent = 'Store the readers\' notes';
+    why.textContent = 'Up to date: every reader\'s description and answers (' +
+      st.readings_on_file + ' readings) are stored.';
+    return;
+  }
+  btn.textContent = 'Store the readers\' notes (' + plural(behind, 'blot', 'blots') + ')';
+  const parts = [];
+  if (st.new) parts.push(st.new + ' not stored yet');
+  if (st.changed) parts.push(st.changed + ' read again since they were stored');
+  if (st.gone) parts.push(st.gone + ' no longer on file, to remove');
+  btn.disabled = !st.may_store;
+  why.textContent = parts.join(', ') + '. ' + (st.may_store
+    ? 'Storing them changes no result and nothing public.'
+    : 'Only a superuser stores them.');
+}
+async function storeReadings() {
+  const btn = document.getElementById('wbc-store-btn');
+  btn.disabled = true;
+  /* One request stores every blot that is behind, which took about a minute
+     for all 1,777; say so, or a press that is working reads as one that is
+     not. */
+  btn.textContent = 'Storing…';
+  document.getElementById('wbc-store-why').textContent =
+    'Storing the readers\' notes. All of them take about a minute: ' +
+    'leave this page open until the count changes.';
+  const data = await ask(URL_STORE, {stamp: storeStamp});
+  if (data.failed) {
+    drawStored(storedLast);
+    banner('The server did not answer. The notes may still be storing: ' +
+      'the count above is read again in a minute, so wait for it before ' +
+      'pressing again.', false);
+    setTimeout(() => loadGenes(true), 60000);
+    return;
+  }
+  if (!data.ok) {
+    drawStored(data.stored);
+    banner(data.error || 'Nothing was stored.', false);
+    return;
+  }
+  drawStored(data.stored_now);
+  banner('Stored the readers\' notes for ' + plural(data.written, 'blot', 'blots') +
+    ' (' + plural(data.readings, 'reading', 'readings') + ')' +
+    (data.removed ? '; removed ' + data.removed + ' no longer on file' : '') +
+    '. No result was changed.', true);
+}
+
 async function loadGenes(keep) {
   const data = await ask(URL_GENES);
   if (data.failed || !data.ok) {
@@ -202,7 +296,11 @@ async function loadGenes(keep) {
   document.getElementById('wbc-total-read').textContent = data.total_read;
   document.getElementById('wbc-total-check').textContent = data.total_to_check;
   document.getElementById('wbc-total-differ').textContent = data.total_differ;
-  const same = all.reduce((n, g) => n + g.read - g.differ_any, 0);
+  document.getElementById('wbc-total-split').textContent = data.total_split;
+  document.getElementById('wbc-total-consistency').textContent = data.total_consistency || 0;
+  drawHolding(data.holding);
+  drawStored(data.stored);
+  const same = all.reduce((n, g) => n + g.read - g.differ_any - (g.split || 0), 0);
   document.getElementById('wbc-same-count').textContent = plural(same, 'blot', 'blots');
   listGenes(keep);
 }
@@ -212,7 +310,7 @@ async function loadGenes(keep) {
    page, plus any gene set this visit or asked for by name. */
 function listGenes(keep) {
   const shown = showAll() ? all
-    : all.filter(g => g.differ_any || keptGenes.has(g.gene));
+    : all.filter(g => g.differ_any || g.split || g.consistency || keptGenes.has(g.gene));
   if (!order.length) order = shown.map(g => g.gene);
   const place = g => { const i = order.indexOf(g.gene); return i < 0 ? order.length : i; };
   genes = shown.slice().sort((a, b) => place(a) - place(b));
@@ -224,9 +322,12 @@ function listGenes(keep) {
     if (showAll()) {
       note = g.to_check ? g.to_check + ' to check, ' + g.differ + ' read differently' : 'all checked';
     } else {
-      note = g.differ ? g.differ + ' read differently, to review'
+      const disagreed = g.split ? g.split + ' the readers disagreed on' : '';
+      note = g.differ ? g.differ + ' read differently' + (disagreed ? ', ' + disagreed : '') + ', to review'
+        : disagreed ? disagreed + ', to review'
         : g.differ_any ? 'reviewed' : 'nothing read differently';
     }
+    if (g.consistency) note = plural(g.consistency, 'consistency point', 'consistency points') + ' to look at · ' + note;
     return '<option value="' + esc(g.gene) + '">' + esc(g.gene) + ' — ' + note + part + '</option>';
   }).join('');
   if (keep && genes.some(g => g.gene === keep)) sel.value = keep;
@@ -289,20 +390,24 @@ function card(c) {
     : '<div class="wbc-fig-none">The figure could not be loaded.</div>';
   const r = c.read;
   let flag, cls = '';
-  if (c.checked) { flag = '<span class="wbc-flag checked">✓ checked</span>'; cls = ' checked'; }
+  if (c.checked) { flag = '<span class="wbc-flag checked">' + (c.held ? '✓ decided, held' : '✓ checked') + '</span>'; cls = ' checked'; }
   else if (!r) flag = '<span class="wbc-flag same">not read yet</span>';
   else if (c.agrees === false || !r.level) { flag = '<span class="wbc-flag differs">read differently</span>'; cls = ' differs'; }
+  else if (c.split) { flag = '<span class="wbc-flag differs">same as published, readers disagreed</span>'; cls = ' differs'; }
   else flag = '<span class="wbc-flag same">same as published</span>';
+  const inPoint = c.in_point
+    ? '<div class="wbc-row"><small>Consistency</small><p class="wbc-how">Named in a consistency point at the top of this gene.</p></div>' : '';
 
   let readers;
   if (!r) {
     readers = '<p class="wbc-how">No reader has been through this blot yet.</p>';
   } else {
     const how = r.how === 'agreed' ? 'Both readers gave this.'
+      : r.how === 'one' ? 'One reader read this blot, and was sure of the result.'
       : r.how === 'third' ? 'Two of three readers gave this. The three read: ' + esc(r.levels.join('; ')) + '.'
       : 'Three readers gave three answers: ' + esc(r.levels.join('; ')) + '. Yours to call.';
-    const unsure = (r.unsure ? ' ' + plural(r.unsure, 'reader was', 'readers were') + ' unsure.' : '')
-      + (r.context === 'alone' ? ' Read on its own, without this gene’s other blots.' : '');
+    // That a reader was unsure is one of the reasons listed under the card.
+    const unsure = (r.context === 'alone' ? ' Read on its own, without this gene’s other blots.' : '');
     readers = (r.level ? chip(r) : chip({tone: '', label: 'No majority'}))
       + (r.seen ? '<p class="wbc-seen">' + esc(r.seen) + '</p>' : '')
       + '<p class="wbc-how">' + how + unsure + '</p>';
@@ -310,9 +415,10 @@ function card(c) {
 
   const buttons = LEVELS.map(l => {
     const isNow = c.now.code === l.code, isRead = r && r.level === l.code;
-    const note = [isNow ? 'published now' : '', isRead ? 'readers' : ''].filter(Boolean).join(' · ');
+    const isHeld = c.held && c.held.code === l.code;
+    const note = [isHeld ? 'your decision' : '', isNow ? 'published now' : '', isRead ? 'readers' : ''].filter(Boolean).join(' · ');
     return '<button type="button" data-set="' + c.id + '" data-level="' + l.code + '" class="'
-      + (isNow ? 'is-now ' : '') + (isRead ? 'is-read' : '') + '">' + esc(l.label)
+      + (isHeld ? 'is-held ' : isNow ? 'is-now ' : '') + (isRead ? 'is-read' : '') + '">' + esc(l.label)
       + (note ? '<small>' + note + '</small>' : '') + '</button>';
   }).join('');
 
@@ -327,11 +433,56 @@ function card(c) {
     + (c.predicted_kda != null ? 'Predicted size ' + (Math.round(c.predicted_kda * 10) / 10) + ' kDa.' : '')
     + '</p></div>'
     + '<div class="wbc-row"><small>Blind readers</small>' + readers + '</div>'
+    + inPoint
+    + (c.why && c.why.length ? '<div class="wbc-row"><small>Why this is here to check</small><ul class="wbc-reasons">'
+        + c.why.map(w => '<li>' + esc(w) + '</li>').join('') + '</ul></div>' : '')
+    + (c.held ? '<div class="wbc-row"><small>Your decision, held for go-live</small>' + chip(c.held)
+        + '<p class="wbc-how">' + (c.held.code === c.now.code
+            ? 'The same as published: nothing will change.'
+            : 'Not public yet. It replaces the published result at go-live.') + '</p></div>' : '')
     + '<div class="wbc-set">' + buttons + '</div>'
     + '</div></div>';
 }
 
+/* Above the cards: the gene's clearest blots to judge the rest against, and
+   any point where a reviewer thought the results on the gene do not agree. */
+function drawExtra() {
+  const box = document.getElementById('wbc-extra');
+  if (!state) { box.innerHTML = ''; return; }
+  const refs = state.reference || [];
+  let html = '<div class="wbc-ref"><h3>This gene’s clearest blots, for comparison</h3>'
+    + (refs.length
+      ? '<div class="wbc-ref-figs">' + refs.map(r =>
+          '<div class="wbc-ref-fig">' + (r.image_url
+            ? '<img src="' + esc(r.image_url) + '" data-zoom="' + r.id + '" alt="Western blot for ' + esc(r.name) + '">'
+            : '') + '<div>' + esc(r.name) + ' ' + chip(r.stands) + '</div></div>').join('') + '</div>'
+      : '<p class="wbc-how">No blot of this gene stands as Supportive with both readers agreeing, so there is no clean example to compare with.</p>')
+    + '</div>';
+  html += (state.consistency || []).map((p, i) => {
+    const odd = p.blots.find(b => b.id === p.odd_one_out);
+    return '<div class="wbc-point' + (p.looked_at ? ' looked' : '') + '" id="wbc-point-' + i + '">'
+      + '<h3>Consistency point' + (p.looked_at ? ' — ✓ looked at' : ' — to look at') + '</h3>'
+      + '<p>' + (p.lead ? esc(p.lead)
+          : 'A reviewer who saw every blot of this gene with your results thought these look alike and were decided differently:') + '</p>'
+      + '<ul>' + p.blots.map(b => '<li><b>' + esc(b.catalogue) + '</b> ' + chip(b.stands)
+          + (b.then.code !== b.stands.code ? ' (was ' + esc(b.then.label) + ' when reviewed)' : '') + '</li>').join('') + '</ul>'
+      + (p.gone ? '<p class="wbc-how">' + plural(p.gone, 'blot', 'blots') + ' named by the reviewer no longer has a published figure and is not shown.</p>' : '')
+      + (p.alike ? '<p><b>Alike:</b> ' + esc(p.alike) + '</p>' : '')
+      + (p.difference ? '<p><b>Difference seen:</b> ' + esc(p.difference) + '</p>' : '')
+      + (!odd ? '' : p.lead
+          ? '<p><b>To do:</b> press ' + chip(p.would_expect) + ' on ' + esc(odd.catalogue) + ' below.</p>'
+          : '<p><b>The reviewer would change</b> ' + esc(odd.catalogue) + ' to ' + chip(p.would_expect)
+            + ' (' + esc(p.confidence) + ' confidence). The reviewer may be wrong, and changing the others instead is as good an answer.</p>')
+      + '<p class="wbc-how">' + (p.looked_at
+          ? 'A result has been pressed on one of these since the review.'
+          : 'The blots are among the cards below. Press a result on any of them, the same one included, to mark this as looked at. Held, not public.') + '</p>'
+      + '</div>';
+  }).join('');
+  box.innerHTML = html;
+}
+
 function draw() {
+  drawExtra();
   const accept = document.getElementById('wbc-accept');
   const why = document.getElementById('wbc-accept-why');
   const line = document.getElementById('wbc-gene-line');
@@ -353,6 +504,7 @@ function draw() {
     + ' · ' + n.checked + ' checked'
     + ' · ' + n.differ + ' read differently from the public page'
     + (n.no_majority ? ' · ' + n.no_majority + ' with no majority' : '')
+    + (n.split ? ' · ' + n.split + ' the readers disagreed with each other on' : '')
     + (showAll() ? '' : ' · showing ' + state.cards.length + ' of ' + n.figures)
     + ((state.sizes || []).length
        ? ' · Across this gene’s blots the readers put its protein at about '
@@ -361,11 +513,11 @@ function draw() {
   const a = state.accept;
   accept.disabled = !a.count;
   accept.textContent = a.count
-    ? 'Agree with the readers on ' + plural(a.count, 'blot', 'blots') + ' — changes ' + a.changes
+    ? 'Agree with the readers on ' + plural(a.count, 'blot', 'blots') + ' — ' + a.changes + ' differ from the public page'
     : 'Agree with the readers';
   why.textContent = a.count
-    ? (showAll() ? 'Sets every unchecked blot here that has a reading to the readers’ result.'
-                 : 'Sets every unchecked blot shown here to the readers’ result.')
+    ? (showAll() ? 'Decides every unchecked blot here that has a reading as the readers’ result. Held, not public.'
+                 : 'Decides every unchecked blot shown here as the readers’ result. Held, not public.')
     : (!n.read ? 'No blot on this gene has been read yet.'
        : showAll() ? 'Every blot the readers went through on this gene has been checked.'
        : 'Nothing read differently on this gene is left to review.');
@@ -382,32 +534,34 @@ function draw() {
     : '<div class="wbc-empty">' + empty + '</div>';
 }
 
-function drawChanged() {
-  document.getElementById('wbc-changed').textContent = changed;
-  document.getElementById('wbc-publish').disabled = !changed;
-  document.getElementById('wbc-publish-why').textContent = changed
-    ? 'Saved already. The public pages are cached for up to a week until this is pressed.'
-    : 'Nothing has been changed this visit.';
+/* Every decision held, on any gene: the server's count, never this visit's. */
+function drawHolding(h) {
+  if (!h) return;
+  document.getElementById('wbc-held').textContent = h.held;
+  document.getElementById('wbc-held-changes').textContent = h.changes;
+  document.getElementById('wbc-held-why').textContent =
+    'Held decisions are not public. They all go public together.'
+    + (h.problems ? ' ' + plural(h.problems, 'held decision is', 'held decisions are')
+       + ' on a blot that is no longer published and will be left out.' : '');
 }
 
 async function afterWrite(data, receipt) {
-  if (data.failed) { banner('The save did not go through. Nothing was changed.', false); return; }
+  if (data.failed) { banner('The save did not go through. Nothing was decided.', false); return; }
   if (data.cards) state = data;
-  if (!data.ok) { draw(); banner(data.error || 'That was refused. Nothing was changed.', false); return; }
-  changed += data.changed || 0;
+  if (!data.ok) { draw(); banner(data.error || 'That was refused. Nothing was decided.', false); return; }
   (data.kept || []).forEach(id => kept.add(id));
   keptGenes.add(state.gene);
   const keep = state.gene;
   await loadGenes(keep);
   draw();
-  drawChanged();
+  drawHolding(data.holding);
   banner(receipt(data), true);
 }
 
 document.addEventListener('click', async e => {
   const zoom = e.target.closest('[data-zoom]');
   if (zoom && state) {
-    const c = state.cards.find(x => String(x.id) === zoom.dataset.zoom);
+    const c = state.cards.concat(state.reference || []).find(x => String(x.id) === zoom.dataset.zoom);
     if (c && c.image_url) {
       document.getElementById('wbc-preview-img').src = c.image_url;
       document.getElementById('wbc-preview-caption').textContent = c.name + ' — ' + state.gene;
@@ -421,8 +575,9 @@ document.addEventListener('click', async e => {
     kept.add(Number(btn.dataset.set));
     const data = await ask(URL_SET, Object.assign(
       {antibody_id: Number(btn.dataset.set), level: btn.dataset.level}, view()));
-    await afterWrite(data, d => d.set + ' is set to ' + d.to + '. '
-      + (d.changed ? 'That changes its published result.' : 'Its published result is unchanged; it is marked as checked.'));
+    await afterWrite(data, d => d.set + ' is decided as ' + d.to + ' and held. '
+      + (d.changed ? 'Its published result will change at go-live, not before.'
+                   : 'That is what is published now, so nothing will change; it is marked as checked.'));
   }
 });
 
@@ -432,17 +587,8 @@ document.getElementById('wbc-accept').addEventListener('click', async () => {
   const data = await ask(URL_ACCEPT, Object.assign(
     {gene: state.gene, count: state.accept.count, changes: state.accept.changes}, view()));
   await afterWrite(data, d => plural(d.accepted, 'blot', 'blots') + ' on ' + d.gene
-    + ' set to the readers’ result; ' + plural(d.changed, 'published result', 'published results') + ' changed.');
-});
-
-document.getElementById('wbc-publish').addEventListener('click', async () => {
-  const btn = document.getElementById('wbc-publish');
-  btn.disabled = true;
-  const data = await ask(URL_PUBLISH, {});
-  if (data.failed || !data.ok) { btn.disabled = false; banner('The cache could not be cleared. Try again.', false); return; }
-  if (data.purged) { changed = 0; drawChanged(); }
-  else btn.disabled = false;
-  banner(data.note, data.purged);
+    + ' decided as the readers’ result and held; ' + plural(d.changed, 'published result', 'published results')
+    + ' will change at go-live, not before.');
 });
 
 document.getElementById('wbc-gene').addEventListener('change', loadGene);
@@ -456,6 +602,7 @@ document.getElementById('wbc-all').addEventListener('change', () => {
   if (!sel.value && genes.length) sel.value = genes[0].gene;
   loadGene();
 });
+document.getElementById('wbc-store-btn').addEventListener('click', storeReadings);
 document.getElementById('wbc-prev').addEventListener('click', () => step(-1));
 document.getElementById('wbc-next').addEventListener('click', () => step(1));
 document.getElementById('wbc-preview').addEventListener('click', () => {

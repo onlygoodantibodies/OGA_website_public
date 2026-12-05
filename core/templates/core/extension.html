@@ -752,6 +752,10 @@
           <td><span class="bx-swatch bx-sw-green">Supportive</span></td>
           <td>Tested with knockout controls under the consensus protocols, and the data supports the application used here.</td>
         </tr>
+        {% if wb_three_results %}<tr>
+          <td><span class="bx-swatch bx-sw-yellow">Other bands present</span></td>
+          <td><strong>Western blot only.</strong> A distinct band is lost in the knockout and other clear bands stay: interpret the data with care. It is neither supportive nor not supportive. <a href="{{ wb_results_url }}">The three western blot results</a> shows examples.</td>
+        </tr>{% endif %}
         <tr>
           <td><span class="bx-swatch bx-sw-yellow">Limited support</span></td>
           <td>Not supportive overall, and the antibody was still seen to do something on-target — it detected, enriched, or gave a selective signal. Support is an overall judgement rather than a sum of the parts: an antibody can detect its target and still carry enough non-selective signal to be hard to use with confidence. There is no fixed threshold, and whether it is usable depends on what you need it for. The card says what was seen.</td>

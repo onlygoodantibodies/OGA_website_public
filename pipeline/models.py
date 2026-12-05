@@ -2615,6 +2615,151 @@ class JudgementChange(models.Model):
                 f"{self.old_value or '—'} → {self.new_value or '—'}")
 
 
+class WbHeldDecision(models.Model):
+    """A person's decision on one published western blot, held until go-live.
+
+    The western blot check (``/pipeline/outcomes/wb-check/``) used to write a
+    press straight onto the antibody, so each one reached the API at once and
+    the gene page at the next cache clear. The owner wants the opposite (5 Dec
+    2026): review every blot the readers read differently, then make all of it
+    public in one go, with the new public wording and a page explaining it.
+    So a press is stored here and **nothing public reads this table**;
+    ``wb_levels.apply_held`` is the one place a row becomes the antibody's
+    stored result, and it stamps ``applied_at``.
+
+    **The antibody is a number, not a foreign key**, with the catalogue number
+    and gene copied beside it, for ``JudgementChange``'s reason: no merge or
+    delete has to know this table exists, and a row whose number now names a
+    different antibody is refused by name at go-live instead of applied to
+    the wrong blot.
+    """
+
+    antibody_id = models.IntegerField(unique=True)
+    catalogue_number = models.CharField(max_length=255, blank=True)
+    gene = models.CharField(max_length=100, blank=True, db_index=True)
+    # One of `wb_levels.LEVELS`: S, O or N.
+    level = models.CharField(max_length=2)
+    decided_by = models.CharField(max_length=150, blank=True)
+    decided_at = models.DateTimeField()
+    applied_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        verbose_name = 'Held western blot decision'
+        verbose_name_plural = 'Held western blot decisions'
+        ordering = ['gene', 'catalogue_number']
+
+    def __str__(self):
+        return f"{self.gene} {self.catalogue_number}: {self.level} (held)"
+
+
+class WbBlindRead(models.Model):
+    """What the blind readers made of one published western blot.
+
+    The readers' work lives in two files in the repository
+    (``pipeline/data/wb_blind_reads.json`` and ``wb_blind_observations.json``),
+    which is where the check page reads it. The owner asked for it in the
+    database as well, in fields (5 Dec 2026), so it can be searched, counted
+    and backed up with everything else. **The files stay the source**: these
+    rows are a copy, written only by ``services/wb_blind_store.py``, and
+    nothing public reads them.
+
+    One row a blot: the settled result, the sentence drawn under the figure
+    and why a person is asked to look. What each reader recorded is in
+    ``WbBlindReading``. The antibody is a number, not a foreign key, for
+    ``WbHeldDecision``'s reason.
+    """
+
+    antibody_id = models.IntegerField(unique=True)
+    catalogue_number = models.CharField(max_length=255, blank=True)
+    gene = models.CharField(max_length=100, blank=True, db_index=True)
+    # One of `wb_levels.LEVELS` (S, O or N); blank where three readers gave
+    # three answers.
+    level = models.CharField(max_length=2, blank=True, db_index=True)
+    # What the readers saw, as the sentences the check page prints.
+    seen = models.TextField(blank=True)
+    # Why a person is asked to look: a list of sentences (`rule.reasons`).
+    reasons = models.JSONField(default=list, blank=True)
+    # KO or KD.
+    control = models.CharField(max_length=10, blank=True)
+    # Whether the gene was read whole ("gene") or each blot alone.
+    context = models.CharField(max_length=20, blank=True)
+    # Which version of the readers' brief the read was made under.
+    brief = models.IntegerField(null=True, blank=True)
+    # How many readers said they were unsure.
+    unsure = models.IntegerField(default=0)
+    read_at = models.DateTimeField(null=True, blank=True)
+    stored_at = models.DateTimeField()
+    # A checksum of what the files held for this blot when it was stored, so
+    # "is the copy behind the files?" is one comparison a blot.
+    fingerprint = models.CharField(max_length=40, blank=True)
+
+    class Meta:
+        verbose_name = 'Blind western blot read'
+        verbose_name_plural = 'Blind western blot reads'
+        ordering = ['gene', 'catalogue_number']
+
+    def __str__(self):
+        return f"{self.gene} {self.catalogue_number}: {self.level or 'no majority'}"
+
+
+class WbBlindReading(models.Model):
+    """One blind reader's reading of one western blot: their own description
+    and each thing they recorded, a field apiece.
+
+    ``description`` is the reader's own words; ``seen`` is the sentence the
+    rule composes from the recorded answers, and ``level`` what the rule makes
+    of them. ``observations`` is the reader's answer as it was written, kept
+    whole because the questions change with the brief and a column added
+    later would be empty for every earlier read.
+    """
+
+    read = models.ForeignKey(WbBlindRead, on_delete=models.CASCADE,
+                             related_name='readings')
+    # 1 and 2 read every blot; 3 is the reader sent where they split.
+    reader = models.PositiveSmallIntegerField()
+    level = models.CharField(max_length=2, blank=True)
+    description = models.TextField(blank=True)
+    seen = models.TextField(blank=True)
+    confidence = models.CharField(max_length=10, blank=True)
+    # The result the reader gave themselves; the rule's `level` is what counts.
+    own_result = models.CharField(max_length=2, blank=True)
+    control = models.CharField(max_length=10, blank=True)
+    lost = models.CharField(max_length=30, blank=True)
+    lost_kda = models.FloatField(null=True, blank=True)
+    at_target = models.CharField(max_length=10, blank=True)
+    shift_shared = models.BooleanField(null=True, blank=True)
+    lost_strength = models.CharField(max_length=10, blank=True)
+    # The reader's `distinct`: can the lost band be picked out as a band of
+    # its own? (Not named `distinct`, which is a reserved word in SQL.)
+    lost_band_distinct = models.BooleanField(null=True, blank=True)
+    neighbour = models.CharField(max_length=30, blank=True)
+    # Brief 8: "thin", "trace" or "none" directly beside the lost band.
+    thin_beside = models.CharField(max_length=10, blank=True)
+    # Brief 9: the same three answers for the rest of the knockout lane, and
+    # the size of the darkest thin band that stays there.
+    thin_elsewhere = models.CharField(max_length=10, blank=True)
+    thin_elsewhere_kda = models.FloatField(null=True, blank=True)
+    # Brief 7 only: held thin and faint together, and is no longer read.
+    faint_beside = models.BooleanField(null=True, blank=True)
+    remaining = models.CharField(max_length=30, blank=True)
+    strongest_staying = models.CharField(max_length=20, blank=True)
+    strongest_staying_kda = models.FloatField(null=True, blank=True)
+    interpretable = models.BooleanField(null=True, blank=True)
+    observations = models.JSONField(default=dict, blank=True)
+
+    class Meta:
+        verbose_name = 'Blind western blot reading'
+        verbose_name_plural = 'Blind western blot readings'
+        ordering = ['read_id', 'reader']
+        constraints = [
+            models.UniqueConstraint(fields=['read', 'reader'],
+                                    name='one_reading_per_reader_per_blot'),
+        ]
+
+    def __str__(self):
+        return f"{self.read} — reader {self.reader}: {self.level}"
+
+
 # =============================================================================
 # Layer 3: Reference data caches (external datasets)
 # =============================================================================

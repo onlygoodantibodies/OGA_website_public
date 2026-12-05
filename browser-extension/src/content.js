@@ -581,7 +581,17 @@
       // and not the other is how a reader gets two different answers about one
       // row -- the reason verdictClause exists at all.
       case "green": return `${name}: characterisation data supports ${passed} ${conditions()}. Knockout-controlled data available.${page}`;
-      case "yellow": return `${name}: limited support for ${failed} ${conditions()} — ${yellowClause(hit.status)}.${page}`;
+      case "yellow": {
+        // The western blot's middle result once the three are live — the
+        // same split `card.js` draws (`middleLabel`).
+        const list = hit.status.failed || [];
+        const wb = index && index.wbThreeResults && list.includes("WB");
+        const rest = list.filter((a) => !(wb && a === "WB"));
+        const parts = [];
+        if (wb) parts.push(`other bands present for WB, interpret with care`);
+        if (rest.length) parts.push(`limited support for ${rest.join(", ")} — ${yellowClause(hit.status)}`);
+        return `${name}: ${parts.join("; ")} ${conditions()}.${page}`;
+      }
       case "red": return `${name}: tested, data not supportive for ${failed} ${conditions()}.${page}`;
       case "mixed": return `${name}: supports ${passed}, not supportive for ${failed} ${conditions()}.${page}`;
       case "blue": return blueLabel(name, hit);

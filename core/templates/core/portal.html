@@ -407,6 +407,7 @@
   <div id="result-legend" class="result-legend hidden">
     <span class="lg-swatch lg-supportive">Supportive</span>
     <span class="lg-swatch lg-supportive lg-tab">Supportive, with a caveat</span>
+    {% if wb_three_results %}<span class="lg-swatch"><a href="{{ wb_results_url }}">{{ other_bands_words }}</a> (WB)</span>{% endif %}
     <span class="lg-swatch">Limited support</span>
     <span class="lg-swatch">Not supportive</span>
     <span class="lg-note">Click a figure to enlarge it.</span>
@@ -1223,7 +1224,7 @@ function renderNotSupportive() {
     + nsGeneOptions() + '</select>'
     + '<label class="toggle-label" style="font-weight:400;font-size:0.85rem"><input type="checkbox" id="ns-limited"'
     + (NS_STATE.includeLimited ? ' checked' : '')
-    + ' onchange="nsLimitedChanged(this.checked)"> Include Limited support'
+    + ' onchange="nsLimitedChanged(this.checked)"> Include Limited support{% if wb_three_results %} and Other bands present{% endif %}'
     + nsWouldAddNote() + '</label>';
 
   if (!rows.length) {

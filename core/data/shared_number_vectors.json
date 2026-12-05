@@ -196,6 +196,9 @@
    ],
    "Cell Signaling Technology": [
     "New England Biolabs"
+   ],
+   "Proteintech": [
+    "Bethyl"
    ]
   },
   "pierce_reagent": "\\s+(?:IP|RIPA|BCA|ECL|protease|phosphatase|lysis)\\b"
@@ -353,6 +356,54 @@
    "record": {
     "s": "Proteintech",
     "g": "SQSTM1",
+    "cl": ""
+   },
+   "expect": null
+  },
+  {
+   "name": "MAB and digits is two suppliers' numbering: Millipore's MAP2 antibody",
+   "text": "Neurons were stained with mouse anti-MAP2 (Millipore, MAB3418) at 1:500.",
+   "page": null,
+   "number": "MAB3418",
+   "record": {
+    "s": "Bio-Techne",
+    "g": "SOD1",
+    "cl": ""
+   },
+   "expect": "another_supplier"
+  },
+  {
+   "name": "MAB and digits, on a page that never names R&D, SOD1 or the clone",
+   "text": "Primary antibodies: NES (ab6320), OCT4 (ab181557), Map2 (Mab3418), 1:500.",
+   "page": "Primary antibodies: NES (ab6320), OCT4 (ab181557), Map2 (Mab3418), 1:500. Neurons were imaged.",
+   "number": "Mab3418",
+   "record": {
+    "s": "Bio-Techne",
+    "g": "SOD1",
+    "cl": ""
+   },
+   "expect": "article_never_names_it"
+  },
+  {
+   "name": "MAB and digits in R&D Systems' own brackets is ours",
+   "text": "M-CSF was detected with an anti-M-CSF antibody (R&D Systems, MAB216).",
+   "page": null,
+   "number": "MAB216",
+   "record": {
+    "s": "Bio-Techne",
+    "g": "CSF1",
+    "cl": "26786"
+   },
+   "expect": null
+  },
+  {
+   "name": "MABN is Millipore's prefix alone, so it keeps the prefixed rule",
+   "text": "Tau was detected with MABN162 (Abcam) in this lot.",
+   "page": null,
+   "number": "MABN162",
+   "record": {
+    "s": "MilliporeSigma",
+    "g": "MAPT",
     "cl": ""
    },
    "expect": null

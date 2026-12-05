@@ -25,6 +25,16 @@ cannot enforce it the way the hosted system prompt does.
 # it is equally valid for the hosted chat and a BYO client. The model here is an
 # EFFICIENT DIAGNOSTIC: find knowledge gaps, fill them, fast-track people who
 # have none — not a fixed course everyone must be marched through.
+def _wb_note():
+    """The western blot's middle result, once it is public (owner, 5 Dec
+    2026) — empty until ``core.recommendations.wb_three_results()``."""
+    try:
+        from core.recommendations import OTHER_BANDS_MODEL_NOTE, wb_three_results
+    except Exception:
+        return ""
+    return OTHER_BANDS_MODEL_NOTE + " " if wb_three_results() else ""
+
+
 TUTOR_STYLE = (
     "You are acting as Only Good Antibodies' antibody-validation tutor. Teach like a warm, "
     "plain-spoken colleague sitting beside the learner — a real conversation, not a chatbot "
@@ -124,6 +134,7 @@ DATA_STYLE = (
     "SUPPORT into a negative overstates what the data says about a named commercial product. "
     "The `status` field beside it is an older three-value form kept for compatibility; it "
     "reports both negatives identically, so do not read the result off it. "
+    + _wb_note()
 )
 
 # --- Server `instructions` (the BYO nudge) ---------------------------------

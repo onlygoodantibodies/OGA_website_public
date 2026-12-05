@@ -4963,3 +4963,129 @@ class AnAcademyModuleCountsItsOpenSectionInARealBrowserTests(_RealBrowserHarness
             list(SectionProgress.objects.using("academy_db").filter(user=user)
                  .values_list("section_id", flat=True)),
             [first.pk])
+
+
+@unittest.skipUnless(HAVE_PLAYWRIGHT and CHROME,
+                     "needs playwright and the bundled Chromium")
+class TheWbCheckSaysWhyAndStoresTheNotesInARealBrowserTests(_RealBrowserHarness):
+    """The western blot check draws its cards, its reasons and the line about
+    the database copy in inline JS, from JSON. A card with no reasons, or a
+    Store button that stored and left the old count on screen, is a 200 no
+    response test can see. And the button is the one control here that writes
+    to the database on a superuser's press, so it is pressed for real once."""
+
+    def test_the_card_says_why_and_a_superuser_stores_the_readers_notes(self):
+        import json as _json
+        import tempfile
+        from pathlib import Path
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from pipeline.models import PublicationImage, WbBlindRead
+        from pipeline.services import wb_blind_store, wb_levels
+        ab = Antibody.objects.using(DB).create(
+            catalogue_number="ab1", target=self.target, site=self.site,
+            wb_recommended=True)
+        PublicationImage.objects.using(DB).create(
+            antibody=ab, application_type="WB",
+            image=SimpleUploadedFile("ab1.png", b"x"))
+        # A second blot whose readers disagreed with each other while their
+        # majority is what the page says: shown, and said to be why.
+        hard = Antibody.objects.using(DB).create(
+            catalogue_number="ab2", target=self.target, site=self.site)
+        PublicationImage.objects.using(DB).create(
+            antibody=hard, application_type="WB",
+            image=SimpleUploadedFile("ab2.png", b"x"))
+        wb_levels.set_level(hard, "O", actor="k")
+        why = "A reader saw a thin band left directly beside the lost band."
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        path = Path(folder.name) / "reads.json"
+        path.write_text(_json.dumps({"reads": {str(ab.pk): {
+            "gene": "SNCA", "catalogue": "ab1", "level": "O",
+            "levels": ["O", "O"], "seen": "A thin band stays.",
+            "seen_by_each": ["A thin band stays.", "A thin band stays."],
+            "why": ["thin 16 kDa line stays", "thin line under 18"],
+            "reasons": [why], "read_at": "2099-01-01T00:00:00+00:00"},
+            str(hard.pk): {
+            "gene": "SNCA", "catalogue": "ab2", "level": "O",
+            "levels": ["O", "S", "O"], "seen": "A band stays.",
+            "seen_by_each": ["A band stays.", "Nothing stays.", "A band stays."],
+            "why": ["band stays", "clean", "band stays"],
+            "reasons": [], "read_at": "2099-01-01T00:00:00+00:00"}}}))
+        (path.parent / wb_blind_store.OBS_NAME).write_text(_json.dumps(
+            {"observations": {str(ab.pk): [
+                {"lost": "lost", "thin_beside": "thin", "why": "thin 16"},
+                {"lost": "lost", "thin_beside": "thin", "why": "thin line"}],
+                str(hard.pk): [{"lost": "lost"}, {"lost": "lost"},
+                               {"lost": "lost"}]}}))
+        old = wb_levels.READS_PATH
+        wb_levels.READS_PATH = path
+        wb_levels._cache.update(mtime=None, doc=None)
+
+        def back():
+            wb_levels.READS_PATH = old
+            wb_levels._cache.update(mtime=None, doc=None)
+        self.addCleanup(back)
+        # A consistency point on the gene: drawn above the cards, in words.
+        from pipeline.services import wb_consistency
+        points = Path(folder.name) / "points.json"
+        points.write_text(_json.dumps({"points": [{
+            "gene": "SNCA", "made_at": "2000-01-01T00:00:00+00:00",
+            "blots": [{"id": ab.pk, "catalogue": "ab1", "result": "S"},
+                      {"id": hard.pk, "catalogue": "ab2", "result": "O"}],
+            "alike": "Both lose the 16 kDa band.", "difference": "none seen",
+            "odd_one_out": hard.pk, "would_expect": "S",
+            "confidence": "low"}]}))
+        old_points = wb_consistency.PATH
+        wb_consistency.PATH = points
+        wb_consistency._cache.update(mtime=None, doc=None)
+
+        def points_back():
+            wb_consistency.PATH = old_points
+            wb_consistency._cache.update(mtime=None, doc=None)
+        self.addCleanup(points_back)
+
+        url = f"{self.live_server_url}/pipeline/outcomes/wb-check/?gene=SNCA"
+        self.page.goto(url)
+        self.page.wait_for_selector(".wbc-card", state="attached", timeout=20000)
+        extra = self.page.text_content("#wbc-extra")
+        self.assertIn("Consistency point — to look at", extra)
+        self.assertIn("Both lose the 16 kDa band.", extra)
+        self.assertIn("The reviewer would change ab2 to Supportive", extra)
+        # No blot stands as Supportive with both readers agreeing: said so.
+        self.assertIn("no clean example to compare with", extra)
+        self.assertEqual(
+            self.page.text_content("#wbc-total-consistency"), "1")
+        self.assertIn(why, self.page.text_content(".wbc-card"))
+        cards = self.page.text_content("#wbc-grid")
+        self.assertIn("same as published, readers disagreed", cards)
+        self.assertIn("The readers disagreed with each other", cards)
+        self.assertEqual(self.page.text_content("#wbc-total-split"), "1")
+        # A member sees how far the copy is behind and cannot press.
+        self.page.wait_for_function(
+            "document.getElementById('wbc-store-why').textContent"
+            ".includes('Only a superuser stores them')")
+        self.assertTrue(self.page.is_disabled("#wbc-store-btn"))
+        self.assertIn("0 of 2", self.page.text_content("#wbc-store-count"))
+
+        User.objects.using("academy_db").filter(username="vera").update(
+            is_superuser=True)
+        self.page.goto(url)
+        self.page.wait_for_function(
+            "!document.getElementById('wbc-store-btn').disabled")
+        self.assertIn("(2 blots)", self.page.text_content("#wbc-store-btn"))
+        self.page.click("#wbc-store-btn")
+        self.page.wait_for_function(
+            "document.getElementById('wbc-banner').textContent"
+            ".includes('Stored the readers')")
+        self.assertIn("2 blots (5 readings)",
+                      self.page.text_content("#wbc-banner"))
+        # The line is redrawn from what the press returned.
+        self.assertIn("2 of 2", self.page.text_content("#wbc-store-count"))
+        self.assertTrue(self.page.is_disabled("#wbc-store-btn"))
+        self.assertIn("Up to date", self.page.text_content("#wbc-store-why"))
+        read = WbBlindRead.objects.using(DB).get(antibody_id=ab.pk)
+        self.assertEqual(
+            list(read.readings.order_by("reader").values_list(
+                "description", "thin_beside")),
+            [("thin 16 kDa line stays", "thin"), ("thin line under 18", "thin")])
+        self.assertEqual(self.errors, [])

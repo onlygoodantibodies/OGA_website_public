@@ -99,8 +99,9 @@ class Digest:
 
     def counts(self):
         """Per application, how many results sit on each rung."""
-        table = {app: {v: 0 for v in (R.SUPPORTIVE, R.LIMITED_SUPPORT,
-                                      R.NOT_SUPPORTIVE)} for app in R.APPLICATIONS}
+        table = {app: {v: 0 for v in (R.SUPPORTIVE, R.OTHER_BANDS,
+                                      R.LIMITED_SUPPORT, R.NOT_SUPPORTIVE)}
+                 for app in R.APPLICATIONS}
         for r in self.results:
             if r['oga_support'] in table[r['application']]:
                 table[r['application']][r['oga_support']] += 1
@@ -294,7 +295,8 @@ def latest_review(since=None):
 # The workbook
 # ─────────────────────────────────────────────────────────
 
-_WORDS = {R.SUPPORTIVE: 'Supportive', R.LIMITED_SUPPORT: 'Limited support',
+_WORDS = {R.SUPPORTIVE: 'Supportive', R.OTHER_BANDS: R.OTHER_BANDS_WORDS,
+          R.LIMITED_SUPPORT: 'Limited support',
           R.NOT_SUPPORTIVE: 'Not supportive'}
 
 
@@ -306,6 +308,7 @@ def workbook(digest, review=None):
     bold = Font(bold=True)
     head_fill = PatternFill('solid', fgColor='EEF4FB')
     fills = {R.SUPPORTIVE: PatternFill('solid', fgColor='DCFCE7'),
+             R.OTHER_BANDS: PatternFill('solid', fgColor='FEF3C7'),
              R.LIMITED_SUPPORT: PatternFill('solid', fgColor='FEF3C7'),
              R.NOT_SUPPORTIVE: PatternFill('solid', fgColor='FEE2E2')}
     wrap = Alignment(wrap_text=True, vertical='top')
@@ -354,14 +357,16 @@ def workbook(digest, review=None):
     ws.append(['Antibodies to review (no application supportive)', len(digest.review)])
     ws.append(['Figures awaiting OGA review (pre-release)', len(digest.pending)])
     ws.append([])
-    ws.append(['Application', 'Supportive', 'Limited support', 'Not supportive'])
+    # The western blot's own middle column only once it is public.
+    cols = [v for v in (R.SUPPORTIVE, R.OTHER_BANDS, R.LIMITED_SUPPORT,
+                        R.NOT_SUPPORTIVE) if v in R.published_support_values()]
+    ws.append(['Application'] + [_WORDS[v] for v in cols])
     for cell in ws[ws.max_row]:
         cell.font = bold
         cell.fill = head_fill
     counts = digest.counts()
     for app in R.APPLICATIONS:
-        ws.append([app, counts[app][R.SUPPORTIVE], counts[app][R.LIMITED_SUPPORT],
-                   counts[app][R.NOT_SUPPORTIVE]])
+        ws.append([app] + [counts[app][v] for v in cols])
     ws.append([])
     if review and review[2]:
         ws.append(['Genes from the latest review, now live:'])
@@ -370,8 +375,12 @@ def workbook(digest, review=None):
         ws.append([])
     ws.append(['What the results mean'])
     ws[f'A{ws.max_row}'].font = bold
+    wb_middle = ((f'{R.OTHER_BANDS_WORDS} (western blot): '
+                  f'{R.OTHER_BANDS_MEANING} {BASE_URL}{R.WB_RESULTS_URL}',)
+                 if R.wb_three_results() else ())
     for line in (
             'Supportive: the characterisation data supports that application.',
+            *wb_middle,
             'Limited support: tested; not supported overall, and the antibody was '
             'still seen to do what the application is for.',
             'Not supportive: tested, and nothing on-target was seen.',

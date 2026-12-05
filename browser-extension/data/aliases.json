@@ -105,5 +105,7 @@
   "angiogenin": "ANG",
   "annexin a11": "ANXA11",
   "superoxide dismutase 1": "SOD1",
-  "cu/zn sod": "SOD1"
+  "cu/zn sod": "SOD1",
+  "parp": "PARP1",
+  "tau": "MAPT"
 }

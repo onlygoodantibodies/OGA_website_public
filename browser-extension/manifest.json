@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Only Good Antibodies — characterisation",
   "short_name": "OGA",
-  "version": "0.4.3",
+  "version": "0.4.5",
   "description": "Highlights antibodies cited on a page and shows the knockout-controlled characterisation data for the application they were used in.",
   "homepage_url": "https://onlygoodantibodies.co.uk/extension/",
   "icons": {

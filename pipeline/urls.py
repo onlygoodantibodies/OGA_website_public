@@ -294,6 +294,6 @@ urlpatterns = [
     path('outcomes/wb-check/set/', views.wb_check_set, name='wb_check_set'),
     path('outcomes/wb-check/accept/', views.wb_check_accept,
          name='wb_check_accept'),
-    path('outcomes/wb-check/publish/', views.wb_check_publish,
-         name='wb_check_publish'),
+    path('outcomes/wb-check/store/', views.wb_check_store,
+         name='wb_check_store'),
     ]
