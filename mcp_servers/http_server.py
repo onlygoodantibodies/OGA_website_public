@@ -6,6 +6,8 @@ the ``VISION.md`` banner). The tier framing is kept so a second read-only tier c
 added later, but today there is exactly one:
 
     /readonly/mcp   Server A (read-only analytics)   scope oga:read
+    /open/mcp       the same tools with no sign-in, rate limited; off unless
+                    ``MCP_OPEN_ENABLED`` is set (see ``_open_enabled``)
 
 Two auth modes, chosen by environment:
 
@@ -106,7 +108,37 @@ def _transport_security():
     return TransportSecuritySettings(allowed_hosts=hosts, allowed_origins=origins)
 
 
-def _build_tier(module_path, **kwargs):
+#: The no-sign-in address. Same module, same read-only role, no token asked for.
+OPEN_NAME = "open"
+OPEN_MODULE = "mcp_servers.server_a_readonly"
+ENV_OPEN = "MCP_OPEN_ENABLED"
+
+
+def _open_enabled() -> bool:
+    """Whether the no-sign-in address is served at all.
+
+    **Off unless somebody switches it on.** It exists so a registry that lists
+    servers by connecting to them (BioContextAI, 5 Dec 2026) can list this one;
+    an address anybody can call is a decision, so deploying this code opens
+    nothing until ``MCP_OPEN_ENABLED`` is ``1`` on the service, and unsetting it
+    is the off switch. The signed-in address is the same either way.
+    """
+    return (os.environ.get(ENV_OPEN) or "").strip().lower() in ("1", "true", "yes", "on")
+
+
+def _build_open(sec, http_path=None):
+    """The open tier and the ASGI app that serves it: always behind the rate
+    limit, so there is no way to mount one without the other."""
+    from mcp_servers.common.rate_limit import RateLimit
+
+    kwargs = {"transport_security": sec}
+    if http_path:
+        kwargs["http_path"] = http_path
+    mcp = _build_tier(OPEN_MODULE, open_route=True, **kwargs)
+    return mcp, RateLimit(mcp.streamable_http_app())
+
+
+def _build_tier(module_path, open_route=False, **kwargs):
     """Build one tier's FastMCP server, counted.
 
     Both modes come through here so the usage hook cannot be attached in one and
@@ -118,7 +150,7 @@ def _build_tier(module_path, **kwargs):
     from mcp_servers.common import usage
 
     mcp = importlib.import_module(module_path).build_server(**kwargs)
-    return usage.instrument(mcp)
+    return usage.instrument(mcp, open_route=open_route)
 
 
 # ---------------------------------------------------------------------------
@@ -136,12 +168,19 @@ def _build_bearer_app() -> Starlette:
         tiers.append((name, token, mcp))
 
     names = [n for n, _, _ in tiers]
+    open_mcp = open_app = None
+    if _open_enabled():
+        open_mcp, open_app = _build_open(sec)
+        names.append(OPEN_NAME)
     routes = [Route("/", _health(names), methods=["GET"]),
               Route("/healthz", _health(names), methods=["GET"])]
     mcps = []
     for name, token, mcp in tiers:
         routes.append(Mount(f"/{name}", app=BearerAuth(mcp.streamable_http_app(), token)))
         mcps.append(mcp)
+    if open_mcp is not None:
+        routes.append(Mount(f"/{OPEN_NAME}", app=open_app))
+        mcps.append(open_mcp)
 
     @asynccontextmanager
     async def lifespan(_app):
@@ -235,13 +274,23 @@ def _build_oauth_app() -> Starlette:
             http_path=f"/{name}/mcp", transport_security=sec)
         tiers.append((name, mcp, mcp.streamable_http_app()))
 
-    names = [n for n, _, _ in tiers]
-    apps = {n: a for n, _, a in tiers}
     # exact paths each tier owns (MCP endpoint + its protected-resource metadata)
     owner = {}
-    for n in names:
+    for n, _, _ in tiers:
         owner[f"/{n}/mcp"] = n
         owner[f"/.well-known/oauth-protected-resource/{n}/mcp"] = n
+
+    # The no-sign-in address rides on the read-only tier being configured: it
+    # is the same database role, so there is nothing to serve without it. It
+    # owns its MCP path only — it is not an OAuth resource, so it publishes no
+    # protected-resource metadata and a client is never sent to sign in.
+    if tiers and _open_enabled():
+        open_mcp, open_app = _build_open(sec, http_path=f"/{OPEN_NAME}/mcp")
+        tiers.append((OPEN_NAME, open_mcp, open_app))
+        owner[f"/{OPEN_NAME}/mcp"] = OPEN_NAME
+
+    names = [n for n, _, _ in tiers]
+    apps = {n: a for n, _, a in tiers}
 
     def _health_response():
         return JSONResponse({"status": "ok", "enabled": names,

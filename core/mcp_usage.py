@@ -55,6 +55,12 @@ logger = logging.getLogger(__name__)
 #: wrong number rather than an absurd one.
 MAX_REPORT = 500
 
+#: What the connector puts in front of the client name for a call through its
+#: no-sign-in address (``mcp_servers/common/usage.py::OPEN_CLIENT_PREFIX``; a
+#: test holds the two equal). Such a call has no sign-in to say whose it was, so
+#: the impact page counts it apart from the headline and from our own.
+OPEN_CLIENT_PREFIX = 'no-sign-in/'
+
 #: Column widths, kept here so the truncation and the model cannot disagree.
 _TOOL_MAX = McpUsageDay._meta.get_field('tool').max_length
 _CLIENT_MAX = McpUsageDay._meta.get_field('client').max_length

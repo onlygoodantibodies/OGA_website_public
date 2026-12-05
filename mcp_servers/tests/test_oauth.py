@@ -282,3 +282,50 @@ def test_foreign_host_is_rejected(mock_as, monkeypatch):
     import asyncio
     _readonly_only(monkeypatch)
     assert asyncio.run(_initialize(mock_as, host_header="evil.example.com")) == 421
+
+
+# ── the no-sign-in address, in the mode production runs ─────────────────────
+
+async def _open_in_oauth_mode(mock_as):
+    from asgi_lifespan import LifespanManager
+    from mcp_servers import http_server
+
+    app = http_server.build_app()
+    body = {"jsonrpc": "2.0", "id": 1, "method": "initialize",
+            "params": {"protocolVersion": "2025-06-18", "capabilities": {},
+                       "clientInfo": {"name": "t", "version": "1"}}}
+    headers = {"Accept": "application/json, text/event-stream",
+               "Content-Type": "application/json"}
+    out = {}
+    async with LifespanManager(app):
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url=PUBLIC) as c:
+            out["health"] = (await c.get("/healthz")).json()
+            out["open"] = (await c.post("/open/mcp", json=body, headers=headers)).status_code
+            out["signed"] = (await c.post("/readonly/mcp", json=body, headers=headers)).status_code
+            out["open_prm"] = (await c.get(
+                "/.well-known/oauth-protected-resource/open/mcp")).status_code
+    return out
+
+
+def test_the_open_address_is_dark_in_oauth_mode_until_switched_on(mock_as, monkeypatch):
+    import asyncio
+    _readonly_only(monkeypatch)
+    monkeypatch.delenv("MCP_OPEN_ENABLED", raising=False)
+    r = asyncio.run(_open_in_oauth_mode(mock_as))
+    assert r["open"] == 404
+    assert r["health"]["enabled"] == ["readonly"]
+
+
+def test_switched_on_it_answers_with_no_token_and_sign_in_is_unchanged(mock_as, monkeypatch):
+    """Production runs OAuth mode. The open address answers `initialize` with no
+    token; the signed-in one still refuses without one; and the open address
+    publishes no sign-in metadata, so no client is sent to log in for it."""
+    import asyncio
+    _readonly_only(monkeypatch)
+    monkeypatch.setenv("MCP_OPEN_ENABLED", "1")
+    r = asyncio.run(_open_in_oauth_mode(mock_as))
+    assert r["open"] == 200
+    assert r["signed"] == 401
+    assert r["open_prm"] == 404
+    assert r["health"]["endpoints"]["open"] == "/open/mcp"

@@ -575,6 +575,21 @@ class InternalUsageIsExcludedButShownTests(TestCase):
         self.assertEqual(sum(r['calls'] for r in data['by_tool']), 2)
         self.assertEqual(data['series'][-1]['n'], 2)
 
+    def test_calls_through_the_no_sign_in_address_are_their_own_figure(self):
+        """Nothing says whose such a call was, so it is in neither the headline
+        nor our own count — and it is printed, not dropped."""
+        from core import mcp_usage
+        from pipeline.services import impact
+
+        before = impact.mcp_server()
+        mcp_usage.record('list_targets',
+                         mcp_usage.OPEN_CLIENT_PREFIX + 'fastmcp', 7)
+        data = impact.mcp_server()
+        self.assertEqual(data['open_calls'], 7)
+        self.assertEqual(data['calls'], before['calls'])
+        self.assertEqual(data['internal_calls'], before['internal_calls'])
+        self.assertEqual(data['clients'], before['clients'])
+
     def test_the_full_history_file_holds_every_row_and_says_whose(self):
         """The download is the whole record, so it must not repeat the
         headline's exclusion silently — and a keyless row must not be lost to

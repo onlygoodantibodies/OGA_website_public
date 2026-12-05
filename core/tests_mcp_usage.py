@@ -20,7 +20,7 @@ import json
 from unittest import mock
 
 from django.db import DatabaseError
-from django.test import Client, TestCase, override_settings
+from django.test import Client, SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
@@ -313,3 +313,14 @@ class AdminMergeTests(TestCase):
         self.assertTrue(McpUsageDay.objects.get().internal)
         self.assertEqual(McpUsageDay.objects.get().count, 2)
         self.assertFalse([str(m) for m in self.request._messages])
+
+
+class TheOpenAddressPrefixIsOneValueTests(SimpleTestCase):
+    """The connector writes the prefix and the impact page reads it; they are
+    two packages, so the constant exists twice and this is what holds them."""
+
+    def test_the_connector_and_the_website_agree(self):
+        from core import mcp_usage
+        from mcp_servers.common import usage
+
+        self.assertEqual(usage.OPEN_CLIENT_PREFIX, mcp_usage.OPEN_CLIENT_PREFIX)

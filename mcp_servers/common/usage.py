@@ -100,6 +100,14 @@ TIMEOUT_SECONDS = 5
 #: the edge is posting to the origin, not disguising the caller.
 USER_AGENT = "OGA-MCP-usage/1.0 (+https://oga-mcp.onrender.com)"
 
+#: What a call through the no-sign-in address (``/open/mcp``) puts in front of
+#: its client name, so the impact page can count those calls apart. There is no
+#: sign-in to say whether such a call was ours, so it can be neither headline
+#: reach nor "our own": it is its own figure. A prefix on the client rather than
+#: a column, so the open address needed no migration to try; the website's copy
+#: is ``core/mcp_usage.py::OPEN_CLIENT_PREFIX`` and a test holds the two equal.
+OPEN_CLIENT_PREFIX = "no-sign-in/"
+
 _queue: "queue.Queue | None" = None
 _worker: "threading.Thread | None" = None
 _lock = threading.Lock()
@@ -275,8 +283,11 @@ def user_agent_name(header) -> str:
     return name[:64]
 
 
-def instrument(mcp):
+def instrument(mcp, open_route=False):
     """Count every tool call this server serves, present and future.
+
+    ``open_route`` marks the server behind the no-sign-in address: its calls are
+    reported with ``OPEN_CLIENT_PREFIX`` and never as ours.
 
     Wraps the **tool manager's** ``call_tool`` and not ``FastMCP.call_tool``:
     the low-level server captures the bound ``FastMCP.call_tool`` when the
@@ -299,7 +310,10 @@ def instrument(mcp):
         # Counted before the call, so a tool that raises is still counted as
         # somebody having asked. "Served" is a claim this cannot make; "asked
         # for" is one it can.
-        report(name, client_name(context), is_internal_caller())
+        if open_route:
+            report(name, OPEN_CLIENT_PREFIX + client_name(context), False)
+        else:
+            report(name, client_name(context), is_internal_caller())
         return await original(name, arguments, context=context, **kwargs)
 
     call_tool._oga_usage_wrapped = True

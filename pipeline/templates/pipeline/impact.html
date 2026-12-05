@@ -317,6 +317,12 @@
       never sends who, so this page can hold the distinction without holding an
       identity. A call it cannot place counts as somebody else's.</span>
       {% endif %}
+      {% if mcp.open_calls %}
+      <span class="block mt-1"><strong>{{ mcp.open_calls }} call{{ mcp.open_calls|pluralize }}
+      through the no-sign-in address</strong> ({{ mcp.open_calls_recent }} in the last {{ recent_days }} days) {{ mcp.open_calls|pluralize:"is,are" }} also left out of everything above.
+      That address asks for no account, so nothing says whether a call was ours or
+      somebody else's; it is counted here on its own rather than added to either.</span>
+      {% endif %}
       <span class="block mt-1"><strong>Only the hosted server reports.</strong> Anyone
       running the connector locally over stdio is invisible here, as is every call
       made before {{ mcp.first_seen|date:"j M Y"|default:"reporting was switched on" }}.

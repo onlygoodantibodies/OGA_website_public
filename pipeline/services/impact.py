@@ -490,9 +490,17 @@ def mcp_server():
     # headline and are printed underneath. The connector decides which are ours
     # by comparing the caller's OAuth subject against a configured list and
     # sending a boolean, so this reads a flag and never an identity.
+    #
+    # A call through the no-sign-in address is a third kind: nothing says whose
+    # it was, so it is neither headline reach nor ours, and is printed as its
+    # own figure (``core/mcp_usage.py::OPEN_CLIENT_PREFIX``).
+    from core.mcp_usage import OPEN_CLIENT_PREFIX
+
     everything = McpUsageDay.objects.all()
-    ours = everything.filter(internal=True)
-    rows = everything.filter(internal=False)
+    unsigned = everything.filter(client__startswith=OPEN_CLIENT_PREFIX)
+    signed = everything.exclude(client__startswith=OPEN_CLIENT_PREFIX)
+    ours = signed.filter(internal=True)
+    rows = signed.filter(internal=False)
     recent = rows.filter(date__gte=_recent_cutoff().date())
     series = _daily_series(rows)
 
@@ -516,6 +524,9 @@ def mcp_server():
         'clients': rows.exclude(client='').values('client').distinct().count(),
         'reporting': bool(settings.MCP_USAGE_TOKEN),
         'internal_calls': ours.aggregate(n=Sum('count'))['n'] or 0,
+        'open_calls': unsigned.aggregate(n=Sum('count'))['n'] or 0,
+        'open_calls_recent': unsigned.filter(
+            date__gte=_recent_cutoff().date()).aggregate(n=Sum('count'))['n'] or 0,
     }
 
 
