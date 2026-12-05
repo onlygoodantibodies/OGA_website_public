@@ -52,11 +52,11 @@
   {% if error %}
     <p role="alert">{{ error }}</p>
     <p>The endpoint catalogue is at <a href="/api/v1/">/api/v1/</a>, and the
-       overview at <a href="{% url 'data_access' %}">Portal &amp; API</a>.</p>
+       overview at <a href="{% url 'data_access' %}">Public API &amp; Data Portal</a>.</p>
   {% else %}
     <div class="doc-lead">
       <strong>You need a key for everything below.</strong>
-      <a href="{% url 'data_access' %}">Portal &amp; API</a> explains what the API
+      <a href="{% url 'data_access' %}">Public API &amp; Data Portal</a> explains what the API
       is for and how to ask for one. The machine-readable specification is at
       <a href="/api/v1/openapi.json">/api/v1/openapi.json</a>.
     </div>

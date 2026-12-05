@@ -1,4 +1,4 @@
-"""Antibody & Controls Selection Support — prototype (self-contained).
+"""Antibody Selection Tool — prototype (self-contained).
 
 A deterministic decision-support tool that walks a scientist through choosing an
 antibody and its controls for a target — the interactive, one-to-one version of

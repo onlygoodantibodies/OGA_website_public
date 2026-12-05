@@ -5,7 +5,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Tools &amp; Resources — Only Good Antibodies</title>
-    <meta name="description" content="Tools and resources for planning, documenting, and improving antibody validation. Free, open, and built on consensus recommendations.">
+    <meta name="description" content="Every Only Good Antibodies tool in one place: what each is, what it is called and who it is for. Free tools, open data, written guidance and the Antibody Champions programme.">
     <link rel="icon" type="image/x-icon" href="{% static 'core/up-logo.ico' %}">
     <link rel="stylesheet" href="{% static 'core/styles.css' %}">
     {% include 'core/_fonts.html' %}
@@ -66,14 +66,28 @@
   letter-spacing: 1.2px; margin-bottom: 6px; line-height: 1;
 }
 
-.th-card h2 {
+.th-card h3 { text-align: left;
   font-family: 'Roboto', sans-serif; font-size: 1.1rem; font-weight: 800;
   color: #10428a; margin-bottom: 10px; line-height: 1.3;
 }
 
 .th-card p {
-  font-size: 0.86rem; color: #555; line-height: 1.6; margin-bottom: 16px; flex: 1;
+  font-size: 0.86rem; color: #555; line-height: 1.6; margin-bottom: 12px; flex: 1;
 }
+.th-card-for {
+  font-size: 0.8rem; color: #475569; line-height: 1.5; margin-bottom: 14px;
+  padding-top: 10px; border-top: 1px solid #eef2f7;
+}
+.th-card-links { display: flex; flex-direction: column; gap: 6px; }
+
+/* ── Groups: one per kind of thing ── */
+.th-group { margin-bottom: 44px; }
+.th-group-title {
+  font-family: 'Roboto', sans-serif; font-size: 1.35rem; font-weight: 800;
+  color: #10428a; margin-bottom: 4px;
+}
+.th-group-blurb { font-size: 0.92rem; color: #64748b; margin-bottom: 18px; }
+.th-group .th-grid { margin-bottom: 0; }
 
 .th-card-link {
   display: inline-flex; align-items: center; gap: 6px;
@@ -84,34 +98,14 @@
 .th-card-link .th-arrow { transition: transform 0.2s; }
 .th-card-link:hover .th-arrow { transform: translateX(3px); }
 
-/* Card colour accents */
-.th-card-database .th-card-icon { background: #dbeafe; }
-.th-card-database .th-card-label { color: #2563eb; }
-
-.th-card-extension .th-card-icon { background: #e6f5ec; }
-.th-card-extension .th-card-label { color: #1c8f4b; }
-
-.th-card-framework .th-card-icon { background: #f0f4f9; }
-.th-card-framework .th-card-label { color: #4a8ec9; }
-
-.th-card-planner .th-card-icon { background: #dcfce7; }
-.th-card-planner .th-card-label { color: #16a34a; }
-
+/* Card colour accents, by core/tools.py key */
+.th-card-icon { background: #f0f4f9; }
+.th-card-database .th-card-icon, .th-card-public_api .th-card-icon { background: #dbeafe; }
+.th-card-extension .th-card-icon, .th-card-selection .th-card-icon { background: #e6f5ec; }
 .th-card-record .th-card-icon { background: #fef3c7; }
-.th-card-record .th-card-label { color: #d97706; }
-
-
-.th-card-academy .th-card-icon { background: #ede9fe; }
-.th-card-academy .th-card-label { color: #7c3aed; }
-
+.th-card-academy .th-card-icon, .th-card-connector .th-card-icon { background: #ede9fe; }
 .th-card-champions .th-card-icon { background: #fce7f3; }
-.th-card-champions .th-card-label { color: #db2777; }
-
-.th-card-stakeholders .th-card-icon { background: #f1f5f9; }
-.th-card-stakeholders .th-card-label { color: #64748b; }
-
-.th-card-portal .th-card-icon { background: #e0e7ff; }
-.th-card-portal .th-card-label { color: #4f46e5; }
+.th-card-portal .th-card-icon, .th-card-europepmc .th-card-icon { background: #e0e7ff; }
 
 /* ── Badge ── */
 .th-badge {
@@ -176,163 +170,63 @@
 <section class="th-hero">
   <div class="th-hero-inner">
     <span class="th-hero-label">Tools &amp; Resources</span>
-    <h1>Tools for finding, planning, and documenting antibody validation</h1>
-    <p>Free tools for finding antibodies with supportive characterisation data, planning proportionate validation, documenting your results, and learning best practice — built on consensus recommendations from 32 international experts.</p>
+    <h1>What each OGA tool is, and who it is for</h1>
+    <p>Free tools for finding antibodies with supportive characterisation data, planning and recording your own validation, and reading papers with the data beside you. Below them, the written guidance and the programmes that go with them. OGA characterises antibodies; validating one for your experiment is your own work, and these are here to help with it.</p>
   </div>
 </section>
 
 <!-- ══════════════════════ MAIN ══════════════════════ -->
 <div class="th-main">
 
-<!-- ── Card grid ── -->
-<div class="th-grid">
-
-  <!-- 1. OGA Database -->
-  <div class="th-card th-card-database">
-    {% comment %}
-    No "External" badge: the database is this site. The badge was honest about
-    what the card did rather than about where it went — it linked to
-    onlygoodantibodies.co.uk absolutely and opened a new tab, so the card
-    behaved like an offsite link and was labelled as one. Both halves are
-    fixed here: {% url 'home' %} like every other card, and the same tab.
-    {% endcomment %}
-    <div class="th-card-icon">🔬</div>
-    <div class="th-card-label">Find antibodies</div>
-    <h2>OGA Antibody Database</h2>
-    <p>Search curated, independent characterisation data with knockout controls across Western blot, IP, IF, flow cytometry and IHC (on cell pellets, and for some genes tissue). The starting point for any antibody selection.</p>
-    <a href="{% url 'home' %}" class="th-card-link">
-      Search the database <span class="th-arrow">→</span>
-    </a>
-  </div>
-
-  <!-- 2. Browser extension (hidden until the store listings are live) -->
-  {% if extension_public %}
-  <div class="th-card th-card-extension">
-    <span class="th-badge th-badge-early">Early release</span>
-    <div class="th-card-icon">🔎</div>
-    <div class="th-card-label">Read papers</div>
-    <h2>Browser Extension</h2>
-    <p>Marks every antibody cited in a paper with its knockout-controlled result for the application it was used in, and shows the data on hover. Matching happens in your browser — no page text is sent anywhere.</p>
-    <a href="{% url 'extension' %}" class="th-card-link">
-      Install the extension <span class="th-arrow">→</span>
-    </a>
-  </div>
-  {% endif %}
-
-  <!-- 3. Framework -->
-  <div class="th-card th-card-framework">
-    <span class="th-badge th-badge-new">New</span>
-    <div class="th-card-icon">📐</div>
-    <div class="th-card-label">Understand the approach</div>
-    <h2>Validation Planning Framework</h2>
-    <p>The principles behind proportionate validation — what your scientific question demands, how to select controls, and how to document your reasoning. The guide that underpins the tools below.</p>
-    <a href="{% url 'validation_framework' %}" class="th-card-link">
-      Read the framework <span class="th-arrow">→</span>
-    </a>
-  </div>
-
-  <!-- 3. Selection Tool (replaces the old Validation Planner) -->
-  <div class="th-card th-card-planner">
-    <span class="th-badge th-badge-early">Early release</span>
-    <div class="th-card-icon">🧭</div>
-    <div class="th-card-label">Choose an antibody</div>
-    <h2>Antibody Selection Tool</h2>
-    <p>Answer a few questions about your target and application and get a specific plan:
-       which antibody to choose, the knockout-controlled validation that proves it, and the
-       controls to run — grounded in independent YCharOS characterisation data. Generates a
-       downloadable PDF plan. A plan you save is kept by OGA; a compliance record can be
-       shared with the funder who asked for it.</p>
-    <a href="{% url 'selector:tool' %}" class="th-card-link">
-      Open the Selection Tool <span class="th-arrow">→</span>
-    </a>
-  </div>
-
-  <!-- 4. Validation Record (lightweight self-report) -->
-  <div class="th-card th-card-record">
-    <div class="th-card-icon">📝</div>
-    <div class="th-card-label">Record what you did</div>
-    <h2>Validation Record</h2>
-    <p>A quick record of your antibody validation: what the antibody was, what you used it for, which controls you ran, and why. The same questions as the Planner — filled in after the experiment.</p>
-    <a href="{% url 'validation_record' %}" class="th-card-link">
-      Open the record <span class="th-arrow">→</span>
-    </a>
-  </div>
-
-  <!-- 5. Academy -->
-  <div class="th-card th-card-academy">
-    <div class="th-card-icon">🎓</div>
-    <div class="th-card-label">Learn best practice</div>
-    <h2>OGA Academy</h2>
-    <p>Sign in once for free, self-paced modules and certification in antibody validation
-       best practice — learn the approach at your own pace, all behind a single login.</p>
-    <a href="{% url 'academy:academy_home' %}" class="th-card-link">
-      Start learning <span class="th-arrow">→</span>
-    </a>
-  </div>
-
-  <!-- 6. Connect your AI to the OGA database -->
-  <div class="th-card th-card-academy">
-    <span class="th-badge th-badge-early">Early release</span>
-    <div class="th-card-icon">🤖</div>
-    <div class="th-card-label">Use your own AI</div>
-    <h2>Check a paper's antibodies with your AI</h2>
-    <p>Connect OGA to Claude, ChatGPT, or any MCP-capable assistant, then have it read a
-       manuscript or preprint and flag which of the antibodies it cites are independently
-       knockout-controlled — with per-application results, right inside your own chats. Ask,
-       and it also reports which specificity controls the paper shows for them.</p>
-    <a href="{% url 'connect_your_ai' %}" class="th-card-link">
-      Connect your AI <span class="th-arrow">→</span>
-    </a>
-  </div>
-
-  <!-- 6b. Data portal & API -->
-  <div class="th-card th-card-portal">
-    <div class="th-card-icon">🔌</div>
-    <div class="th-card-label">Use the data in your own systems</div>
-    <h2>Data Portal &amp; API</h2>
-    <p>For manufacturers, registries and data partners. The metadata associated
-       with the antibody testing, including the recommendations and the published
-       figures — browse and download it in the portal, or keep your own catalogue
-       in step with ours over the API. Access is by key.</p>
-    <a href="{% url 'data_access' %}" class="th-card-link">
-      Portal &amp; API <span class="th-arrow">→</span>
-    </a>
-  </div>
-
-  <!-- 6. Champions -->
-  <div class="th-card th-card-champions">
-    <div class="th-card-icon">🤝</div>
-    <div class="th-card-label">Join the community</div>
-    <h2>Antibody Champions</h2>
-    <p>A community of researchers trained to support good antibody practice in their institutions, run in partnership with the NC3Rs. Get peer support and help drive change locally.</p>
-    <a href="{% url 'champions' %}" class="th-card-link">
-      Meet the Champions <span class="th-arrow">→</span>
-    </a>
-  </div>
-
-<!-- 7. Stakeholders / Roadmap -->
-  <div class="th-card th-card-stakeholders">
-    <div class="th-card-icon">🏛️</div>
-    <div class="th-card-label">For stakeholders</div>
-    <h2>Adoption Guidance</h2>
-    <p>Ready-to-adopt language, practical toolkits, and stakeholder-specific guidance for implementing the Delphi consensus recommendations.</p>
-    <div style="display:flex;flex-direction:column;gap:6px;margin-top:auto;">
-      <a href="{% url 'roadmap_institutions' %}" class="th-card-link">Institutions <span class="th-arrow">→</span></a>
-      <a href="{% url 'roadmap_funders' %}" class="th-card-link">Funders <span class="th-arrow">→</span></a>
-      <a href="{% url 'roadmap_publishers' %}" class="th-card-link">Publishers <span class="th-arrow">→</span></a>
-      <a href="{% url 'roadmap_manufacturers' %}" class="th-card-link">Manufacturers <span class="th-arrow">→</span></a>
+{% comment %}
+Names, one-liners and audiences come from core/tools.py, the one reader, and
+the cards are grouped by what kind of thing each is: a tool you open, OGA data
+delivered somewhere else, a document to read, or a programme of people. Ten
+identical cards used to put a written framework beside interactive tools as if
+they were the same kind of thing.
+{% endcomment %}
+{% for kind, heading, blurb, tools in tool_groups %}
+<section class="th-group" id="{{ kind }}">
+  <h2 class="th-group-title">{{ heading }}</h2>
+  <p class="th-group-blurb">{{ blurb }}</p>
+  <div class="th-grid">
+  {% for t in tools %}
+    {% if t.key != 'extension' or extension_public %}
+    <div class="th-card th-card-{{ t.key }}">
+      {% if t.status %}<span class="th-badge th-badge-early">{{ t.status }}</span>{% endif %}
+      <div class="th-card-icon">{{ t.icon }}</div>
+      <h3>{{ t.name }}</h3>
+      <p>{{ t.description }}</p>
+      <div class="th-card-for"><strong>For:</strong> {{ t.audience }}</div>
+      {% if t.key == 'guides' %}
+        <div class="th-card-links">
+          {% for label, name in guides %}
+          <a href="{% url name %}" class="th-card-link">{{ label }} <span class="th-arrow">→</span></a>
+          {% endfor %}
+        </div>
+      {% elif t.key == 'europepmc' %}
+        <a href="https://europepmc.org/AnnotationsApi" class="th-card-link" target="_blank" rel="noopener">
+          Europe PMC Annotations API <span class="th-arrow">↗</span>
+        </a>
+      {% elif t.url %}
+        <a href="{% url t.url %}" class="th-card-link">
+          {{ t.action }} <span class="th-arrow">→</span>
+        </a>
+      {% endif %}
     </div>
+    {% endif %}
+  {% endfor %}
   </div>
-
-</div>
+</section>
+{% endfor %}
 
 <!-- ── Downloads ── -->
 <div class="th-downloads">
   <div class="th-downloads-title">📄 Offline companion documents</div>
   <div class="th-downloads-list">
-    <a href="{% static 'core/docs/Antibody_Validation_Planning_Framework.pdf' %}">Framework (PDF)</a>
-    <a href="{% static 'core/docs/Antibody_Validation_Planning_Framework.docx' %}">Framework (Word)</a>
-    <a href="{% static 'core/docs/Antibody_Validation_Record_Proforma.xlsx' %}">Validation Record (Excel)</a>
+    <a href="{% static 'core/docs/Antibody_Validation_Planning_Framework.pdf' %}">{{ oga_tools.framework.name }} (PDF)</a>
+    <a href="{% static 'core/docs/Antibody_Validation_Planning_Framework.docx' %}">{{ oga_tools.framework.name }} (Word)</a>
+    <a href="{% static 'core/docs/Antibody_Validation_Record_Proforma.xlsx' %}">{{ oga_tools.record.name }}, offline template (Excel)</a>
   </div>
 </div>
 
@@ -340,12 +234,12 @@
 <div class="th-note">
   <p>All the tools are free. What happens to what you type differs:</p>
   <ul>
-    <li><strong>Validation Record</strong> — stays in your browser; we receive nothing.</li>
-    <li><strong>Selection Tool</strong> — a plan you save is kept by OGA, and a compliance
+    <li><strong>{{ oga_tools.record.name }}</strong> — stays in your browser; we receive nothing.</li>
+    <li><strong>{{ oga_tools.selection.name }}</strong> — a plan you save is kept by OGA, and a compliance
         record may be shared with the funder who asked you to use it.</li>
   </ul>
   <p>Gene symbols you enter are looked up against UniProt and public expression
-     datasets. The Academy and the AI connector are
+     datasets. The {{ oga_tools.academy.name }} and the {{ oga_tools.connector.name }} are
      covered in our <a href="{% url 'privacy_policy' %}">Privacy Policy</a>.
      Built on recommendations from a <a href="https://doi.org/10.1371/journal.pbio.3003981" target="_blank" rel="noopener">multi-stakeholder
      Delphi consensus study</a> published in <em>PLOS Biology</em>.</p>

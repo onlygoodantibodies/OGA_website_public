@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Data Portal &amp; API — Only Good Antibodies</title>
+    <title>Public API &amp; Data Portal — Only Good Antibodies</title>
     <meta name="description" content="How antibody manufacturers, registries and data partners access OGA's knockout-controlled characterisation data — through the browser portal or the API.">
     {% load static %}
     {% include 'core/_fonts.html' %}
@@ -56,27 +56,30 @@
 
 <section class="banner about-banner">
     <div class="banner-text">
-        <h2>Data Portal &amp; API</h2>
+        <h2>Public API &amp; Data Portal</h2>
     </div>
 </section>
 
 <section class="edu-container">
 
     <section class="card edu-content da-section">
-        <h2>For manufacturers, registries and data partners</h2>
-        <p>The portal and the API carry the metadata associated with the antibody
-           testing, including the recommendations and the published figures behind
-           them. If you sell antibodies, run a registry, or build tools that cite
+        <h2>Two ways in: one open to anyone, one by key</h2>
+        <p>Both carry the metadata associated with the antibody testing:
+           OGA's result for each application, and the published figures behind
+           it. If you sell antibodies, run a registry, or build tools that cite
            them, you can show that data beside the products it is about.</p>
         <table class="da-table">
-            <tr><th>The data portal</th>
-                <td>A web page. Browse, filter and download, in a browser.</td></tr>
-            <tr><th>The API</th>
-                <td>JSON over HTTPS, for keeping your own catalogue in step with
-                    ours automatically.</td></tr>
+            <tr><th>{{ oga_tools.public_api.name }}</th>
+                <td>{{ oga_tools.public_api.description }}
+                    <strong>For:</strong> {{ oga_tools.public_api.audience|lower }}.</td></tr>
+            <tr><th>{{ oga_tools.portal.name }}</th>
+                <td>{{ oga_tools.portal.description }} A web page; nothing to
+                    install. <strong>For:</strong> {{ oga_tools.portal.audience|lower }}.</td></tr>
         </table>
-        <p>Both show the same data. The portal needs a key;
-           <strong>two of the API's feeds do not</strong>.</p>
+        <p>Both show the same published data. The public API's two read feeds
+           need <strong>no key</strong>; the portal, and the rest of the API
+           (bulk downloads, the figure manifest, results filtered to your own
+           products), need one.</p>
 
         {% comment %}
         The keyless explanation goes here, above the key box, because this is
@@ -87,7 +90,7 @@
         telling them they may not need one.
         {% endcomment %}
         <div class="da-open">
-            <h3>Reading the data needs no key</h3>
+            <h3>{{ oga_tools.public_api.name }}: reading the data needs no key</h3>
             <p>Two endpoints answer anyone, from anywhere, with no sign-up and
                nothing to ask for:</p>
             <div class="da-code"><code>curl https://onlygoodantibodies.co.uk/api/v1/genes/
@@ -120,7 +123,7 @@ curl https://onlygoodantibodies.co.uk/api/v1/antibodies/</code></div>
     </section>
 
     <section class="card edu-content da-section">
-        <h2>The data portal</h2>
+        <h2>The {{ oga_tools.portal.name }}</h2>
         <p>Go to <a href="{% url 'portal' %}">onlygoodantibodies.co.uk/portal/</a>
            and paste in your key. Nothing to install.</p>
         <ul>
@@ -169,7 +172,7 @@ curl https://onlygoodantibodies.co.uk/api/v1/antibodies/</code></div>
                     one gene, for a partial mirror.</td></tr>
             <tr><th><code>/antibodies/</code></th>
                 <td>The antibody records themselves, with metadata and
-                    per-application recommendations.
+                    per-application results.
                     <span class="da-yes">No key needed.</span></td></tr>
             <tr><th><code>/genes/</code></th>
                 <td>Every gene with characterisation data, and how much.

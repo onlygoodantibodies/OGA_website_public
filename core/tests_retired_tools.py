@@ -27,14 +27,14 @@ from django.urls import NoReverseMatch, reverse
 
 class RetiredManuscriptValidationCheckerTests(SimpleTestCase):
 
-    def test_the_address_still_answers_and_sends_you_to_the_tools_hub(self):
+    def test_the_address_still_answers_and_sends_you_to_the_validation_record(self):
         response = self.client.get('/tools/validation-recorder/')
         self.assertEqual(response.status_code, 301,
                          "the Checker's URL is in Google's index — it must keep "
                          "redirecting rather than 404")
-        self.assertEqual(response.headers['Location'], reverse('tools_hub'),
-                         "the redirect must land where the working controls are: "
-                         "the Tools hub carries both the extension and the MCP")
+        self.assertEqual(response.headers['Location'], reverse('validation_record'),
+                         "guide PDFs in circulation print this address as the "
+                         "link to the Validation Record, so it must land there")
 
     def test_the_url_has_no_name_so_nothing_can_link_to_it(self):
         with self.assertRaises(NoReverseMatch):

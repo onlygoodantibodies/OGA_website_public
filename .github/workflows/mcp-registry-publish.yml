@@ -1,0 +1,38 @@
+# Publishes server.json to the official MCP registry, which is the listing an
+# AI assistant is shown for the OGA AI Connector.
+#
+# Manual only (Actions tab -> "Publish connector listing to the MCP registry"
+# -> Run workflow). It runs on nothing else: publishing is a deliberate act.
+#
+# Before running it, bump "version" in server.json: the registry refuses a
+# version it already holds. The login is GitHub's own identity for this
+# repository (OIDC), which is what proves ownership of the
+# io.github.onlygoodantibodies namespace, so there is no secret to keep.
+name: Publish connector listing to the MCP registry
+
+on:
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the registry's publisher
+        run: |
+          set -euo pipefail
+          curl -fsSL "https://github.com/modelcontextprotocol/registry/releases/latest/download/mcp-publisher_linux_amd64.tar.gz" | tar xz mcp-publisher
+      - name: Sign in as this repository
+        run: ./mcp-publisher login github-oidc
+      - name: Publish server.json
+        run: ./mcp-publisher publish
+      - name: Read the listing back
+        run: |
+          set -euo pipefail
+          sleep 5
+          curl -fsSL "https://registry.modelcontextprotocol.io/v0/servers?search=oga-antibodies" | tee listing.json
+          grep -q "$(python3 -c 'import json;print(json.load(open("server.json"))["description"])')" listing.json

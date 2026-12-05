@@ -286,4 +286,14 @@ urlpatterns = [
          name='outcome_withdraw'),
     path('outcomes/control/', views.outcome_control,
          name='outcome_control'),
+    # Western blots against the four-level rule, a gene at a time, beside
+    # what two blind readers made of each (`services/wb_levels.py`).
+    path('outcomes/wb-check/', views.wb_check, name='wb_check'),
+    path('outcomes/wb-check/genes/', views.wb_check_genes, name='wb_check_genes'),
+    path('outcomes/wb-check/gene/', views.wb_check_gene, name='wb_check_gene'),
+    path('outcomes/wb-check/set/', views.wb_check_set, name='wb_check_set'),
+    path('outcomes/wb-check/accept/', views.wb_check_accept,
+         name='wb_check_accept'),
+    path('outcomes/wb-check/publish/', views.wb_check_publish,
+         name='wb_check_publish'),
     ]

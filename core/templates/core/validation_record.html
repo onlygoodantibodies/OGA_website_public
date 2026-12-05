@@ -5,7 +5,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Validation Record — Only Good Antibodies</title>
-    <meta name="description" content="A quick record of your antibody validation: what the antibody was, what you used it for, which controls you ran, and why. A lightweight companion to the Validation Planner.">
+    <meta name="description" content="A quick record of your antibody validation: what the antibody was, what you used it for, which controls you ran, and why. Filled in after the experiment; nothing you type leaves your browser.">
     <link rel="icon" type="image/x-icon" href="{% static 'core/up-logo.ico' %}">
     <link rel="stylesheet" href="{% static 'core/styles.css' %}">
     {% include 'core/_fonts.html' %}
@@ -127,14 +127,14 @@
   <div class="vrec-hero-inner">
     <span class="vrec-hero-label">Research Tools</span>
     <h1>Validation Record</h1>
-    <p>A record of what you did: what the antibody was, what you used it for, which controls you ran, and why. The same questions as the <a href="{% url 'validation_planner' %}">Validation Planner</a> — filled in after the experiment.</p>
+    <p>A record of what you did: what the antibody was, what you used it for, which controls you ran, and why. Filled in after the experiment. To choose an antibody and controls beforehand, use the <a href="{% url 'selector:tool' %}">{{ oga_tools.selection.name }}</a>.</p>
   </div>
 </section>
 
 <div class="vrec-main">
 
   <div class="vrec-print-header">
-    <h1>Antibody Validation Record</h1>
+    <h1>Validation Record</h1>
     <p>onlygoodantibodies.co.uk/tools/validation-record</p>
   </div>
 

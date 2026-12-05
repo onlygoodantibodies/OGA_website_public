@@ -900,7 +900,7 @@
         <h3>Manufacturers</h3>
         <p>Product identification (RRIDs at source), validation data, recombinant transition</p>
         <a href="{% static 'core/docs/S5_Manufacturer_Recommendations.pdf' %}" class="stakeholder-dl" target="_blank">↓ Consultation document</a>
-        <a href="{% url 'roadmap_manufacturers' %}" class="stakeholder-dl" style="background:#10428a;color:#fff;border-color:#10428a;">Working with us →</a>
+        <a href="{% url 'roadmap_manufacturers' %}" class="stakeholder-dl" style="background:#10428a;color:#fff;border-color:#10428a;">Adoption guide →</a>
       </div>
     </div>
 
@@ -978,17 +978,25 @@
         <p>Two free tools that put the independent, knockout-controlled data in front of whoever is reading the science rather than writing it — a reviewer, an editor, or a funding panel.</p>
         <div class="tool-split">
           <div>
-            <strong>Browser extension</strong>
+            <strong>{{ oga_tools.extension.name }}</strong>
             <p>Marks every antibody cited on a journal or preprint page with its knockout-controlled result for the application it was used in, and shows the data on hover. Matching happens in your browser — no page text is sent anywhere.</p>
           </div>
           <div>
-            <strong>AI connector</strong>
+            <strong>{{ oga_tools.connector.name }}</strong>
             <p>Connects the database to Claude, ChatGPT or any MCP-capable assistant, which reads a whole manuscript, preprint or application and tells you how each antibody it cites performed, application by application — and which specificity controls the paper shows.</p>
           </div>
         </div>
         <div class="tool-link-row">
           <a href="{% url 'extension' %}" class="tool-link">Get the browser extension →</a>
-          <a href="{% url 'connect_your_ai' %}" class="tool-link">Connect an AI →</a>
+          <a href="{% url 'connect_your_ai' %}" class="tool-link">{{ oga_tools.connector.action }} →</a>
+        </div>
+      </div>
+      <div class="tool-card wide">
+        <h3>{{ oga_tools.europepmc.icon }} {{ oga_tools.europepmc.name }}</h3>
+        <p>{{ oga_tools.europepmc.description }} There is nothing to install: the links are attached to the article's record in Europe PMC, on its title and abstract and on open-access full text, wherever a catalogue number or RRID is printed.</p>
+        <div class="tool-link-row">
+          <a href="https://europepmc.org/AnnotationsApi" class="tool-link" target="_blank" rel="noopener">Europe PMC Annotations API ↗</a>
+          <a href="{% url 'tools_hub' %}" class="tool-link">All tools, and who each is for →</a>
         </div>
       </div>
     </div>

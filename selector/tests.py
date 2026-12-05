@@ -29,7 +29,7 @@ class SelectorFlowTests(TestCase):
     def test_tool_page_renders(self):
         r = self.c.get(reverse("selector:tool"))
         self.assertEqual(r.status_code, 200)
-        self.assertContains(r, "Antibody &amp; Controls Selection Support")
+        self.assertContains(r, "Antibody Selection Tool")
         # CSRF cookie is set so the client-side POST can authenticate.
         self.assertIn("csrftoken", r.cookies)
 

@@ -4,8 +4,8 @@
 {% load static %}
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Antibody &amp; Controls Selection Support — Only Good Antibodies</title>
-<meta name="description" content="A free step-by-step tool from Only Good Antibodies that helps you choose an antibody and the knockout-controlled validation that proves it for your target and application. An early prototype.">
+<title>Antibody Selection Tool — Only Good Antibodies</title>
+<meta name="description" content="A free step-by-step tool from Only Good Antibodies that helps you choose an antibody for your target and application from independent, knockout-controlled characterisation data, and the controls to run. An early release.">
 <link rel="icon" type="image/x-icon" href="{% static 'core/up-logo.ico' %}">
 <link rel="stylesheet" href="{% static 'core/styles.css' %}">
 {% include 'core/_fonts.html' %}
@@ -143,11 +143,11 @@
 {% include 'core/header.html' %}
 
 <section class="sel-hero">
-  <span class="sel-pill">Prototype</span>
-  <h1>Antibody &amp; Controls Selection Support</h1>
-  <p>Answer a few questions and get a target-specific plan: which antibody to choose, the
-     knockout-controlled validation that proves it, and the controls to run — grounded in
-     independent YCharOS characterisation data.</p>
+  <span class="sel-pill">{{ oga_tools.selection.status }}</span>
+  <h1>{{ oga_tools.selection.name }}</h1>
+  <p>Answer a few questions and get a target-specific plan: the antibodies with supportive
+     characterisation data, and the controls to run — grounded in independent,
+     knockout-controlled YCharOS characterisation data.</p>
 </section>
 
 <div class="wrap">

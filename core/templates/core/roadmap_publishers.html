@@ -176,7 +176,7 @@ html{scroll-behavior:smooth}
           <span class="pub-stage-effort">One paragraph · zero infrastructure</span>
         </div>
         <div class="pub-stage-body">
-          Add a paragraph to your author guidelines asking for the RRID, vendor, catalogue number, clone or lot number, host species, and concentration or dilution of every antibody used. Ask authors to submit a completed OGA Validation Record as supplementary material. It is free and captures all of those fields in one form.
+          Add a paragraph to your author guidelines asking for the RRID, vendor, catalogue number, clone or lot number, host species, and concentration or dilution of every antibody used. Ask authors to submit a completed Validation Record as supplementary material. It is free and captures all of those fields in one form.
           <span class="pub-stage-change"><strong>What changes:</strong> every antibody in every paper can be identified and traced across the literature. Reviewers and readers can look up independent characterisation data for anything cited.</span>
         </div>
       </div>
@@ -189,7 +189,7 @@ html{scroll-behavior:smooth}
           <span class="pub-stage-effort">One additional paragraph · sets a clear standard</span>
         </div>
         <div class="pub-stage-body">
-          To go further than reporting, add a paragraph asking authors to describe the validation they did for antibodies central to their conclusions, including positive and negative controls, and to cite independent characterisation data where it exists. The OGA Planning Framework tells authors how much validation a given experiment needs, and gives editors the same reference.
+          To go further than reporting, add a paragraph asking authors to describe the validation they did for antibodies central to their conclusions, including positive and negative controls, and to cite independent characterisation data where it exists. The {{ oga_tools.framework.name }} tells authors how much validation a given experiment needs, and gives editors the same reference.
           <span class="pub-stage-change"><strong>What changes:</strong> validation evidence becomes an expected part of the manuscript. Authors who used well-characterised antibodies can show it. Authors who did not are prompted to fix the gap before they submit.</span>
         </div>
       </div>
@@ -216,7 +216,7 @@ html{scroll-behavior:smooth}
           <span class="pub-stage-effort">Integration with existing tools · pilot stage</span>
         </div>
         <div class="pub-stage-body">
-          Tools such as SciScore already flag missing RRIDs and incomplete antibody reporting at submission, and the Validation Record produces output those tools can read. AI-assisted screening that checks a manuscript's antibodies against independent characterisation data is in pilot with eLife, The Company of Biologists, and SciCrunch (serving 1,000+ journals).
+          Tools such as SciScore already flag missing RRIDs and incomplete antibody reporting at submission, and the Validation Record produces output those tools can read. AI-assisted screening that checks a manuscript's antibodies against independent characterisation data is in pilot with eLife, The Company of Biologists, and SciCrunch (serving 1,000+ journals). For published articles, OGA's links from printed antibody identifiers to its characterisation data are already live as annotations in Europe PMC, through the Europe PMC Annotations API (not yet shown on the Europe PMC website), so a platform that reads that API can show them without building anything with us.
           <span class="pub-stage-change"><strong>What changes:</strong> checking antibody reporting moves from the reviewer to automated pre-screening. As the AI screening matures, editors will see whether the antibodies have independent evidence behind them before the paper reaches reviewers.</span>
         </div>
       </div>
@@ -237,7 +237,7 @@ html{scroll-behavior:smooth}
       <!-- 1. Validation Record -->
       <div class="pub-toolkit-card">
         <div class="pub-toolkit-icon pub-icon-recorder">📝</div>
-        <h3>OGA Validation Record</h3>
+        <h3>{{ oga_tools.record.name }}</h3>
         <p>The tool authors use for Stages 1 and 2. One form per antibody, covering RRID, vendor, catalogue number, clone, lot, host, concentration, application, sample type, controls, and observations. The PDF output is ready for supplementary material.</p>
         <div class="pub-meta">Funders use the same tool for preliminary data at grant application. Validation is then reported the same way from application through to publication.</div>
         <div class="pub-btn-row">
@@ -249,9 +249,9 @@ html{scroll-behavior:smooth}
       <!-- 2. Framework -->
       <div class="pub-toolkit-card">
         <div class="pub-toolkit-icon pub-icon-framework">📐</div>
-        <h3>OGA Planning Framework</h3>
+        <h3>{{ oga_tools.framework.name }}</h3>
         <p>Tells authors how much validation an experiment needs, and gives editors the same reference. It separates three cases: target-specific antibodies, where validation is critical; community-adopted markers, where established clones already have consensus support; and technical controls, where expectations are lower.</p>
-        <div class="pub-meta">This is the document behind the Validation Planner tool. It turns the IWGAV five-pillar framework into a workflow.</div>
+        <div class="pub-meta">A document to read, not an interactive tool. It turns the IWGAV five-pillar framework into a workflow, and the {{ oga_tools.selection.name }} puts it into practice for one target and application.</div>
         <div class="pub-btn-row">
           <a href="{% url 'validation_framework' %}" class="pub-btn">Read the Framework →</a>
           <a href="{% static 'core/docs/Antibody_Validation_Planning_Framework.pdf' %}" class="pub-btn-outline" target="_blank">PDF ↓</a>
@@ -270,7 +270,7 @@ html{scroll-behavior:smooth}
           </div>
           <div class="pub-sublist-item">
             <strong><a href="https://doi.org/10.1038/nmeth.3995" target="_blank" rel="noopener">IWGAV five-pillar framework ↗</a></strong>
-            The Planning Framework uses the IWGAV validation strategies (genetic, orthogonal, independent antibody, tagged expression, IP-MS) and helps authors pick the right one.
+            The {{ oga_tools.framework.name }} uses the IWGAV validation strategies (genetic, orthogonal, independent antibody, tagged expression, IP-MS) and helps authors pick the right one.
           </div>
           <div class="pub-sublist-item">
             <strong><a href="https://www.cell.com/star-authors-guide" target="_blank" rel="noopener">STAR Methods / Key Resources Table ↗</a></strong>
@@ -283,21 +283,25 @@ html{scroll-behavior:smooth}
       <div class="pub-toolkit-card">
         <div class="pub-toolkit-icon pub-icon-compat">🔍</div>
         <h3>Screening Support for Editors and Reviewers</h3>
-        <p>Two free tools that put independent characterisation data in front of whoever is reading the manuscript. They support the checks in Stage 3 and the screening in Stage 4.</p>
+        <p>Two free tools, and one data feed, that put independent characterisation data in front of whoever is reading the manuscript. They support the checks in Stage 3 and the screening in Stage 4.</p>
         <div class="pub-sublist">
           <div class="pub-sublist-item">
-            <strong>Browser extension</strong>
+            <strong>{{ oga_tools.extension.name }}</strong>
             Marks the antibodies named on a publisher's page with OGA's knockout-controlled result for each application, as the editor or reviewer reads. It runs in their own browser, so OGA never sees what is being read.
           </div>
           <div class="pub-sublist-item">
-            <strong>AI connector</strong>
+            <strong>{{ oga_tools.connector.name }}</strong>
             Connects the OGA database to Claude, ChatGPT or any MCP-capable assistant. It reads a whole manuscript and reports which antibodies have been independently knockout-tested, and which specificity controls the paper shows.
           </div>
+          <div class="pub-sublist-item">
+            <strong>{{ oga_tools.europepmc.name }}</strong>
+            {{ oga_tools.europepmc.description }} This is OGA data delivered into Europe PMC, with nothing to install: it reaches articles whose title, abstract or open-access full text prints a catalogue number or RRID. <a href="https://europepmc.org/AnnotationsApi" target="_blank" rel="noopener">Europe PMC Annotations API ↗</a>
+          </div>
         </div>
-        <div class="pub-meta">Both report what independent testing exists and what the paper says. Neither judges the paper. An antibody that is not in the database has not been tested by us.</div>
+        <div class="pub-meta">All three report what independent testing exists; none judges the paper. An antibody that is not in the database has not been tested by us.</div>
         <div class="pub-btn-row">
           <a href="{% url 'extension' %}" class="pub-btn">Get the browser extension →</a>
-          <a href="{% url 'connect_your_ai' %}" class="pub-btn-outline">Connect an AI →</a>
+          <a href="{% url 'connect_your_ai' %}" class="pub-btn-outline">{{ oga_tools.connector.action }} →</a>
         </div>
       </div>
 

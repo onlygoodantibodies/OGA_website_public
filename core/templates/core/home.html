@@ -592,8 +592,8 @@
             <p>Sign in once for self-paced modules that teach antibody validation
                best practice, with a certificate for each module you pass. To apply it,
                use the
-               <a href="{% url 'selector:tool' %}">Selection Tool</a> to choose an antibody, or
-               <a href="{% url 'connect_your_ai' %}">connect your own AI</a> to check a paper's antibodies.</p>
+               <a href="{% url 'selector:tool' %}">{{ oga_tools.selection.name }}</a> to choose an antibody, or the
+               <a href="{% url 'connect_your_ai' %}">{{ oga_tools.connector.name }}</a> to check a paper's antibodies.</p>
             {% if user.is_authenticated %}
                 <a href="{% url 'academy:academy_home' %}" class="learn-more-button">Go to Academy</a>
             {% else %}
@@ -606,16 +606,17 @@
             <a href="{% url 'using_the_data' %}" class="learn-more-button">Learn More</a>
         </div>
         <div class="edu-box">
-            <h3>Data Portal &amp; API</h3>
-            <p>For antibody manufacturers, registries and data partners: browse and
-               bulk-download the characterisation figures, or pull them
-               programmatically to keep your own catalogue in step with ours.</p>
-            <a href="{% url 'data_access' %}" class="learn-more-button">Portal &amp; API</a>
+            <h3>Public API &amp; Data Portal</h3>
+            <p>The <strong>{{ oga_tools.public_api.name }}</strong> gives anyone every gene and
+               antibody with OGA's results as JSON, with no key. The
+               <strong>{{ oga_tools.portal.name }}</strong> is for manufacturers and data
+               partners with a key: browse and bulk-download the published figures.</p>
+            <a href="{% url 'data_access' %}" class="learn-more-button">API &amp; Portal</a>
         </div>
         <div class="edu-box">
-            <h3>Resources for Stakeholders</h3>
-            <p>Consensus recommendations and implementation guides for funders, publishers, and institutions shaping antibody validation policy.</p>
-            <a href="https://onlygoodantibodies.co.uk/roadmap/#action-plans" class="learn-more-button">View Resources</a>
+            <h3>{{ oga_tools.guides.name }}</h3>
+            <p>The Delphi consensus recommendations, and a guide each for institutions, funders, publishers and manufacturers on putting them into practice.</p>
+            <a href="{% url 'roadmap' %}#action-plans" class="learn-more-button">View the guides</a>
         </div>
     </section>
 

@@ -5,7 +5,7 @@
   {% load static %}
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Check a paper's antibodies with your AI — Only Good Antibodies</title>
+  <title>OGA AI Connector: check a paper's antibodies with your AI — Only Good Antibodies</title>
   <meta name="description" content="Connect the Only Good Antibodies database to Claude, ChatGPT, Gemini, or any MCP-capable assistant so it can read a manuscript or preprint and flag which antibodies are independently knockout-controlled — with per-application results — and which specificity controls the paper shows for them. An early prototype.">
   <link rel="icon" type="image/x-icon" href="{% static 'core/up-logo.ico' %}">
   <link rel="stylesheet" href="{% static 'core/styles.css' %}">
@@ -78,7 +78,7 @@
 {% include 'core/header.html' %}
 
 <section class="ait-hero">
-  <div class="eyebrow"><span class="ait-proto">Prototype</span>Free · uses your own AI</div>
+  <div class="eyebrow"><span class="ait-proto">{{ oga_tools.connector.status }}</span>{{ oga_tools.connector.name }} · free · uses your own AI</div>
   <h1>Check the antibodies in a paper — with your own AI</h1>
   <p>Connect the Only Good Antibodies database to Claude, ChatGPT, Gemini, or any
      MCP-capable assistant. Then, when you ask it to read or summarise a manuscript, preprint, or

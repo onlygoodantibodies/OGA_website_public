@@ -223,6 +223,9 @@ RULES: list[tuple[str, str, str]] = [
      "names a reviewer."),
     ("bin/wb_rating/data/rule_proposals.json", DROP,
      "Machine-proposed re-ratings of named products, not applied."),
+    ("pipeline/data/wb_blind_reads.json", DROP,
+     "Blind readers' proposed results for named commercial products, not "
+     "applied; a result goes public through the site when a person sets it."),
     ("bin/wb_rating/data/params.json", SHIP,
      "The prototype's fitted thresholds: eight numbers, nothing about any product."),
     ("academy/content/module3/module.json", SHIP,

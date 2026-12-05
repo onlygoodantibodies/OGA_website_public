@@ -60,8 +60,14 @@ def _under_test() -> bool:
     real token (so "purge" can be asked for from a phone), and a release test
     driven through the view would otherwise empty the live site's cache every
     time the suite ran — harmless once, and a thing nobody would ever notice
-    doing it. Both runners: Django's ``manage.py test`` and pytest."""
-    return sys.argv[1:2] == ["test"] or "pytest" in sys.modules
+    doing it. Both runners: Django's ``manage.py test`` and pytest.
+
+    **Nor from a development server.** ``manage.py runserver`` in a cloud
+    session is a local copy with the live token in its environment: driving a
+    new page's "show on the public pages" button against it on 4 Dec 2026
+    cleared the live site's cache over a change that existed only in a
+    scratch database. The live site runs under gunicorn, never ``runserver``."""
+    return sys.argv[1:2] in (["test"], ["runserver"]) or "pytest" in sys.modules
 
 
 def forget_public_indexes() -> None:

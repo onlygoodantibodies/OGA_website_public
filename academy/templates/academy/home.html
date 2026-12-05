@@ -330,27 +330,22 @@
 
       <div class="tool-grid">
         <div class="tool-card">
-          <div class="badge-kind">Choose an antibody · Prototype</div>
-          <h4>Antibody Selection Tool</h4>
-          <p>Answer a few questions about your target and application and get a specific
-             plan: which antibody to choose, the knockout-controlled validation that proves
-             it, and the controls to run — grounded in independent YCharOS characterisation
-             data. Generates a downloadable PDF plan.</p>
-          <a class="tool-cta" href="{% url 'selector:tool' %}">Open the Selection Tool →</a>
+          <div class="badge-kind">Choose an antibody · {{ oga_tools.selection.status }}</div>
+          <h4>{{ oga_tools.selection.name }}</h4>
+          <p>{{ oga_tools.selection.description }}</p>
+          <a class="tool-cta" href="{% url 'selector:tool' %}">{{ oga_tools.selection.action }} →</a>
         </div>
 
         <div class="tool-card">
-          <div class="badge-kind">Use your own AI · Prototype</div>
-          <h4>Check a paper with your AI</h4>
-          <p>Connect the OGA database to Claude, ChatGPT, or any MCP-capable assistant and
-             have it read a manuscript or preprint — flagging which antibodies are
-             independently knockout-characterised by YCharOS, with per-application results.</p>
-          <a class="tool-cta ai" href="{% url 'connect_your_ai' %}">Connect your AI →</a>
+          <div class="badge-kind">Use your own AI · {{ oga_tools.connector.status }}</div>
+          <h4>{{ oga_tools.connector.name }}</h4>
+          <p>{{ oga_tools.connector.description }}</p>
+          <a class="tool-cta ai" href="{% url 'connect_your_ai' %}">{{ oga_tools.connector.action }} →</a>
         </div>
       </div>
 
       <div class="byo-strip">
-        Browse the antibody database, the validation framework,
+        Browse the {{ oga_tools.database.name }}, the {{ oga_tools.framework.name }},
         and all our free tools on the <a href="{% url 'tools_hub' %}">Tools page ↗</a>.
       </div>
     </section>

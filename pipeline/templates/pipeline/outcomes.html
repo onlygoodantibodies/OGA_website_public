@@ -170,6 +170,11 @@
     carries the gene the grid is showing, set by loadGene.{% endcomment %}
     <div class="out-stat"><a id="history-link" href="{% url 'pipeline:outcome_history' %}"
        style="color:#1d4ed8;text-decoration:underline">Who changed what — history</a></div>
+    {% comment %}The four-level check of western blots, a gene at a time,
+    beside what two blind readers made of each (4 Dec 2026). Linked from here
+    because this is the page a western blot is otherwise judged on.{% endcomment %}
+    <div class="out-stat"><a id="wb-check-link" href="{% url 'pipeline:wb_check' %}"
+       style="color:#1d4ed8;text-decoration:underline">Check western blots against the rule, gene by gene</a></div>
   </div>
 
   {% if gene_note %}<p class="out-stat" style="margin-top:10px">{{ gene_note }}</p>{% endif %}

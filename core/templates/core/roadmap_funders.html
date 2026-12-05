@@ -201,7 +201,7 @@ html{scroll-behavior:smooth}
         <div class="fun-stage-body">
           Ask for two things.
           <span class="fun-stage-sub"><strong>2a.</strong> A budget line for antibody validation materials, using the indicative costs in the toolkit below.</span>
-          <span class="fun-stage-sub"><strong>2b.</strong> A record of what validation was done for any antibody-derived preliminary data, using the OGA Validation Record.</span>
+          <span class="fun-stage-sub"><strong>2b.</strong> A record of what validation was done for any antibody-derived preliminary data, using the Validation Record.</span>
           <span class="fun-stage-change"><strong>What changes:</strong> validation gets costed and budgeted for, and preliminary antibody data becomes reviewable. Applicants who have already chosen their antibodies can go further and submit a plan from the Selection Tool.</span>
         </div>
       </div>
@@ -227,7 +227,7 @@ html{scroll-behavior:smooth}
           <span class="fun-stage-effort">Terms-and-conditions change · low effort</span>
         </div>
         <div class="fun-stage-body">
-          Require structured validation reporting in publications from funded work. The Validation Record produces output ready for supplementary material. Then endorse the community standards: the IWGAV five-pillar framework, the MDAR checklist, and the OGA Planning Framework.
+          Require structured validation reporting in publications from funded work. The Validation Record produces output ready for supplementary material. Then endorse the community standards: the IWGAV five-pillar framework, the MDAR checklist, and the {{ oga_tools.framework.name }}.
           <span class="fun-stage-change"><strong>What changes:</strong> validation is reported the same way from application to publication. Community standards carry more weight when a funder endorses them. One tool covers Stage 2b and this stage.</span>
         </div>
       </div>
@@ -278,19 +278,19 @@ html{scroll-behavior:smooth}
         <p>The tools that make each stage practical. All free, and all can be named directly in applicant guidance or terms and conditions.</p>
         <div class="fun-sublist">
           <div class="fun-sublist-item">
-            <strong>OGA Antibody Selection Tool</strong>
-            Answer a few questions about the target and the application to get a plan: which antibody to choose, the knockout-controlled evidence behind that choice, and the controls to run. The output is a PDF. An applicant who has chosen their antibodies can submit it with the application. A grantee can send it later as evidence for a validation condition of award. Same tool, either moment (Stage 3). <a href="{% url 'selector:tool' %}">Open the Selection Tool →</a>
+            <strong>{{ oga_tools.selection.name }}</strong>
+            {{ oga_tools.selection.description }} The output is a PDF. An applicant who has chosen their antibodies can submit it with the application. A grantee can send it later as evidence for a validation condition of award. Same tool, either moment (Stage 3). <a href="{% url 'selector:tool' %}">{{ oga_tools.selection.action }} →</a>
           </div>
           <div class="fun-sublist-item">
-            <strong>OGA Validation Record</strong>
-            Records preliminary antibody data at application (Stage 2b) and final validation reporting at publication (Stage 4). One tool, two uses. <a href="{% url 'validation_record' %}">Open the Validation Record →</a>
+            <strong>{{ oga_tools.record.name }}</strong>
+            {{ oga_tools.record.description }} Records preliminary antibody data at application (Stage 2b) and final validation reporting at publication (Stage 4). One tool, two uses. <a href="{% url 'validation_record' %}">Open the Validation Record →</a>
           </div>
           <div class="fun-sublist-item">
-            <strong>OGA Academy</strong>
+            <strong>{{ oga_tools.academy.name }}</strong>
             Free self-paced e-learning on antibody selection, validation frameworks, and reading the data. Certificates carry a QR code, so you can verify one. Suitable for applicant and grantee training requirements. <a href="{% url 'academy:academy_home' %}">Go to the Academy ↗</a>
           </div>
           <div class="fun-sublist-item">
-            <strong>OGA Antibody Database</strong>
+            <strong>{{ oga_tools.database.name }}</strong>
             Independent characterisation data. Applicants should check it before proposing antibody-dependent experiments. <a href="{% url 'home' %}">Search the database →</a>
           </div>
         </div>
@@ -300,21 +300,25 @@ html{scroll-behavior:smooth}
       <div class="fun-toolkit-card">
         <div class="fun-toolkit-icon fun-icon-tools">🔍</div>
         <h3>Screening Support for Review Panels</h3>
-        <p>Two free tools for the people reading the science rather than writing it: a panel member assessing preliminary data or a supporting preprint at Stage 2b, and anyone checking the papers from an award at Stage 4.</p>
+        <p>Two free tools, and one data feed, for the people reading the science rather than writing it: a panel member assessing preliminary data or a supporting preprint at Stage 2b, and anyone checking the papers from an award at Stage 4.</p>
         <div class="fun-sublist">
           <div class="fun-sublist-item">
-            <strong>Browser extension</strong>
+            <strong>{{ oga_tools.extension.name }}</strong>
             Marks the antibodies named on a publisher's page with OGA's knockout-controlled result for each application, as you read. It runs in your own browser, so OGA never sees what you are reading.
           </div>
           <div class="fun-sublist-item">
-            <strong>AI connector</strong>
+            <strong>{{ oga_tools.connector.name }}</strong>
             Connects the OGA database to Claude, ChatGPT or any MCP-capable assistant. It reads a whole application, preprint or manuscript and reports which antibodies have been independently knockout-tested, and which specificity controls are shown.
           </div>
+          <div class="fun-sublist-item">
+            <strong>{{ oga_tools.europepmc.name }}</strong>
+            {{ oga_tools.europepmc.description }} This is OGA data delivered into Europe PMC, with nothing to install: it reaches articles whose title, abstract or open-access full text prints a catalogue number or RRID. <a href="https://europepmc.org/AnnotationsApi" target="_blank" rel="noopener">Europe PMC Annotations API ↗</a>
+          </div>
         </div>
-        <div class="fun-meta">Both report what independent testing exists. Neither scores an application. An antibody that is not in the database has not been tested by us.</div>
+        <div class="fun-meta">All three report what independent testing exists. Neither scores an application. An antibody that is not in the database has not been tested by us.</div>
         <div class="fun-btn-row">
           <a href="{% url 'extension' %}" class="fun-btn">Get the browser extension →</a>
-          <a href="{% url 'connect_your_ai' %}" class="fun-btn-outline">Connect an AI →</a>
+          <a href="{% url 'connect_your_ai' %}" class="fun-btn-outline">{{ oga_tools.connector.action }} →</a>
         </div>
       </div>
 
@@ -322,11 +326,11 @@ html{scroll-behavior:smooth}
       <div class="fun-toolkit-card">
         <div class="fun-toolkit-icon fun-icon-standards">📐</div>
         <h3>Standards to Endorse</h3>
-        <p>Stage 4 asks funders to endorse community reporting standards. These three work together. IWGAV sets the vocabulary, MDAR sets the reporting minimum, and the OGA Planning Framework turns both into a workflow researchers can follow.</p>
+        <p>Stage 4 asks funders to endorse community reporting standards. These three work together. IWGAV sets the vocabulary, MDAR sets the reporting minimum, and the {{ oga_tools.framework.name }} turns both into a workflow researchers can follow.</p>
         <div class="fun-sublist">
           <div class="fun-sublist-item">
-            <strong>OGA Framework for Planning Antibody Validation</strong>
-            Sets out how much validation a scientific question needs, which controls to match to it, and what to test in each assay. Available as a page, a PDF, and an interactive tool. <a href="{% url 'validation_framework' %}">Read the Framework →</a> · <a href="{% static 'core/docs/Antibody_Validation_Planning_Framework.pdf' %}" target="_blank">PDF ↓</a>
+            <strong>{{ oga_tools.framework.name }}</strong>
+            Sets out how much validation a scientific question needs, which controls to match to it, and what to test in each assay. A document to read, as a page or a PDF; the {{ oga_tools.selection.name }} puts it into practice for one target and application. <a href="{% url 'validation_framework' %}">Read the Framework →</a> · <a href="{% static 'core/docs/Antibody_Validation_Planning_Framework.pdf' %}" target="_blank">PDF ↓</a>
           </div>
           <div class="fun-sublist-item">
             <strong>IWGAV five-pillar framework</strong>
@@ -402,7 +406,7 @@ html{scroll-behavior:smooth}
         <div class="fun-placement"><strong>Placement:</strong> Open access / data sharing policy, or reporting requirements in terms and conditions of award.</div>
         <div class="fun-policy-text" id="lang-block-5">We expect grantees to include structured validation reporting in publications arising from funded research. For each antibody whose performance is critical to the interpretation of results, publications should include a completed OGA Validation Record (onlygoodantibodies.co.uk/tools/validation-record) or equivalent structured summary documenting the antibody identity, controls used, and outcomes.
 
-We endorse the International Working Group on Antibody Validation (IWGAV) five-pillar framework, the MDAR reporting checklist, and the OGA Framework for Planning Antibody Validation as community standards for antibody validation and reporting.</div>
+We endorse the International Working Group on Antibody Validation (IWGAV) five-pillar framework, the MDAR reporting checklist, and the OGA Validation Planning Framework as community standards for antibody validation and reporting.</div>
         <button class="fun-copy-btn" data-copy-target="lang-block-5">📋 Copy text</button>
       </div></div>
     </div>

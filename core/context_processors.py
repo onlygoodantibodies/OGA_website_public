@@ -97,3 +97,14 @@ def search_index_version(request):
     from OGA_website import edge_cache
 
     return {'search_index_version': edge_cache.index_version()}
+
+
+def oga_tools(request):
+    """Each public tool's name, one-liner and audience, as ``oga_tools.<key>``.
+
+    From `core/tools.py`, the one reader. A context processor for the reason
+    above: a dozen pages across three apps name these tools, and a view that
+    forgot to pass them would print a blank where a name belongs.
+    """
+    from . import tools
+    return {'oga_tools': tools.BY_KEY}

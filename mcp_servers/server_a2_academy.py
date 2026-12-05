@@ -162,7 +162,7 @@ def register_tools(mcp):
         real path uses `get_plan_template`/`grade_plan` to shape a validation plan
         and earns the **Antibody Validation Planning** certificate (evidence of
         proper planning), which they can also document on the website's Validation
-        Planner/Recorder. After the walkthrough, move on to the modules + quizzes."""
+        Record. After the walkthrough, move on to the modules + quizzes."""
         mod = content_pack.get_module("choosing")
         audit.record("A2", "choosing_walkthrough")
         return {"markdown": mod["markdown"] if mod else "",
@@ -355,8 +355,8 @@ def register_tools(mcp):
                      "as a verifiable PDF (QR + code). The Antibody Validation "
                      "Planning certificate is evidence of proper validation "
                      "planning for a real target — document it formally with the "
-                     "Validation Planner/Recorder at "
-                     f"{base}/tools/validation-planner/ . In-person workshop "
+                     "Validation Record at "
+                     f"{base}/tools/validation-record/ . In-person workshop "
                      "attendees can also request a certificate the OGA team issues "
                      "manually."),
         }

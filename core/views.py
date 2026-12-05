@@ -1366,23 +1366,9 @@ def antibody_search(request):
 
 # ── Validation Tools ──────────────────────────────────────────
 
-def validation_planner(request):
-    targets = (
-        Target.objects
-        .filter(gene_name__isnull=False)
-        .exclude(gene_name='')
-        .annotate(name=F('gene_name'))
-        .order_by('name')
-    )
-    return render(request, 'core/validation_planner.html', {
-        'genes': targets,
-    })
-
-
 def validation_record(request):
     """Lightweight self-report: what the antibody was, what it was used for,
-    which controls were run, and why. The same spine as the Planner, filled in
-    after the experiment. Client-side only — nothing is stored server-side."""
+    which controls were run, and why. Filled in after the experiment. Client-side only — nothing is stored server-side."""
     targets = (
         Target.objects
         .filter(gene_name__isnull=False)
@@ -1404,7 +1390,10 @@ def validation_framework(request):
 
 
 def tools_hub(request):
+    from . import tools
     return render(request, 'core/tools.html', {
+        'tool_groups': tools.grouped(),
+        'guides': tools.GUIDES,
         'extension_public': getattr(settings, 'EXTENSION_PAGE_PUBLIC', False),
     })
 

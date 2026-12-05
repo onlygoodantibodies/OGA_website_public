@@ -1,4 +1,4 @@
-"""Views for the Antibody & Controls Selection Support prototype.
+"""Views for the Antibody Selection Tool prototype.
 
 Public, deterministic, self-contained. The walkthrough itself is a client-side
 state machine (``templates/selector/tool.html``); the server does three things:

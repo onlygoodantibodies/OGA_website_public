@@ -211,6 +211,9 @@ TEMPLATES = [
                 # search_index_version: the gene list's ?v=, which changes
                 # when figures are released. See OGA_website/edge_cache.py.
                 'core.context_processors.search_index_version',
+                # oga_tools: each public tool's name, one-liner and audience,
+                # so no page types its own. See core/tools.py.
+                'core.context_processors.oga_tools',
                 # nav_gene: the gene the page is about, so the Browse menu can
                 # carry it. See pipeline/context_processors.py for why this is
                 # not a template expression.

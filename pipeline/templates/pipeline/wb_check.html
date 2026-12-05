@@ -1,0 +1,492 @@
+{% extends "pipeline/base.html" %}
+{% block title %}Check western blots — YCharOS Pipeline{% endblock %}
+
+{% block extra_head %}
+<style>
+  .wbc {
+    --navy: #0b406d; --border: #e2e8f0; --muted: #64748b;
+    --green: #16a34a; --green-bg: #dcfce7; --amber: #d97706; --amber-bg: #fef3c7;
+    --red: #dc2626; --red-bg: #fee2e2; --grey-bg: #f8fafc;
+    color: #1e293b;
+  }
+  .wbc-levels { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px; margin: 12px 0 16px; }
+  .wbc-level { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: .8rem; background: #fff; }
+  .wbc-level p { margin: 4px 0 0; color: var(--muted); }
+
+  .wbc-chip { display: inline-block; border-radius: 999px; padding: 2px 10px; font-size: .78rem; font-weight: 600; border: 1px solid transparent; }
+  .wbc-chip.tone-supportive { background: var(--green-bg); color: #14532d; border-color: var(--green); }
+  .wbc-chip.tone-caveat { background: var(--green-bg); color: #14532d; border-color: var(--amber); box-shadow: inset 4px 0 0 var(--amber); }
+  .wbc-chip.tone-limited { background: var(--amber-bg); color: #78350f; border-color: var(--amber); }
+  .wbc-chip.tone-not-supportive { background: var(--red-bg); color: #7f1d1d; border-color: var(--red); }
+  .wbc-chip.tone- { background: var(--grey-bg); color: var(--muted); border-color: var(--border); }
+
+  .wbc-stats { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  .wbc-stat { background: #fff; border: 1px solid var(--border); border-radius: 8px; padding: 6px 12px; font-size: .82rem; color: var(--muted); }
+  .wbc-stat b { color: var(--navy); }
+
+  #wbc-bar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; padding: 14px 0 6px; }
+  #wbc-bar select { font-size: .85rem; padding: 8px 12px; border: 1px solid var(--border); border-radius: 6px; min-width: 300px; }
+  .wbc-btn { background: #fff; border: 1px solid #cbd5e1; border-radius: 6px; padding: 7px 12px; font-size: .85rem; cursor: pointer; }
+  .wbc-btn:disabled { color: #94a3b8; cursor: not-allowed; }
+  .wbc-btn.primary { background: var(--navy); color: #fff; border-color: var(--navy); font-weight: 600; }
+  .wbc-btn.primary:disabled { background: #cbd5e1; border-color: #cbd5e1; color: #475569; }
+  .wbc-why { font-size: .8rem; color: var(--muted); }
+  #wbc-gene-line { font-size: .85rem; color: var(--muted); padding: 4px 0 10px; }
+
+  #wbc-banner { margin: 10px 0; padding: 10px 14px; border-radius: 6px; font-size: .85rem; background: var(--red-bg); color: #7f1d1d; border: 1px solid #fecaca; }
+  #wbc-banner.ok { background: var(--green-bg); color: #14532d; border-color: #bbf7d0; }
+  #wbc-banner.wbc-off, #wbc-preview.wbc-off { display: none; }
+
+  #wbc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(255px, 1fr)); gap: 14px; padding: 4px 0 48px; }
+  .wbc-card { background: #fff; border: 2px solid var(--border); border-radius: 10px; overflow: hidden; display: flex; flex-direction: column; }
+  .wbc-card.differs { border-color: var(--amber); }
+  .wbc-card.checked { border-color: var(--green); }
+  .wbc-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--border); }
+  .wbc-cat { font-weight: 700; color: var(--navy); }
+  .wbc-flag { font-size: .72rem; font-weight: 600; }
+  .wbc-flag.differs { color: #92400e; }
+  .wbc-flag.checked { color: #166534; }
+  .wbc-flag.same { color: var(--muted); }
+  .wbc-fig { background: var(--grey-bg); border-bottom: 1px solid var(--border); }
+  .wbc-fig img { display: block; width: 100%; height: 300px; object-fit: contain; cursor: zoom-in; background: #fff; }
+  .wbc-fig-none { padding: 40px 12px; text-align: center; color: var(--muted); font-size: .85rem; }
+  .wbc-body { padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 10px; flex: 1; }
+  .wbc-row small { display: block; text-transform: uppercase; letter-spacing: .05em; font-size: .65rem; color: var(--muted); margin-bottom: 3px; }
+  .wbc-seen { font-size: .82rem; margin: 5px 0 0; }
+  .wbc-how { font-size: .75rem; color: var(--muted); margin: 3px 0 0; }
+  .wbc-set { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: auto; }
+  .wbc-set button { border: 1px solid #cbd5e1; background: #fff; border-radius: 6px; padding: 7px 6px; font-size: .78rem; cursor: pointer; text-align: center; line-height: 1.2; }
+  .wbc-set button.is-now { background: #e2e8f0; font-weight: 700; }
+  .wbc-set button.is-read { border-color: var(--navy); box-shadow: inset 0 0 0 1px var(--navy); }
+  .wbc-set button small { display: block; font-weight: 400; font-size: .66rem; color: var(--muted); }
+  .wbc-empty { grid-column: 1 / -1; padding: 40px; text-align: center; color: var(--muted); background: #fff; border: 1px dashed var(--border); border-radius: 10px; }
+
+  #wbc-preview { position: fixed; inset: 0; z-index: 60; background: rgba(0,0,0,.85); display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px; cursor: zoom-out; }
+  #wbc-preview img { max-width: 94vw; max-height: 84vh; background: #fff; }
+  #wbc-preview p { color: #fff; margin-top: 12px; font-size: .9rem; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="wbc max-w-7xl mx-auto px-4 py-6">
+
+  <h1 class="text-2xl font-bold" style="color:#0b406d">Check western blots against the rule</h1>
+  <p class="text-sm text-gray-600 mt-1" style="max-width:64rem">
+    One gene at a time, and only the blots two readers read differently from
+    what the public page says now; the tick box below shows the rest. Under
+    each blot is what it reads as on the public site and what the readers made
+    of it under the rule below. The readers were not told the product. They
+    looked at all of a gene's blots together to see where its protein runs,
+    then each wrote down what they saw on every blot; the result is
+    worked out from that, the same way for every blot. Where the two differed a
+    third read it, and the majority is shown.
+    <b>Press a result to set it.</b> That writes the recommendation and both
+    answers on <a href="{% url 'pipeline:outcomes' %}" style="color:#1d4ed8;text-decoration:underline">Judge outcomes</a>
+    together and is kept in its history. The supplier is left off these cards
+    on purpose. A result describes the blot under the consensus protocol, not
+    the product in every use.
+  </p>
+
+  <div class="wbc-levels">
+    {% for l in levels %}
+    <div class="wbc-level">
+      <span class="wbc-chip tone-{{ l.tone }}">{{ l.label }}</span>
+      <p>{{ l.means }}</p>
+    </div>
+    {% endfor %}
+  </div>
+
+  <div class="wbc-stats">
+    <div class="wbc-stat">Blots read: <b id="wbc-total-read">—</b></div>
+    <div class="wbc-stat">Read differently from the public page, still to review: <b id="wbc-total-differ">—</b></div>
+    <div class="wbc-stat" id="wbc-total-check-box">Left to check in all: <b id="wbc-total-check">—</b></div>
+    <div class="wbc-stat">Results changed this visit: <b id="wbc-changed">0</b></div>
+    <button type="button" class="wbc-btn" id="wbc-publish" disabled>Show changes on the public pages</button>
+    <span class="wbc-why" id="wbc-publish-why">Nothing has been changed this visit.</span>
+  </div>
+
+  {% comment %}The page opens on the blots the readers read differently from
+  the public page: those are the work. Everything else read is one tick away,
+  and the count beside the tick says how much that is.{% endcomment %}
+  <label class="wbc-why" style="display:block;margin:10px 0 0;font-size:13px;color:#374151">
+    <input type="checkbox" id="wbc-all"{% if show_all %} checked{% endif %}>
+    Also show the blots the readers read the same as the public page
+    (<span id="wbc-same-count">—</span>)
+  </label>
+
+  <div id="wbc-banner" class="wbc-off" role="alert"></div>
+
+  <div id="wbc-bar">
+    <button type="button" class="wbc-btn" id="wbc-prev">← Previous gene</button>
+    <select id="wbc-gene" aria-label="Gene"><option value="">— Select a gene —</option></select>
+    <button type="button" class="wbc-btn" id="wbc-next">Next gene →</button>
+    <button type="button" class="wbc-btn primary" id="wbc-accept" disabled>Agree with the readers</button>
+    <span class="wbc-why" id="wbc-accept-why"></span>
+  </div>
+  <div id="wbc-gene-line"></div>
+
+  <div id="wbc-grid"><div class="wbc-empty">Loading…</div></div>
+
+  <div id="wbc-preview" class="wbc-off" role="dialog" aria-modal="true" aria-label="Enlarged figure">
+    <img id="wbc-preview-img" src="" alt="Enlarged western blot">
+    <p id="wbc-preview-caption"></p>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+'use strict';
+const CSRF = '{{ csrf_token }}';
+const URL_GENES = "{% url 'pipeline:wb_check_genes' %}";
+const URL_GENE = "{% url 'pipeline:wb_check_gene' %}";
+const URL_SET = "{% url 'pipeline:wb_check_set' %}";
+const URL_ACCEPT = "{% url 'pipeline:wb_check_accept' %}";
+const URL_PUBLISH = "{% url 'pipeline:wb_check_publish' %}";
+const WANTED = '{{ requested_gene|escapejs }}';
+const LEVELS = {{ levels_json|safe }};
+
+let genes = [];
+let state = null;      /* the gene on screen, as the server last answered */
+let changed = 0;
+let order = [];
+let all = [];          /* every gene the readers have been through */
+/* What was set this visit stays on screen: agreeing with the readers ends
+   the difference, and a card that left at the press could not be corrected. */
+const kept = new Set();
+const keptGenes = new Set();
+function showAll() { return document.getElementById('wbc-all').checked; }
+function left(g) { return showAll() ? g.to_check : g.differ; }
+function view() { return {only: showAll() ? 'all' : 'differ', keep: Array.from(kept)}; }
+
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, c => (
+    {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+}
+function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
+function chip(c) { return '<span class="wbc-chip tone-' + esc(c.tone) + '">' + esc(c.label) + '</span>'; }
+
+function banner(text, ok) {
+  const el = document.getElementById('wbc-banner');
+  el.textContent = text;
+  el.classList.remove('wbc-off');
+  el.classList.toggle('ok', !!ok);
+  el.scrollIntoView({block: 'nearest', behavior: 'smooth'});
+}
+function clearBanner() { document.getElementById('wbc-banner').classList.add('wbc-off'); }
+
+async function ask(url, body) {
+  const opts = body === undefined ? {} : {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json', 'X-CSRFToken': CSRF},
+    body: JSON.stringify(body)};
+  let resp;
+  try { resp = await fetch(url, opts); } catch (err) { return {failed: true}; }
+  let data = null;
+  try { data = await resp.json(); } catch (err) { /* not JSON */ }
+  if (!data) return {failed: true};
+  data.ok = resp.ok;
+  return data;
+}
+
+async function loadGenes(keep) {
+  const data = await ask(URL_GENES);
+  if (data.failed || !data.ok) {
+    banner('Could not load the gene list. Nothing has been changed.', false);
+    return;
+  }
+  /* The server lists the genes with most left to check first. Within a visit
+     the order is kept as first drawn, so finishing a gene does not move it
+     under the reader and "gene 3 of 29" goes on meaning the same gene. */
+  all = data.genes;
+  document.getElementById('wbc-total-read').textContent = data.total_read;
+  document.getElementById('wbc-total-check').textContent = data.total_to_check;
+  document.getElementById('wbc-total-differ').textContent = data.total_differ;
+  const same = all.reduce((n, g) => n + g.read - g.differ_any, 0);
+  document.getElementById('wbc-same-count').textContent = plural(same, 'blot', 'blots');
+  listGenes(keep);
+}
+
+/* The picker, from the genes last fetched and the tick box. Without the
+   tick it holds the genes with a blot read differently from the public
+   page, plus any gene set this visit or asked for by name. */
+function listGenes(keep) {
+  const shown = showAll() ? all
+    : all.filter(g => g.differ_any || keptGenes.has(g.gene));
+  if (!order.length) order = shown.map(g => g.gene);
+  const place = g => { const i = order.indexOf(g.gene); return i < 0 ? order.length : i; };
+  genes = shown.slice().sort((a, b) => place(a) - place(b));
+  document.getElementById('wbc-total-check-box').style.display = showAll() ? '' : 'none';
+  const sel = document.getElementById('wbc-gene');
+  sel.innerHTML = '<option value="">— Select a gene —</option>' + genes.map(g => {
+    const part = g.read < g.figures ? ' (' + g.read + ' of ' + g.figures + ' read)' : '';
+    let note;
+    if (showAll()) {
+      note = g.to_check ? g.to_check + ' to check, ' + g.differ + ' read differently' : 'all checked';
+    } else {
+      note = g.differ ? g.differ + ' read differently, to review'
+        : g.differ_any ? 'reviewed' : 'nothing read differently';
+    }
+    return '<option value="' + esc(g.gene) + '">' + esc(g.gene) + ' — ' + note + part + '</option>';
+  }).join('');
+  if (keep && genes.some(g => g.gene === keep)) sel.value = keep;
+}
+
+function geneIndex() {
+  const v = document.getElementById('wbc-gene').value;
+  return genes.findIndex(g => g.gene === v);
+}
+function step(by) {
+  if (!genes.length) return;
+  /* The next gene with something left to check, in list order; once every
+     gene is checked, simply the next one. */
+  const i = geneIndex();
+  let j = i < 0 ? 0 : i;
+  for (let n = 0; n < genes.length; n++) {
+    j = (j + by + genes.length) % genes.length;
+    if (left(genes[j])) break;
+  }
+  if (!left(genes[j])) j = i < 0 ? 0 : (i + by + genes.length) % genes.length;
+  document.getElementById('wbc-gene').value = genes[j].gene;
+  loadGene();
+}
+
+async function loadGene() {
+  const gene = document.getElementById('wbc-gene').value;
+  const grid = document.getElementById('wbc-grid');
+  clearBanner();
+  if (!gene) {
+    state = null;
+    grid.innerHTML = '<div class="wbc-empty">' + (genes.length
+      ? 'Pick a gene. The list starts with the genes that have most left to check.'
+      : all.length
+        ? 'Nothing the readers went through is read differently from the public page. Tick the box above to see every blot read.'
+        : 'No blot has been read yet.')
+      + '</div>';
+    draw();
+    return;
+  }
+  const v = view();
+  const data = await ask(URL_GENE + '?gene=' + encodeURIComponent(gene)
+    + '&only=' + v.only + '&keep=' + v.keep.join(','));
+  if (data.failed || !data.ok) {
+    state = null;
+    const why = data.error || ('Could not read ' + gene + '. Try again.');
+    grid.innerHTML = '<div class="wbc-empty">' + esc(why) + '</div>';
+    draw();
+    banner(why, false);
+    return;
+  }
+  state = data;
+  history.replaceState(null, '', '?gene=' + encodeURIComponent(data.gene) + (showAll() ? '&show=all' : ''));
+  draw();
+}
+
+function card(c) {
+  const fig = c.image_url
+    ? '<div class="wbc-fig"><img src="' + esc(c.image_url) + '" loading="lazy" data-zoom="' + c.id
+      + '" alt="Western blot for ' + esc(c.name) + '"></div>'
+    : '<div class="wbc-fig-none">The figure could not be loaded.</div>';
+  const r = c.read;
+  let flag, cls = '';
+  if (c.checked) { flag = '<span class="wbc-flag checked">✓ checked</span>'; cls = ' checked'; }
+  else if (!r) flag = '<span class="wbc-flag same">not read yet</span>';
+  else if (c.agrees === false || !r.level) { flag = '<span class="wbc-flag differs">read differently</span>'; cls = ' differs'; }
+  else flag = '<span class="wbc-flag same">same as published</span>';
+
+  let readers;
+  if (!r) {
+    readers = '<p class="wbc-how">No reader has been through this blot yet.</p>';
+  } else {
+    const how = r.how === 'agreed' ? 'Both readers gave this.'
+      : r.how === 'third' ? 'Two of three readers gave this. The three read: ' + esc(r.levels.join('; ')) + '.'
+      : 'Three readers gave three answers: ' + esc(r.levels.join('; ')) + '. Yours to call.';
+    const unsure = (r.unsure ? ' ' + plural(r.unsure, 'reader was', 'readers were') + ' unsure.' : '')
+      + (r.context === 'alone' ? ' Read on its own, without this gene’s other blots.' : '');
+    readers = (r.level ? chip(r) : chip({tone: '', label: 'No majority'}))
+      + (r.seen ? '<p class="wbc-seen">' + esc(r.seen) + '</p>' : '')
+      + '<p class="wbc-how">' + how + unsure + '</p>';
+  }
+
+  const buttons = LEVELS.map(l => {
+    const isNow = c.now.code === l.code, isRead = r && r.level === l.code;
+    const note = [isNow ? 'published now' : '', isRead ? 'readers' : ''].filter(Boolean).join(' · ');
+    return '<button type="button" data-set="' + c.id + '" data-level="' + l.code + '" class="'
+      + (isNow ? 'is-now ' : '') + (isRead ? 'is-read' : '') + '">' + esc(l.label)
+      + (note ? '<small>' + note + '</small>' : '') + '</button>';
+  }).join('');
+
+  return '<div class="wbc-card' + cls + '" id="wbc-card-' + c.id + '">'
+    + '<div class="wbc-head"><span class="wbc-cat">' + esc(c.name) + '</span>' + flag + '</div>'
+    + fig
+    + '<div class="wbc-body">'
+    + '<div class="wbc-row"><small>Published now</small>' + chip(c.now)
+    + '<p class="wbc-how">Public page: ' + esc(c.public_sentence || '—') + '</p>'
+    + '<p class="wbc-how">'
+    + (c.control === 'KD' ? 'Knockdown control. ' : '')
+    + (c.predicted_kda != null ? 'Predicted size ' + (Math.round(c.predicted_kda * 10) / 10) + ' kDa.' : '')
+    + '</p></div>'
+    + '<div class="wbc-row"><small>Blind readers</small>' + readers + '</div>'
+    + '<div class="wbc-set">' + buttons + '</div>'
+    + '</div></div>';
+}
+
+function draw() {
+  const accept = document.getElementById('wbc-accept');
+  const why = document.getElementById('wbc-accept-why');
+  const line = document.getElementById('wbc-gene-line');
+  const i = geneIndex();
+  document.getElementById('wbc-prev').disabled = genes.length < 2;
+  document.getElementById('wbc-next').disabled = genes.length < 2;
+  if (!state) {
+    accept.disabled = true;
+    accept.textContent = 'Agree with the readers';
+    why.textContent = '';
+    line.textContent = '';
+    return;
+  }
+  const n = state.counts;
+  line.textContent = state.gene + (i >= 0 ? ' (gene ' + (i + 1) + ' of ' + genes.length + ')' : '')
+    + ': ' + plural(n.figures, 'published western blot', 'published western blots')
+    + ' · ' + n.read + ' read'
+    + (n.not_read ? ' · ' + n.not_read + ' not read yet' : '')
+    + ' · ' + n.checked + ' checked'
+    + ' · ' + n.differ + ' read differently from the public page'
+    + (n.no_majority ? ' · ' + n.no_majority + ' with no majority' : '')
+    + (showAll() ? '' : ' · showing ' + state.cards.length + ' of ' + n.figures)
+    + ((state.sizes || []).length
+       ? ' · Across this gene’s blots the readers put its protein at about '
+         + state.sizes.join(' and ') + ' kDa.'
+       : '');
+  const a = state.accept;
+  accept.disabled = !a.count;
+  accept.textContent = a.count
+    ? 'Agree with the readers on ' + plural(a.count, 'blot', 'blots') + ' — changes ' + a.changes
+    : 'Agree with the readers';
+  why.textContent = a.count
+    ? (showAll() ? 'Sets every unchecked blot here that has a reading to the readers’ result.'
+                 : 'Sets every unchecked blot shown here to the readers’ result.')
+    : (!n.read ? 'No blot on this gene has been read yet.'
+       : showAll() ? 'Every blot the readers went through on this gene has been checked.'
+       : 'Nothing read differently on this gene is left to review.');
+  let empty = esc(state.gene) + ' has no published western blot.';
+  if (n.figures && !showAll()) {
+    empty = n.read
+      ? 'Nothing on ' + esc(state.gene) + ' is read differently from the public page. Tick the box above to see all '
+        + plural(n.figures, 'blot', 'blots') + '.'
+      : 'No blot on ' + esc(state.gene) + ' has been read yet. Tick the box above to see its '
+        + plural(n.figures, 'blot', 'blots') + '.';
+  }
+  document.getElementById('wbc-grid').innerHTML = state.cards.length
+    ? state.cards.map(card).join('')
+    : '<div class="wbc-empty">' + empty + '</div>';
+}
+
+function drawChanged() {
+  document.getElementById('wbc-changed').textContent = changed;
+  document.getElementById('wbc-publish').disabled = !changed;
+  document.getElementById('wbc-publish-why').textContent = changed
+    ? 'Saved already. The public pages are cached for up to a week until this is pressed.'
+    : 'Nothing has been changed this visit.';
+}
+
+async function afterWrite(data, receipt) {
+  if (data.failed) { banner('The save did not go through. Nothing was changed.', false); return; }
+  if (data.cards) state = data;
+  if (!data.ok) { draw(); banner(data.error || 'That was refused. Nothing was changed.', false); return; }
+  changed += data.changed || 0;
+  (data.kept || []).forEach(id => kept.add(id));
+  keptGenes.add(state.gene);
+  const keep = state.gene;
+  await loadGenes(keep);
+  draw();
+  drawChanged();
+  banner(receipt(data), true);
+}
+
+document.addEventListener('click', async e => {
+  const zoom = e.target.closest('[data-zoom]');
+  if (zoom && state) {
+    const c = state.cards.find(x => String(x.id) === zoom.dataset.zoom);
+    if (c && c.image_url) {
+      document.getElementById('wbc-preview-img').src = c.image_url;
+      document.getElementById('wbc-preview-caption').textContent = c.name + ' — ' + state.gene;
+      document.getElementById('wbc-preview').classList.remove('wbc-off');
+    }
+    return;
+  }
+  const btn = e.target.closest('[data-set]');
+  if (btn) {
+    btn.disabled = true;
+    kept.add(Number(btn.dataset.set));
+    const data = await ask(URL_SET, Object.assign(
+      {antibody_id: Number(btn.dataset.set), level: btn.dataset.level}, view()));
+    await afterWrite(data, d => d.set + ' is set to ' + d.to + '. '
+      + (d.changed ? 'That changes its published result.' : 'Its published result is unchanged; it is marked as checked.'));
+  }
+});
+
+document.getElementById('wbc-accept').addEventListener('click', async () => {
+  if (!state || !state.accept.count) return;
+  document.getElementById('wbc-accept').disabled = true;
+  const data = await ask(URL_ACCEPT, Object.assign(
+    {gene: state.gene, count: state.accept.count, changes: state.accept.changes}, view()));
+  await afterWrite(data, d => plural(d.accepted, 'blot', 'blots') + ' on ' + d.gene
+    + ' set to the readers’ result; ' + plural(d.changed, 'published result', 'published results') + ' changed.');
+});
+
+document.getElementById('wbc-publish').addEventListener('click', async () => {
+  const btn = document.getElementById('wbc-publish');
+  btn.disabled = true;
+  const data = await ask(URL_PUBLISH, {});
+  if (data.failed || !data.ok) { btn.disabled = false; banner('The cache could not be cleared. Try again.', false); return; }
+  if (data.purged) { changed = 0; drawChanged(); }
+  else btn.disabled = false;
+  banner(data.note, data.purged);
+});
+
+document.getElementById('wbc-gene').addEventListener('change', loadGene);
+document.getElementById('wbc-all').addEventListener('change', () => {
+  /* The tick changes which genes are listed, so the order starts again; the
+     gene on screen stays if it is still listed. */
+  const sel = document.getElementById('wbc-gene');
+  const was = sel.value;
+  order = [];
+  listGenes(was);
+  if (!sel.value && genes.length) sel.value = genes[0].gene;
+  loadGene();
+});
+document.getElementById('wbc-prev').addEventListener('click', () => step(-1));
+document.getElementById('wbc-next').addEventListener('click', () => step(1));
+document.getElementById('wbc-preview').addEventListener('click', () => {
+  document.getElementById('wbc-preview').classList.add('wbc-off');
+  document.getElementById('wbc-preview-img').src = '';
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') document.getElementById('wbc-preview').click();
+});
+
+(async () => {
+  if (WANTED) keptGenes.add(WANTED);
+  await loadGenes(WANTED);
+  const sel = document.getElementById('wbc-gene');
+  if (WANTED && !sel.value) {
+    /* Asked for under another spelling of its name: list it as the server
+       spells it. */
+    const hit = all.find(g => g.gene.toUpperCase() === WANTED.toUpperCase());
+    if (hit) { keptGenes.add(hit.gene); listGenes(hit.gene); }
+  }
+  if (WANTED && !sel.value) {
+    /* A gene asked for by name that the readers have not reached is still
+       shown, saying so on each card, instead of opening some other gene. */
+    const opt = document.createElement('option');
+    opt.value = WANTED;
+    opt.textContent = WANTED + ' — not read yet';
+    sel.appendChild(opt);
+    sel.value = WANTED;
+  }
+  if (!sel.value && genes.length) sel.value = genes[0].gene;
+  await loadGene();
+})();
+</script>
+{% endblock %}

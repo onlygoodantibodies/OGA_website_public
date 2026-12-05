@@ -108,6 +108,7 @@ html{scroll-behavior:smooth}
     <span class="mfr-contents-label">On this page</span>
     <a href="#context" class="mfr-contents-link">Where the market stands</a>
     <a href="#actions" class="mfr-contents-link">How to Engage</a>
+    <a href="#where-results-appear" class="mfr-contents-link">Where results appear</a>
     <a href="#support" class="mfr-contents-link">Contacts</a>
   </div>
 </div>
@@ -180,12 +181,12 @@ html{scroll-behavior:smooth}
           <div class="mfr-benefit"><strong>Standard model:</strong> Annual fee to YCharOS Inc. Your products are tested and you can use all testing data in your own marketing materials.</div>
           <div class="mfr-benefit"><strong>Try before you commit:</strong> send us antibodies to test before you join, to see how it works.</div>
           <div class="mfr-benefit"><strong>Flexible entry:</strong> if the fee is a barrier, talk to us about contributing another way, such as equipment for training.</div>
-          <div class="mfr-benefit"><strong>What you get:</strong> independent evidence that your products work. Products that perform well appear in the OGA database, used from 40+ countries, in the training materials of 16 institutional Champions, and in the funder and publisher workflows that read OGA data.</div>
+          <div class="mfr-benefit"><strong>What you get:</strong> independent evidence that your products work. Products that perform well appear in the {{ oga_tools.database.name }}, used from 40+ countries, in the training materials of 16 institutional Champions, and in the funder and publisher workflows that read OGA data.</div>
           <div class="mfr-benefit"><strong>What you learn:</strong> which products underperform, and early. The data tells you what to cut from the catalogue, which new applications to claim, and where the gaps in the market are.</div>
         </div>
         <div class="mfr-btn-row">
           <a href="https://ycharos.com/partners/" class="mfr-btn-outline" target="_blank">YCharOS partnership ↗</a>
-          <a href="{% url 'home' %}" class="mfr-btn-outline">OGA database →</a>
+          <a href="{% url 'home' %}" class="mfr-btn-outline">{{ oga_tools.database.name }} →</a>
         </div>
       </div>
 
@@ -218,6 +219,28 @@ html{scroll-behavior:smooth}
         </div>
       </div>
 
+    </div>
+  </div>
+</section>
+
+<!-- WHERE RESULTS APPEAR -->
+{% comment %}
+Names and one-liners from core/tools.py. This guide named the database and
+nothing else, so a manufacturer could not tell from it where a result about
+its product is shown, or that reading the data needs no key.
+{% endcomment %}
+<section class="mfr-section mfr-bg-white" id="where-results-appear">
+  <div class="mfr-section-inner">
+    <div class="mfr-label">Where Your Results Appear</div>
+    <div class="mfr-title">One result, shown in six places</div>
+    <div class="mfr-desc">OGA characterises antibodies; it does not validate or recommend them. Each published result says whether the data for one application is supportive, and it is the same result wherever it is shown.</div>
+    <div class="mfr-benefits">
+      <div class="mfr-benefit"><strong><a href="{% url 'home' %}">{{ oga_tools.database.name }}</a>:</strong> {{ oga_tools.database.description }}</div>
+      <div class="mfr-benefit"><strong><a href="{% url 'extension' %}">{{ oga_tools.extension.name }}</a>:</strong> {{ oga_tools.extension.description }}</div>
+      <div class="mfr-benefit"><strong><a href="{% url 'connect_your_ai' %}">{{ oga_tools.connector.name }}</a>:</strong> {{ oga_tools.connector.description }}</div>
+      <div class="mfr-benefit"><strong>{{ oga_tools.europepmc.name }}:</strong> {{ oga_tools.europepmc.description }}</div>
+      <div class="mfr-benefit"><strong><a href="{% url 'data_access' %}">{{ oga_tools.public_api.name }}</a>:</strong> {{ oga_tools.public_api.description }}</div>
+      <div class="mfr-benefit"><strong><a href="{% url 'data_access' %}">{{ oga_tools.portal.name }}</a>:</strong> {{ oga_tools.portal.description }} <a href="{% url 'request_key' %}">Request your company's key →</a></div>
     </div>
   </div>
 </section>

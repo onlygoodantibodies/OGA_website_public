@@ -4,7 +4,7 @@
     {% load static %}
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>A Framework for Planning Antibody Validation — Only Good Antibodies</title>
+    <title>Validation Planning Framework — Only Good Antibodies</title>
     <meta name="description" content="Practical guidance for planning proportionate antibody validation. Built on consensus principles for researchers, supervisors, reviewers, and funders.">
     <link rel="icon" type="image/x-icon" href="{% static 'core/up-logo.ico' %}">
     <link rel="stylesheet" href="{% static 'core/styles.css' %}">
@@ -278,7 +278,7 @@
 
 <!-- ── Print header ── -->
 <div class="fw-print-header">
-  <h1>A Framework for Planning Antibody Validation</h1>
+  <h1>Validation Planning Framework</h1>
   <p>Only Good Antibodies · onlygoodantibodies.co.uk</p>
 </div>
 
@@ -286,10 +286,10 @@
 <section class="fw-hero">
   <div class="fw-hero-inner">
     <span class="fw-hero-label">Framework &amp; Guidance</span>
-    <h1>Planning Antibody Validation</h1>
-    <p>A practical framework for deciding how much validation you need, selecting appropriate controls, and documenting your reasoning — built on consensus principles from 32 international experts.</p>
+    <h1>{{ oga_tools.framework.name }}</h1>
+    <p>A written guide to deciding how much validation you need, selecting appropriate controls, and documenting your reasoning — built on consensus principles from 32 international experts.</p>
     <div class="fw-hero-actions fw-no-print">
-      <a href="{% url 'validation_planner' %}" class="fw-hero-btn primary">Open the Validation Planner →</a>
+      <a href="{% url 'selector:tool' %}" class="fw-hero-btn primary">{{ oga_tools.selection.action }} →</a>
       <a href="{% static 'core/docs/Antibody_Validation_Planning_Framework.pdf' %}" class="fw-hero-btn outline">Download PDF</a>
     </div>
   </div>
@@ -301,7 +301,7 @@
 <!-- ── Tools bar ── -->
 <div class="fw-tools-bar fw-no-print">
   <strong>Tools:</strong>
-  <a href="{% url 'validation_planner' %}">Validation Planner</a>
+  <a href="{% url 'selector:tool' %}">{{ oga_tools.selection.name }}</a>
   <span class="fw-tools-sep">|</span>
   <a href="{% url 'validation_record' %}">Validation Record</a>
   <span class="fw-tools-sep">|</span>
@@ -389,7 +389,7 @@
       <p>For loading controls, total protein staining methods (Ponceau S, Stain-Free gels) are increasingly recognised as more reliable than antibody-based housekeeping controls, which can vary with experimental conditions. If you are using an antibody purely as a process control, document what it is actually for.</p>
 
       <div class="fw-callout fw-callout-blue">
-        <p><strong>Try the interactive version.</strong> The <a href="{% url 'validation_planner' %}">Validation Planner</a> walks you through these categories for each antibody in your experiment and generates a structured plan.</p>
+        <p><strong>Putting it into practice.</strong> The <a href="{% url 'selector:tool' %}">{{ oga_tools.selection.name }}</a> applies this to one target and application at a time: it shows the antibodies with supportive characterisation data and the controls to run, and produces a plan you can download.</p>
       </div>
 
     </div>
@@ -604,7 +604,7 @@
 
       <div class="fw-callout fw-callout-green">
         <p><strong>Interactive tools for each stage:</strong></p>
-        <p>📋 <a href="{% url 'validation_planner' %}">Validation Planner</a> — walks you through items 1–6 and generates a structured plan document.</p>
+        <p>📋 <a href="{% url 'selector:tool' %}">{{ oga_tools.selection.name }}</a> — helps with choosing the antibody and the controls for one target and application, and produces a plan you can download.</p>
         <p>📝 <a href="{% url 'validation_record' %}">Validation Record</a> — documents item 7: a quick record of the antibody, what it was used for, and the controls you ran and why.</p>
       </div>
 
@@ -655,9 +655,9 @@
 <!-- ══════════════════════ BOTTOM CTA ══════════════════════ -->
 <div class="fw-cta fw-no-print">
   <h2>Ready to plan your validation?</h2>
-  <p>The Validation Planner walks you through this framework interactively — list your antibodies, categorise them, and build proportionate plans for each one.</p>
+  <p>This framework is a document to read. To apply it, the {{ oga_tools.selection.name }} takes one target and application and gives you a downloadable plan: the antibodies with supportive characterisation data, and the controls to run.</p>
   <div class="fw-cta-buttons">
-    <a href="{% url 'validation_planner' %}" class="fw-cta-btn primary">Open the Validation Planner →</a>
+    <a href="{% url 'selector:tool' %}" class="fw-cta-btn primary">{{ oga_tools.selection.action }} →</a>
     <a href="{% url 'validation_record' %}" class="fw-cta-btn secondary">Already have data? Record it →</a>
   </div>
 </div>

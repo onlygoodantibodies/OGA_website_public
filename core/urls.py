@@ -84,8 +84,13 @@ urlpatterns = [
     # index, and DELIBERATELY carries no url name: with no name, no template can
     # link to a tool that no longer exists. The two POST/JSON endpoints under it
     # are simply gone — a 404 is the right answer for an API that was withdrawn.
+    #
+    # It lands on the Validation Record since 5 Dec 2026 (it went to the Tools
+    # hub before): adoption-guide PDFs already in circulation print this address
+    # as the link to "the Validation Record", so that is what a reader following
+    # it expects to open.
     path('tools/validation-recorder/',
-         lambda request: redirect('tools_hub', permanent=True)),
+         lambda request: redirect('validation_record', permanent=True)),
     path('tools/validation-framework/', views.validation_framework, name='validation_framework'),
 
     # Recommendation manager — moved onto the pipeline (behind pipeline-member
