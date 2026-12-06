@@ -208,6 +208,15 @@ RULES: list[tuple[str, str, str]] = [
      "The 3 Oct supplier survey: discontinuation and link fixes quoted from "
      "public supplier pages and already applied to the live site; same kind "
      "of file as the availability passes above. No names."),
+    ("pipeline/data/antibody_site_updates_2026_12_06.csv", SHIP,
+     "The 6 Dec supplier recheck: discontinuations, never-released clones and "
+     "link fixes quoted from public supplier and distributor pages; same kind "
+     "of file as the 3 Oct survey. No names."),
+    ("pipeline/data/antibody_site_updates_2026_12_06_sysy.csv", DROP,
+     "OWNER'S CALL (6 Dec 2026). Quotes the lab's own record of how a "
+     "supplier's unreleased reagents reached it -- the same class as a "
+     "supplier's unreleased pipeline. The test that loads it skips in the "
+     "public copy."),
     ("pipeline/data/wb_judgements_2026_10_03.json", DROP,
      "Re-ratings of named commercial products, reviewed but not yet decided "
      "or applied; they go public through the site when applied, not before."),

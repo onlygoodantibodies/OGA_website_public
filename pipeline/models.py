@@ -906,6 +906,14 @@ class Antibody(SavedBy):
     in_kind_currency = models.CharField(max_length=3, blank=True, default='GBP')
 
     out_of_market = models.BooleanField(default=False, help_text="No longer commercially available")
+    #: A product characterised before release that the supplier never put on
+    #: sale (owner, 6 Dec 2026: IPI's clones tested by YCharOS and not taken
+    #: to market). Not a withdrawal, so it is not ``out_of_market``: every
+    #: public surface says "not released", never "discontinued". Read through
+    #: ``services/availability.py``.
+    never_released = models.BooleanField(
+        default=False, db_default=False,
+        help_text="Tested before release; the supplier never put it on sale")
     empty_vial = models.BooleanField(default=False, help_text="Vial is empty / used up")
     is_test = models.BooleanField(default=False, help_text="Test/trial antibody flag")
     others_flag = models.BooleanField(default=False, help_text="Miscellaneous flag from Access")

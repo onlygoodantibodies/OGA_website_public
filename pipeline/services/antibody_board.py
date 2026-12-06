@@ -278,6 +278,9 @@ def row_for(antibody) -> dict:
         "comments": antibody.comments or "",
         "is_recombinant": antibody.is_recombinant,
         "out_of_market": antibody.out_of_market,
+        # Drawn, not edited here: `import_supplier_survey` writes it and
+        # Django admin corrects it (owner, 6 Dec 2026).
+        "never_released": bool(antibody.never_released),
         "empty_vial": antibody.empty_vial,
         "recommended": {a: getattr(antibody, f"{a}_recommended", False)
                         for a in APPLICATIONS},

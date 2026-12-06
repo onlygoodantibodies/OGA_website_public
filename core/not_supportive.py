@@ -50,6 +50,8 @@ import io
 
 from django.db.models import Prefetch, Q
 
+from pipeline.services import availability
+
 from . import recommendations as R
 
 DB = 'pipeline_db'
@@ -321,7 +323,8 @@ def _row(antibody, findings, tested_count, base_url):
         'clone_id': antibody.clone_id or '',
         'clonality': clonality_svc.label(antibody) or '',
         'host_species': antibody.host_species or '',
-        'discontinued': bool(antibody.out_of_market),
+        'discontinued': availability.is_discontinued(antibody),
+        'never_released': availability.is_never_released(antibody),
         'product_link': antibody.supplier_url or '',
         # Both counts, because "failed all five" and "failed the only one
         # anybody ran" are different statements about a product.

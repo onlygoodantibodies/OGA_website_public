@@ -180,3 +180,65 @@ class NoTemplateCommentReachesTheGenePageTests(TestCase):
                         params)
                     self.assertEqual(page.status_code, 200)
                     self.assertNotIn(delim, page.content.decode())
+
+
+class ANeverReleasedProductIsHiddenAndNotCalledDiscontinuedTests(TestCase):
+    """A product tested before release that the supplier never sold (owner,
+    6 Dec 2026) comes off the default page like a discontinued one, and every
+    word about it says *not released*. The silent failure is the wording:
+    "the supplier no longer sells" is false of a product nobody ever sold, and
+    it is what the page said when the only flag was ``out_of_market``."""
+
+    databases = {"pipeline_db", "academy_db"}
+
+    @classmethod
+    def setUpTestData(cls):
+        company = Company.objects.create(name="Institute for Protein Innovation")
+        target = Target.objects.create(protein_name="Netrin-1", gene_name="NTN1")
+
+        def antibody(catalogue, **flags):
+            ab = Antibody.objects.create(
+                target=target, company=company, catalogue_number=catalogue,
+                **flags)
+            PublicationImage.objects.create(
+                antibody=ab, application_type="IP", image=f"pubs/{catalogue}.png")
+            return ab
+
+        cls.sold = antibody("IPIab00000280")
+        cls.unreleased = antibody("IPIab00000286", never_released=True)
+        cls.gone = antibody("IPIab00000290", out_of_market=True)
+
+    def setUp(self):
+        # `public_search` holds its index in the cache, so a class run after
+        # another would resolve `?ab=` against the earlier class's records.
+        from django.core.cache import cache
+        cache.clear()
+
+    def _page(self, **params):
+        return self.client.get(
+            reverse("antibody_table", kwargs={"gene_name": "NTN1"}), params)
+
+    def test_hidden_by_default_and_counted_apart(self):
+        page = self._page()
+        body = page.content.decode()
+        self.assertNotIn("IPIab00000286", body)
+        self.assertEqual(page.context["hidden_discontinued"], 1)
+        self.assertEqual(page.context["hidden_never_released"], 1)
+        self.assertContains(
+            page, "1 antibody the supplier no longer sells, and 1 antibody "
+                  "tested before release that the supplier never put on sale")
+        self.assertContains(page, "Show discontinued and unreleased")
+
+    def test_shown_it_says_not_released_and_never_discontinued(self):
+        page = self._page(ab="IPIab00000286")
+        body = page.content.decode()
+        self.assertIn("IPIab00000286", body)
+        self.assertIn("<strong>Not released</strong>", body)
+        self.assertNotIn("<strong>Discontinued</strong>", body)
+
+    def test_the_api_keeps_the_two_apart(self):
+        from pipeline.services import availability
+        self.assertFalse(availability.is_discontinued(self.unreleased))
+        self.assertTrue(availability.is_never_released(self.unreleased))
+        self.assertTrue(availability.is_discontinued(self.gone))
+        self.assertFalse(availability.is_never_released(self.gone))

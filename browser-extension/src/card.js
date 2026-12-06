@@ -875,6 +875,7 @@
       if (rec.c) meta.push(esc(rec.c));
       if (hit.rrid) meta.push(`RRID ${esc(hit.rrid)}`);
       if (rec.d) meta.push(`<span class="disc">discontinued</span>`);
+      else if (rec.nr) meta.push(`<span class="disc">not released by the supplier</span>`);
       if (meta.length) parts.push(`<div class="meta">${meta.join(" · ")}</div>`);
 
       parts.push(`<div class="prov">${rec.ind === false

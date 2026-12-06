@@ -1,4 +1,24 @@
-"""Apply the 2–3 Oct 2026 supplier page survey: discontinued flags and product links.
+"""Apply a supplier page survey: discontinued flags, never-released flags and product links.
+
+Two files so far, same shape. The default is the newest:
+
+  ``antibody_site_updates_2026_12_06.csv``  the 6 Dec recheck (43 rows). It
+      added ``set_never_released`` and ``evidence_type`` to the file as
+      delivered: the delivered file marked IPI's eight never-released clones
+      with ``set_out_of_market`` TRUE, which every public surface prints as
+      *discontinued*, so on the owner's decision (6 Dec 2026) those eight
+      moved to ``set_never_released`` and nothing else in a row changed.
+      ``evidence_type`` was graded from ``evidence`` as in October. 415, 4560
+      and 4561 are asked for again on October's catalogue-search misses and are
+      held back again (owner, 6 Dec 2026).
+  ``antibody_site_updates_2026_12_06_sysy.csv``  two rows, the owner's
+      decision later on 6 Dec: 4560 and 4561 are never released, not
+      discontinued, on the lab's own record and the supplier's catalogue.
+      Kept out of the public copy (``tools/export_public.py``). Applied from a
+      session through live admin (``bin/admin_edit.py``); loading it now
+      answers "already". Not the default.
+  ``antibody_site_updates_2026_10_03.csv``  the 2–3 Oct survey (292 rows),
+      applied 3 Oct; described below.
 
 The survey visited the supplier page of every antibody whose link or availability
 looked wrong, and compared what it found with the live database on the morning of
@@ -11,6 +31,14 @@ tab, one row per antibody that needs a change. Three columns write, onto
                           a dead one, a search page or a different product.
   ``clear_supplier_url``  TRUE empties the link: the stored one is dead or opens a
                           different product, and no page for this one was found.
+  ``set_never_released``  (optional column) TRUE marks a product characterised
+                          before release that the supplier never sold, FALSE
+                          unmarks it. Not a withdrawal: see
+                          ``services/availability.py``. Written on the
+                          supplier's own statement or, for a supplier that sells
+                          only through one distributor, on that distributor's
+                          catalogue not listing it (``distributor_catalogue_miss``
+                          — IPI and Addgene). A row may not ask for both flags.
 
 ``evidence_type`` was added when the tab was committed, graded from its
 ``evidence`` column, and ``screenshot`` names the survey's capture of each page
@@ -48,8 +76,9 @@ SAFETY MODEL (same as the other write commands)
   * After ``--apply`` the public pages' cache is purged, as a figure release
     does, since the gene pages, the API and the extension show both fields.
 
-    python manage.py import_supplier_survey
+    python manage.py import_supplier_survey                 # 6 Dec file
     python manage.py import_supplier_survey --apply
+    python manage.py import_supplier_survey pipeline/data/antibody_site_updates_2026_10_03.csv
 """
 from __future__ import annotations
 
@@ -63,10 +92,13 @@ from django.db import transaction
 
 DB = "pipeline_db"
 
-DEFAULT_CSV = os.path.join(
+_DATA = os.path.join(
     os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
-    "data", "antibody_site_updates_2026_10_03.csv",
-)
+    "data")
+OCTOBER_CSV = os.path.join(_DATA, "antibody_site_updates_2026_10_03.csv")
+DECEMBER_CSV = os.path.join(_DATA, "antibody_site_updates_2026_12_06.csv")
+SYSY_CSV = os.path.join(_DATA, "antibody_site_updates_2026_12_06_sysy.csv")
+DEFAULT_CSV = DECEMBER_CSV
 
 REQUIRED_COLUMNS = {
     "id", "catalogue_number", "out_of_market_now", "set_out_of_market",
@@ -82,6 +114,20 @@ WITHDRAWAL_EVIDENCE = {
     "catalogue_search_miss":
         "the supplier's catalogue search found nothing, which is not the "
         "supplier saying the product is withdrawn",
+}
+
+#: What a never-released flag may rest on. Wider than a withdrawal on one
+#: point, by the owner's decision (6 Dec 2026): a supplier that sells only
+#: through one distributor has no catalogue of its own to search, so that
+#: distributor's catalogue not listing the clone is the evidence.
+NEVER_RELEASED_EVIDENCE = {
+    "on_page_statement": None,
+    "distributor_catalogue_miss": None,
+    # Owner's decision, 6 Dec 2026: the lab's own record says the reagent is
+    # not a commercial product, it carries a placeholder catalogue number,
+    # and the supplier's catalogue lists nothing for the target. All three
+    # together; the lab's note alone is not this type.
+    "lab_record_non_commercial": None,
 }
 
 BOOLEAN = {"TRUE": True, "FALSE": False, "": None}
@@ -120,8 +166,9 @@ def _survey_read(stored, read):
 
 
 class Command(BaseCommand):
-    help = ("Apply the 3 Oct 2026 supplier survey to Antibody.out_of_market and "
-            "Antibody.supplier_url. Dry-run unless --apply.")
+    help = ("Apply a supplier survey (default: 6 Dec 2026) to "
+            "Antibody.out_of_market, never_released and supplier_url. "
+            "Dry-run unless --apply.")
 
     def add_arguments(self, parser):
         parser.add_argument(
@@ -156,10 +203,12 @@ class Command(BaseCommand):
         on_file = {
             ab.pk: ab
             for ab in Antibody.objects.using(DB).filter(pk__in=wanted)
-            .only("pk", "catalogue_number", "out_of_market", "supplier_url")
+            .only("pk", "catalogue_number", "out_of_market", "never_released",
+                  "supplier_url")
         }
 
         withdraw, restore, link_set, link_clear = [], [], [], []
+        unreleased, released = [], []
         held, already, moved, refused = [], [], [], []
         changes = {}  # pk -> (antibody, {field: value})
 
@@ -191,10 +240,12 @@ class Command(BaseCommand):
             flag_raw = _text(row, "set_out_of_market").upper()
             now_raw = _text(row, "out_of_market_now").upper()
             clear_raw = _text(row, "clear_supplier_url").upper()
+            never_raw = _text(row, "set_never_released").upper()
             new_url = _text(row, "set_supplier_url")
             bad = [f"{col} {val!r}" for col, val in (
                 ("set_out_of_market", flag_raw), ("out_of_market_now", now_raw),
-                ("clear_supplier_url", clear_raw)) if val not in BOOLEAN]
+                ("clear_supplier_url", clear_raw),
+                ("set_never_released", never_raw)) if val not in BOOLEAN]
             if bad:
                 refused.append(f"{label}: {', '.join(bad)} is not TRUE, FALSE "
                                f"or blank")
@@ -202,6 +253,38 @@ class Command(BaseCommand):
             if new_url and BOOLEAN[clear_raw]:
                 refused.append(f"{label}: asks to set the link and to clear it")
                 continue
+            if BOOLEAN[flag_raw] and BOOLEAN[never_raw]:
+                refused.append(f"{label}: asks for discontinued and never "
+                               f"released at once — a product nobody could "
+                               f"buy was not withdrawn")
+                continue
+
+            # Never released. No survey before 6 Dec could read this field,
+            # since it did not exist, so the reading is False; a True on file
+            # now is somebody's edit since and is left alone.
+            wants_nr = BOOLEAN[never_raw]
+            if wants_nr is not None:
+                if antibody.never_released == wants_nr:
+                    already.append(f"{label}: already "
+                                   f"{'never released' if wants_nr else 'released'}")
+                elif wants_nr and antibody.out_of_market:
+                    moved.append(
+                        f"{label}: marked discontinued on file — a product "
+                        f"cannot be both; settle which by hand, left alone")
+                elif wants_nr:
+                    kind = _text(row, "evidence_type").lower()
+                    why = NEVER_RELEASED_EVIDENCE.get(
+                        kind, f"evidence type {kind or '(blank)'!r} is not "
+                              f"one this command knows for a release")
+                    if why:
+                        held.append((label, why, _text(row, "evidence"),
+                                     _text(row, "note")))
+                    else:
+                        unreleased.append((label, _text(row, "evidence")))
+                        plan(antibody, "never_released", True)
+                else:
+                    released.append((label, _text(row, "evidence")))
+                    plan(antibody, "never_released", False)
 
             # The discontinued flag.
             wants = BOOLEAN[flag_raw]
@@ -270,8 +353,8 @@ class Command(BaseCommand):
 
         if held:
             w(style.WARNING(
-                f"\nCalled discontinued, but not written — a withdrawal needs the "
-                f"supplier's own statement ({len(held)})"))
+                f"\nAsked for, but not written — the evidence does not carry "
+                f"it ({len(held)})"))
             for label, why, evidence, note in held:
                 w(f"  {label}: {why}")
                 for extra in (evidence, note):
@@ -279,6 +362,19 @@ class Command(BaseCommand):
                         w(f"      {extra[:200]}")
             w("  These stay on their gene pages; their link changes, if any, "
               "still apply.")
+
+        w(style.MIGRATE_HEADING(
+            f"\nNever released — off the gene pages, worded \"not released\", "
+            f"not \"discontinued\" ({len(unreleased)})"))
+        for label, evidence in unreleased:
+            w(f"  {label}\n      {evidence[:150]}")
+        if not unreleased:
+            w("  none")
+        if released:
+            w(style.MIGRATE_HEADING(
+                f"\nNo longer marked never released ({len(released)})"))
+            for label, evidence in released:
+                w(f"  {label}\n      {evidence[:150]}")
 
         w(style.MIGRATE_HEADING(f"\nBack on sale ({len(restore)})"))
         for label, evidence in restore:
@@ -319,7 +415,9 @@ class Command(BaseCommand):
             for line in refused:
                 w(f"  {line}")
 
-        summary = (f"{len(withdraw)} discontinued, {len(restore)} back on sale, "
+        summary = (f"{len(withdraw)} discontinued, "
+                   f"{len(unreleased)} never released, "
+                   f"{len(restore)} back on sale, "
                    f"{len(added)} link(s) added, {len(replaced)} replaced, "
                    f"{len(link_clear)} removed, on {len(changes)} antibody(ies)")
         if not opts["apply"]:

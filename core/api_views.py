@@ -64,6 +64,7 @@ from pipeline.public import (control_word, is_verdict_application,
                              published_figures, uniprot_mapping)
 # Clonality from the enum and `is_recombinant` together — see
 # pipeline/services/clonality.py.
+from pipeline.services import availability
 from pipeline.services import clonality as clonality_svc
 from pipeline.services import methods_text
 
@@ -487,7 +488,10 @@ def _serialise_antibody(antibody, gene_rec_status, include_results=True,
             # Boolean → string for backward compat: core stored "Yes"/null
             'recombinant': 'Yes' if clonality_svc.is_recombinant(antibody) else None,
             'product_link': antibody.supplier_url or None,
-            'discontinued': antibody.out_of_market,
+            'discontinued': availability.is_discontinued(antibody),
+            # 3.1.0: tested before release, never put on sale. Not a
+            # withdrawal, so never folded into `discontinued`.
+            'never_released': availability.is_never_released(antibody),
         },
         # The result as a controlled value, one per application — the field
         # to switch on. It has a value for each printed rung, which the

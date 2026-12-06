@@ -191,7 +191,8 @@ class AntibodyAdmin(admin.ModelAdmin):
         'catalogue_number', 'target', 'company', 'clonality',
         'host_species', 'rrid', 'site',
     ]
-    list_filter = ['clonality', 'site', 'company', 'acquisition_method', 'out_of_market']
+    list_filter = ['clonality', 'site', 'company', 'acquisition_method', 'out_of_market',
+                   'never_released']
     search_fields = [
         'catalogue_number', 'rrid', 'clone_id',
         'target__protein_name', 'target__gene_name',
@@ -225,7 +226,7 @@ class AntibodyAdmin(admin.ModelAdmin):
         ('Procurement', {
             'fields': (
                 'acquisition_method', 'received_date',
-                'in_kind_value', 'in_kind_currency', 'out_of_market',
+                'in_kind_value', 'in_kind_currency', 'out_of_market', 'never_released',
             )
         }),
         ('Notes', {

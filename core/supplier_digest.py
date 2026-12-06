@@ -42,6 +42,8 @@ from datetime import timedelta
 
 from django.utils import timezone
 
+from pipeline.services import availability
+
 from . import not_supportive as NS
 from . import recommendations as R
 
@@ -122,6 +124,18 @@ class Digest:
     def is_empty(self):
         return not self.results and not self.pending
 
+
+
+def _not_on_sale(row):
+    """The sheet's availability cell. Two reasons, never one word for both
+    (owner, 6 Dec 2026): a product the supplier never released was not
+    withdrawn, and a manufacturer reading "discontinued" against one would be
+    told it had taken something off sale that it never sold."""
+    if row.get('never_released'):
+        return 'never released'
+    if row.get('discontinued'):
+        return 'discontinued'
+    return ''
 
 def build(consumer, previous=None, base_url=BASE_URL):
     from .api_views import _get_supplier_company_ids
@@ -233,7 +247,8 @@ def _results(company_ids, allowed_genes, base_url):
                 'result': d['words'],
                 'sentence': d['sentence'],
                 'oga_support': d['support'],
-                'discontinued': bool(antibody.out_of_market),
+                'discontinued': availability.is_discontinued(antibody),
+                'never_released': availability.is_never_released(antibody),
                 'gene_page_url': f'{base_url}/antibodies/{gene}/' if gene else '',
                 'figure_url': NS.figure_url(figures[application], base_url),
             })
@@ -439,10 +454,10 @@ def workbook(digest, review=None):
         findings = '; '.join(f"{f['application']}: {f['sentence']}" for f in row['findings'])
         rows.append([row['gene'], row['catalogue_number'], row['rrid'], row['clone_id'],
                      row['applications_tested'], findings,
-                     'yes' if row['discontinued'] else '', row['gene_page_url'],
+                     _not_on_sale(row), row['gene_page_url'],
                      row['product_link']])
     table(ws, ['Gene', 'Catalogue number', 'RRID', 'Clone', 'Applications tested',
-               'Results', 'Marked discontinued', 'Gene page', 'Product page'],
+               'Results', 'Not on sale', 'Gene page', 'Product page'],
           rows, [12, 20, 16, 14, 12, 60, 12, 52, 40])
     for row in ws.iter_rows(min_row=5, min_col=6, max_col=6):
         for cell in row:
@@ -457,10 +472,10 @@ def workbook(digest, review=None):
         rows.append([r['gene'], r['catalogue_number'], r['rrid'], r['clone_id'],
                      r['application'], _WORDS.get(r['oga_support'], r['result']),
                      r['sentence'], r['oga_support'], flag,
-                     'yes' if r['discontinued'] else '',
+                     _not_on_sale(r),
                      r['gene_page_url'], r['figure_url']])
     table(ws, ['Gene', 'Catalogue number', 'RRID', 'Clone', 'Application', 'Result',
-               'In full', 'oga_support', 'Since last email', 'Marked discontinued',
+               'In full', 'oga_support', 'Since last email', 'Not on sale',
                'Gene page', 'Figure'],
           rows, [12, 20, 16, 14, 11, 16, 40, 16, 14, 12, 52, 60])
     for row in ws.iter_rows(min_row=2, min_col=6, max_col=6):

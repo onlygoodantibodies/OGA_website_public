@@ -43,6 +43,7 @@ from pipeline.public import (application_list,
                              gene_page_figures)
 # What a vial's clonality is, from the enum and `is_recombinant` together —
 # neither column answers it alone. See pipeline/services/clonality.py.
+from pipeline.services import availability
 from pipeline.services import clonality as clonality_svc
 # Catalogue number / RRID / clone lookup — see core/public_search.py.
 from . import public_search
@@ -976,15 +977,24 @@ def antibody_table(request, gene_name):
     # Discontinued → out_of_market. Counted before it is applied, because a
     # filter that removes rows without saying how many is indistinguishable
     # from a gene that never had them.
+    # A product the supplier never released (owner, 6 Dec 2026) is hidden by
+    # the same tick, and counted and worded apart: it was never withdrawn, so
+    # "the supplier no longer sells" would be false of it
+    # (`pipeline/services/availability.py`).
     hidden_discontinued = shown_discontinued = 0
+    hidden_never_released = shown_never_released = 0
+    has_never_released = antibodies.filter(availability.NEVER_RELEASED_Q).exists()
     if show_discontinued:
-        shown_discontinued = antibodies.filter(out_of_market=True).count()
+        shown_discontinued = antibodies.filter(availability.DISCONTINUED_Q).count()
+        shown_never_released = antibodies.filter(
+            availability.NEVER_RELEASED_Q).count()
     else:
-        hidden = Q(out_of_market=True)
-        if focus:
-            hidden &= ~Q(pk=focus["id"])
-        hidden_discontinued = antibodies.filter(hidden).count()
-        antibodies = antibodies.exclude(hidden)
+        exempt = ~Q(pk=focus["id"]) if focus else Q()
+        hidden_discontinued = antibodies.filter(
+            availability.DISCONTINUED_Q & exempt).count()
+        hidden_never_released = antibodies.filter(
+            availability.NEVER_RELEASED_Q & exempt).count()
+        antibodies = antibodies.exclude(availability.NOT_ON_SALE_Q & exempt)
 
     # ---------------------------
     # PREPARE STRUCTURED OUTPUT
@@ -1044,7 +1054,8 @@ def antibody_table(request, gene_name):
             "clone_ID": ab.clone_id or None,
             "recombinant": "Yes" if clonality_svc.is_recombinant(ab) else None,
             "product_link": ab.supplier_url or None,
-            "discontinued": ab.out_of_market,
+            "discontinued": availability.is_discontinued(ab),
+            "never_released": availability.is_never_released(ab),
         }
 
         # The verdicts, on the server. They used to be fetched by page JS from a
@@ -1247,6 +1258,9 @@ def antibody_table(request, gene_name):
         "show_discontinued": show_discontinued,
         "hidden_discontinued": hidden_discontinued,
         "shown_discontinued": shown_discontinued,
+        "hidden_never_released": hidden_never_released,
+        "shown_never_released": shown_never_released,
+        "has_never_released": has_never_released,
     })
 
 
@@ -1309,7 +1323,8 @@ def antibody_ihc(request, gene_name):
                 # OGA's own result, on HAP1 pellets, from the one reader.
                 'oga_result': verdict['sentence'],
                 'oga_tone': verdict['tone'],
-                'discontinued': bool(ab.out_of_market),
+                'discontinued': availability.is_discontinued(ab),
+                'never_released': availability.is_never_released(ab),
             })
         own_source = doi_svc.link(fig.source)
         drawn.append({
@@ -2138,7 +2153,8 @@ def embed_antibody_card(request):
         clone_ID=antibody.clone_id or None,
         recombinant='Yes' if antibody.is_recombinant else None,
         product_link=antibody.supplier_url or None,
-        discontinued=antibody.out_of_market,
+        discontinued=availability.is_discontinued(antibody),
+        never_released=availability.is_never_released(antibody),
         wb_app=antibody.wb_recommended,
         ip_app=antibody.ip_recommended,
         icc_if_app=antibody.if_recommended,

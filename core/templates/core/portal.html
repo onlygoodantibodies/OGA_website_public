@@ -1345,7 +1345,8 @@ function nsCard(r) {
     + '<span class="gene-tag">' + esc(r.gene) + '</span></div>'
     + '<div class="card-meta">' + esc([r.supplier, r.rrid ? 'RRID ' + r.rrid : '',
         r.clone_id ? 'clone ' + r.clone_id : '', r.clonality, r.host_species,
-        r.discontinued ? 'discontinued' : ''].filter(Boolean).join(' · ')) + '</div>'
+        r.discontinued ? 'discontinued' : '',
+        r.never_released ? 'never released' : ''].filter(Boolean).join(' · ')) + '</div>'
     /* Both counts, every time. "Failed all four" and "failed the only one
        anybody ran" are different statements about a product. */
     + '<div class="card-meta">' + r.applications_not_supportive + ' of '

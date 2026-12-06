@@ -37,6 +37,7 @@ from django.db.models import Max
 from pipeline.models import (Antibody as PipelineAntibody, PublicationImage,
                              Report)
 from pipeline.public import public_gene_names
+from pipeline.services import availability
 
 from . import target_confusions
 from .europepmc_annotations import supplier_payload as _supplier_payload
@@ -375,7 +376,13 @@ def build_index(aliases=None):
             record['cl'] = antibody.clone_id.strip()
         if antibody.host_species:
             record['h'] = antibody.host_species
-        if getattr(antibody, 'out_of_market', False):
+        # `d` is a withdrawal; `nr` a product never released (owner, 6 Dec
+        # 2026). Two keys, so a build that reads only `d` shows a
+        # never-released product with no availability line rather than
+        # calling it discontinued.
+        if availability.is_never_released(antibody):
+            record['nr'] = True
+        elif availability.is_discontinued(antibody):
             record['d'] = True
         if images:
             record['img'] = images

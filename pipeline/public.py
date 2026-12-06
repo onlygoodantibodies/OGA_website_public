@@ -25,6 +25,8 @@ import re
 
 from django.db.models import Exists, OuterRef
 
+from pipeline.services import availability
+
 
 def public_targets():
     """Targets the public site will show — named, with ≥1 published figure.
@@ -240,7 +242,10 @@ def public_summary(target) -> dict:
 
     return {
         "antibody_count": len(antibodies),
-        "discontinued": sum(1 for ab in antibodies if ab.out_of_market),
+        "discontinued": sum(1 for ab in antibodies
+                            if availability.is_discontinued(ab)),
+        "never_released": sum(1 for ab in antibodies
+                              if availability.is_never_released(ab)),
         "figure_count": sum(r["figures"] for r in rows),
         "applications": rows,
         "application_list": application_list(r["application"] for r in rows),

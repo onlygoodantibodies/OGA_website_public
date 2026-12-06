@@ -54,7 +54,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_safe
 
 from pipeline.models import PublicationImage
-from pipeline.services import methods_text
+from pipeline.services import availability, methods_text
 
 from . import api_throttle, recommendations as R
 from .api_views import (
@@ -93,7 +93,10 @@ from .api_views import (
 # `scope.recommendation_scope` renamed `includes_results` / `result_scope`.
 # Not additive, so a positional CSV reader's indices after `application_display`
 # move by one — the owner's decision, made knowing it.
-MANIFEST_VERSION = 7
+#
+# 8 since 6 Dec 2026 (API 3.1.0): `never_released` on every row and as the
+# last CSV column.
+MANIFEST_VERSION = 8
 
 # Default filename pattern, matching the portal's Settings panel default so a
 # consumer who set one there gets the same names from both routes.
@@ -369,7 +372,8 @@ def _rows(qs, consumer, curated_ids, include_results, attach_images=False):
             'rrid': antibody.rrid or None,
             'supplier': (company.display_name or company.name) if company else None,
             'product_link': antibody.supplier_url or None,
-            'discontinued': antibody.out_of_market,
+            'discontinued': availability.is_discontinued(antibody),
+            'never_released': availability.is_never_released(antibody),
             'gene_page_url': f'{BASE_URL}/antibodies/{target.gene_name}/',
             'added_at': image.created_at.isoformat() if image.created_at else None,
         }
@@ -438,7 +442,7 @@ CSV_COLUMNS = [
     'application', 'application_display',
     'oga_display', 'oga_qualifier',
     'product_link', 'discontinued', 'gene_page_url', 'image_id', 'added_at',
-    'oga_support', 'oga_methods_text',
+    'oga_support', 'oga_methods_text', 'never_released',
 ]
 
 

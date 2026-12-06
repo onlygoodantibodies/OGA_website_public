@@ -690,19 +690,19 @@ as data loss. The toggle is a <label> for the tick box in the filter bar —
 clicking it fires the same change event, so there is one control, not two
 that could disagree.
 {% endcomment %}
-{% if hidden_discontinued %}
+{% if hidden_discontinued or hidden_never_released %}
 <p class="oga-discontinued-note" role="status">
-  Not shown: {{ hidden_discontinued }} antibod{{ hidden_discontinued|pluralize:"y,ies" }} the supplier no longer sells. The {{ control_phrase|lower }} results still stand.
+  Not shown: {% if hidden_discontinued %}{{ hidden_discontinued }} antibod{{ hidden_discontinued|pluralize:"y,ies" }} the supplier no longer sells{% endif %}{% if hidden_discontinued and hidden_never_released %}, and {% endif %}{% if hidden_never_released %}{{ hidden_never_released }} antibod{{ hidden_never_released|pluralize:"y,ies" }} tested before release that the supplier never put on sale{% endif %}. The {{ control_phrase|lower }} results still stand.
   {% comment %}
   Deliberately no tabindex/role: a <label> cannot be operated by Enter, so
   making it look focusable would be a keyboard dead end. The real tick box in
   the filter bar above is in the tab order and does the same job.
   {% endcomment %}
-  <label for="discontinued" class="oga-discontinued-toggle">Show discontinued</label>
+  <label for="discontinued" class="oga-discontinued-toggle">{% if has_never_released %}Show discontinued and unreleased{% else %}Show discontinued{% endif %}</label>
 </p>
-{% elif shown_discontinued %}
+{% elif shown_discontinued or shown_never_released %}
 <p class="oga-discontinued-note" role="status">
-  Including {{ shown_discontinued }} antibod{{ shown_discontinued|pluralize:"y,ies" }} the supplier no longer sells, marked <strong>Discontinued</strong> below.
+  Including {% if shown_discontinued %}{{ shown_discontinued }} antibod{{ shown_discontinued|pluralize:"y,ies" }} the supplier no longer sells, marked <strong>Discontinued</strong>{% endif %}{% if shown_discontinued and shown_never_released %}, and {% endif %}{% if shown_never_released %}{{ shown_never_released }} antibod{{ shown_never_released|pluralize:"y,ies" }} the supplier never released, marked <strong>Not released</strong>{% endif %} below.
 </p>
 {% endif %}
 
@@ -773,7 +773,7 @@ that could disagree.
         <label for="discontinued" class="filter-check-label">
           <input type="checkbox" name="discontinued" value="show" id="discontinued"
                  {% if show_discontinued %}checked{% endif %}>
-          Show discontinued
+          {% if has_never_released %}Show discontinued and unreleased{% else %}Show discontinued{% endif %}
         </label>
       </div>
 
@@ -941,6 +941,12 @@ that could disagree.
             <p class="oga-ab-discontinued">
                 <strong>Discontinued</strong> — the supplier no longer sells this
                 product (checked August 2026). The results below still stand.
+            </p>
+        {% elif antibody.description.never_released %}
+            <p class="oga-ab-discontinued">
+                <strong>Not released</strong> — tested before release; the
+                supplier never put this product on sale (checked December 2026).
+                The results below still stand.
             </p>
         {% endif %}
 

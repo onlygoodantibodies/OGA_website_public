@@ -13,11 +13,12 @@ from io import StringIO
 from django.core.management import call_command
 from django.test import TestCase
 
-from pipeline.management.commands.import_supplier_survey import DEFAULT_CSV
+from pipeline.management.commands.import_supplier_survey import (
+    DECEMBER_CSV, SYSY_CSV, OCTOBER_CSV)
 from pipeline.models import Antibody, Company, Target
 
 COLUMNS = ["id", "catalogue_number", "company", "gene", "out_of_market_now",
-           "set_out_of_market", "current_supplier_url", "set_supplier_url",
+           "set_out_of_market", "set_never_released", "current_supplier_url", "set_supplier_url",
            "clear_supplier_url", "evidence", "evidence_type", "note"]
 
 
@@ -114,7 +115,7 @@ class SupplierSurveyTests(TestCase):
         self.assertIn("not a usable link", report)
 
     def test_the_committed_file_holds_back_exactly_the_three_search_misses(self):
-        with open(DEFAULT_CSV, encoding="utf-8") as fh:
+        with open(OCTOBER_CSV, encoding="utf-8") as fh:
             rows = list(csv.DictReader(fh))
         self.assertEqual(len(rows), 292)
         misses = sorted(r["id"] for r in rows
@@ -122,3 +123,107 @@ class SupplierSurveyTests(TestCase):
         self.assertEqual(misses, ["415", "4560", "4561"])
         withdrawals = [r for r in rows if r["set_out_of_market"] == "TRUE"]
         self.assertEqual(len(withdrawals), 16)
+
+    # ── 6 Dec 2026: never released, kept apart from discontinued ──────────
+
+    def test_never_released_is_written_on_a_distributor_miss(self):
+        report = self._run({"set_never_released": "TRUE",
+                            "evidence_type": "distributor_catalogue_miss"},
+                           apply=True)
+        self.assertTrue(self.ab.never_released)
+        self.assertFalse(self.ab.out_of_market)
+        self.assertIn("1 never released", report)
+
+    def test_never_released_on_a_plain_search_miss_is_held(self):
+        report = self._run({"set_never_released": "TRUE",
+                            "evidence_type": "catalogue_search_miss"},
+                           apply=True)
+        self.assertFalse(self.ab.never_released)
+        self.assertIn("not written", report)
+
+    def test_a_row_asking_for_both_flags_is_refused(self):
+        report = self._run({"set_never_released": "TRUE",
+                            "set_out_of_market": "TRUE",
+                            "evidence_type": "on_page_statement"}, apply=True)
+        self.assertFalse(self.ab.never_released)
+        self.assertFalse(self.ab.out_of_market)
+        self.assertIn("Refused", report)
+
+    def test_the_december_file_flags_what_the_owner_decided(self):
+        with open(DECEMBER_CSV, encoding="utf-8") as fh:
+            rows = list(csv.DictReader(fh))
+        self.assertEqual(len(rows), 43)
+        unreleased = sorted(int(r["id"]) for r in rows
+                            if r["set_never_released"] == "TRUE")
+        self.assertEqual(unreleased, [2053, 2054, *range(4456, 4462)])
+        self.assertTrue(all(r["set_out_of_market"] == "" for r in rows
+                            if r["set_never_released"] == "TRUE"))
+        # The three October holds are asked for again and held again.
+        misses = sorted(r["id"] for r in rows
+                        if r["evidence_type"] == "catalogue_search_miss")
+        self.assertEqual(misses, ["415", "4560", "4561"])
+        statements = sorted(r["id"] for r in rows
+                            if r["set_out_of_market"] == "TRUE"
+                            and r["evidence_type"] == "on_page_statement")
+        self.assertEqual(statements, ["2251", "2884", "404"])
+        self.assertEqual(sum(1 for r in rows if r["set_supplier_url"]), 30)
+
+
+class TheDecemberFileAgainstTheDatabaseItDescribesTests(TestCase):
+    """Every row of the committed 6 Dec file, against records holding what the
+    file says live held that day: the totals are what the owner is told to
+    expect from the dry run (PLATFORM_ROADMAP #116)."""
+
+    databases = {"pipeline_db", "academy_db"}
+
+    @classmethod
+    def setUpTestData(cls):
+        company = Company.objects.create(name="Any")
+        with open(DECEMBER_CSV, encoding="utf-8") as fh:
+            rows = list(csv.DictReader(fh))
+        for row in rows:
+            target, _ = Target.objects.get_or_create(
+                gene_name=row["gene"], defaults={"protein_name": row["gene"]})
+            Antibody.objects.create(
+                pk=int(row["id"]), target=target, company=company,
+                catalogue_number=row["catalogue_number"],
+                out_of_market=row["out_of_market_now"] == "TRUE",
+                supplier_url=row["current_supplier_url"])
+
+    def test_the_dry_run_totals(self):
+        out = StringIO()
+        call_command("import_supplier_survey", DECEMBER_CSV, stdout=out)
+        report = out.getvalue()
+        self.assertIn("Ready: 3 discontinued, 8 never released, 0 back on sale, "
+                      "30 link(s) added, 0 replaced, 0 removed, "
+                      "on 40 antibody(ies)", report)
+        self.assertNotIn("Refused", report)
+        for held in ("P1G12", "100 000m", "100 000p"):
+            self.assertIn(held, report)
+
+
+class TheSynapticSystemsFileTests(TestCase):
+    """4560 and 4561 are never released on the lab's own record (owner,
+    6 Dec 2026): the file writes that flag and nothing else. The file is kept
+    out of the public copy, where this skips."""
+
+    databases = {"pipeline_db", "academy_db"}
+
+    @classmethod
+    def setUpTestData(cls):
+        company = Company.objects.create(name="Synaptic Systems")
+        target = Target.objects.create(gene_name="NR4A2", protein_name="NURR1")
+        for pk, cat in ((4560, "100 000m"), (4561, "100 000p")):
+            Antibody.objects.create(pk=pk, target=target, company=company,
+                                    catalogue_number=cat)
+
+    def test_both_are_marked_never_released_and_not_discontinued(self):
+        from OGA_website.public_snapshot import REASON, withheld
+        if withheld(SYSY_CSV):
+            self.skipTest(REASON)
+        out = StringIO()
+        call_command("import_supplier_survey", SYSY_CSV, "--apply", stdout=out)
+        self.assertIn("Applied: 0 discontinued, 2 never released", out.getvalue())
+        for ab in Antibody.objects.filter(pk__in=(4560, 4561)):
+            self.assertTrue(ab.never_released)
+            self.assertFalse(ab.out_of_market)

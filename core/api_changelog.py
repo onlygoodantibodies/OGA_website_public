@@ -63,6 +63,26 @@ WB_THREE_RESULTS_RELEASE = {
 
 _RELEASED = [
     {
+        "version": "3.1.0",
+        "date": "2026-12-06",
+        "summary": "never_released: a product tested before release that "
+                   "the supplier never put on sale, told apart from a "
+                   "discontinued one.",
+        "changes": [
+            {"kind": "added", "where": "/antibodies/, /gene-detail/ "
+                                       "metadata.never_released; /manifest/ "
+                                       "(JSON and CSV), /not-supportive/ "
+                                       "never_released",
+             "what": "A boolean. True where the product was characterised "
+                     "before release and the supplier never sold it. Not a "
+                     "withdrawal, so discontinued stays false on those rows. "
+                     "In the manifest CSV it is the last column; "
+                     "manifest_version is 8.",
+             "action": "If you use discontinued to mean \"cannot be "
+                       "bought\", read never_released as well."},
+        ],
+    },
+    {
         "version": "3.0.0",
         "date": "2026-12-05",
         "summary": "No field, parameter, value or column says \"recommend\" "

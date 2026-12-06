@@ -330,7 +330,11 @@ class TheManifestCarriesTheMethodsTests(_Figures):
         self.assertEqual(by_cat["ab111"]["oga_methods_text"],
                          M.for_antibodies([self.ab1])[self.ab1.pk]["WB"]["text"])
         self.assertEqual(by_cat["ab444"]["oga_methods_text"], "")  # not supportive
-        self.assertEqual(api_manifest.CSV_COLUMNS[-1], "oga_methods_text")
+        # Appended at 2.5.0 and never moved: a later column (never_released,
+        # 3.1.0) goes after it, so a positional reader's index still holds.
+        cols = api_manifest.CSV_COLUMNS
+        self.assertEqual(cols.index("oga_methods_text"),
+                         cols.index("oga_support") + 1)
 
 
 class SessionsFromTheReportsTests(TestCase):

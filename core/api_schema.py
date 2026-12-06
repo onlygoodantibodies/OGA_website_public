@@ -296,6 +296,11 @@ def _schemas():
                                                'compatibility.'},
                 'product_link': {'type': ['string', 'null'], 'format': 'uri'},
                 'discontinued': {'type': 'boolean'},
+                'never_released': {
+                    'type': 'boolean',
+                    'description': 'Tested before release; the supplier never '
+                                   'put it on sale. Not a withdrawal, so '
+                                   'discontinued stays false. Since 3.1.0.'},
             },
         },
 
@@ -419,6 +424,9 @@ def _schemas():
                 'supplier': {'type': ['string', 'null']},
                 'product_link': {'type': ['string', 'null'], 'format': 'uri'},
                 'discontinued': {'type': 'boolean'},
+                'never_released': {'type': 'boolean',
+                                   'description': 'Since 3.1.0; see the '
+                                                  'antibody description.'},
                 'gene_page_url': {'type': 'string', 'format': 'uri'},
                 'added_at': {'type': ['string', 'null'], 'format': 'date-time'},
             },

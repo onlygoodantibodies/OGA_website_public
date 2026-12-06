@@ -339,7 +339,7 @@ curl -s -H "X-API-Key: YOUR_API_KEY_HERE" \
 
 ```json
 {
-  "manifest_version": 7,
+  "manifest_version": 8,
   "generated_at": "2026-08-05T14:52:15.005985+00:00",
   "dataset_version": "e91d64dd2bff512cf0ede397aa40c0c58d4554451126641eec504ce0a18bf248",
   "consumer": "Abcam",
@@ -368,6 +368,7 @@ curl -s -H "X-API-Key: YOUR_API_KEY_HERE" \
       "supplier": "Abcam",
       "product_link": "https://www.abcam.com/ab254222",
       "discontinued": false,
+      "never_released": false,
       "gene_page_url": "https://onlygoodantibodies.co.uk/antibodies/ACE/",
       "added_at": "2026-08-05T14:52:14.964314+00:00",
       "oga_support": "limited_support",
@@ -490,8 +491,8 @@ curl -s -H "X-API-Key: YOUR_API_KEY_HERE" \
 ```
 
 ```csv
-url,filename,gene,catalogue_number,rrid,supplier,application,application_display,oga_display,oga_qualifier,product_link,discontinued,gene_page_url,image_id,added_at,oga_support,oga_methods_text
-https://onlygoodantibodies.co.uk/media/publication_images/2026/ab254222_WB.png,ACE_ab254222_WB.png,ACE,ab254222,AB_3073965,Abcam,WB,Western Blot,Supportive,selective,https://www.abcam.com/ab254222,False,https://onlygoodantibodies.co.uk/antibodies/ACE/,1,2026-08-05T14:52:33.547850+00:00,supportive,
+url,filename,gene,catalogue_number,rrid,supplier,application,application_display,oga_display,oga_qualifier,product_link,discontinued,gene_page_url,image_id,added_at,oga_support,oga_methods_text,never_released
+https://onlygoodantibodies.co.uk/media/publication_images/2026/ab254222_WB.png,ACE_ab254222_WB.png,ACE,ab254222,AB_3073965,Abcam,WB,Western Blot,Supportive,selective,https://www.abcam.com/ab254222,False,https://onlygoodantibodies.co.uk/antibodies/ACE/,1,2026-08-05T14:52:33.547850+00:00,supportive,,False
 ```
 
 ### What a result says, in three columns
@@ -606,7 +607,8 @@ curl -s -H "X-API-Key: YOUR_API_KEY_HERE" \
         "clone_id": "EPR22291-247",
         "recombinant": "Yes",
         "product_link": "https://www.abcam.com/ab254222",
-        "discontinued": false
+        "discontinued": false,
+        "never_released": false
       },
       "oga_support": {
         "WB": "supportive",
@@ -1386,6 +1388,17 @@ until something actually changes.
 
 The version in `openapi.json` (`info.version`) is this API's, not the site's.
 It is **not** the `v1` in the URL — that is the path and has not moved.
+
+### 3.1.0 — 6 December 2026
+
+**Added: `never_released`**, a boolean beside `discontinued` on every
+antibody in `/antibodies/` and `/gene-detail/` (`metadata.never_released`),
+on every `/manifest/` row (the last CSV column, so no other column moves;
+`manifest_version` is 8) and on `/not-supportive/` findings. It is `true`
+for a product characterised before release that the supplier never put on
+sale. That is not a withdrawal, so `discontinued` stays `false` on those
+rows, and a client that treated `discontinued` as "cannot be bought" should
+read both. Nothing that was `true` before changes.
 
 ### 3.0.0 — 5 December 2026
 

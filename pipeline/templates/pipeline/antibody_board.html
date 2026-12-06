@@ -321,6 +321,7 @@
         <button type="button" class="delete-row block mt-1 text-xs text-gray-300 hover:text-red-700"
                 data-id="${r.id}" title="Delete this antibody">Delete</button>` : ''}
         ${r.out_of_market ? `<span class="block mt-1">${pill('out of market', 'warn')}</span>` : ''}
+        ${r.never_released ? `<span class="block mt-1">${pill('never released', 'warn')}</span>` : ''}
       </td>
       <td class="px-3 py-2 text-gray-600">${esc(r.company)}</td>
       ${/* The gene name goes to the gene's page — everything recorded for it in

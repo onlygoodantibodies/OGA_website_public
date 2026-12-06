@@ -128,7 +128,7 @@ own words; OGA's result sits in its own column, from the one verdict reader.
         <tr>
           <td>
             {% if ab.gene_page_url %}<a href="{{ ab.gene_page_url }}">{{ ab.catalogue }}</a>{% else %}{{ ab.catalogue }}{% endif %}
-            {% if ab.discontinued %}<br><span class="ihc-discontinued">Discontinued by the supplier</span>{% endif %}
+            {% if ab.discontinued %}<br><span class="ihc-discontinued">Discontinued by the supplier</span>{% elif ab.never_released %}<br><span class="ihc-discontinued">Not released by the supplier</span>{% endif %}
           </td>
           <td>{{ ab.supplier|default:"—" }}</td>
           <td class="ihc-optional">{{ ab.host|default:"—" }}</td>

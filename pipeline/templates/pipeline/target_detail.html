@@ -75,6 +75,9 @@
           {% if public_summary.discontinued %}
             {{ public_summary.discontinued }} {{ public_summary.discontinued|pluralize:"is,are" }} discontinued and hidden on the public page unless a reader ticks <em>Show discontinued</em>.
           {% endif %}
+          {% if public_summary.never_released %}
+            {{ public_summary.never_released }} {{ public_summary.never_released|pluralize:"was,were" }} never released by the supplier and {{ public_summary.never_released|pluralize:"is,are" }} hidden the same way.
+          {% endif %}
         </p>
       </div>
       <a href="{{ public_url }}" target="_blank" rel="noopener"
