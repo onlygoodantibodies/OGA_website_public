@@ -64,6 +64,13 @@ class TheSwitchOnTests(SimpleTestCase):
         # "Not tested" everywhere once go-live clears them.
         self.assertIn('outcomes__application_type', str(R.curated_q()))
 
+    def test_the_gene_gate_needs_a_western_blot_at_the_middle_result_or_better(self):
+        # Owner, 5 Dec 2026: Other bands present (detects yes) counts;
+        # Not supportive (detects no) does not.
+        gate = str(R.curated_q())
+        self.assertIn("'outcomes__detects', 'yes'", gate)
+        self.assertNotIn('outcomes__detects__in', gate)
+
     def test_care_sentence_matches_the_check_page(self):
         from pipeline.services.wb_levels import CARE
         self.assertEqual(R.OTHER_BANDS_CARE, CARE)
@@ -127,3 +134,26 @@ class TheAnnouncementIsScheduledTests(SimpleTestCase):
         with mock.patch.dict(os.environ, {'WB_ANNOUNCEMENT_ON': '2026-12-07'}):
             self.assertIs(announcement_due(now), False)
             self.assertIs(announcement_due(now + datetime.timedelta(days=1)), True)
+
+
+@override_settings(OGA_WB_THREE_RESULTS=True)
+class WhichGenesCountTests(TestCase):
+    """A gene counts once it has a western blot antibody at the middle result
+    or better (owner, 5 Dec 2026) — read against real rows, since the gate is a
+    join and a ``str(Q)`` check cannot see it match."""
+    databases = {'pipeline_db'}
+
+    def _gene(self, name, detects):
+        from pipeline.models import Antibody, AntibodyOutcome, Target
+        target = Target.objects.using('pipeline_db').create(gene_name=name)
+        ab = Antibody.objects.using('pipeline_db').create(
+            target=target, catalogue_number=f'{name}-1')
+        AntibodyOutcome.objects.using('pipeline_db').create(
+            antibody=ab, application_type='WB', detects=detects)
+        return target
+
+    def test_other_bands_present_counts_and_not_supportive_does_not(self):
+        middle = self._gene('MIDDLE', 'yes')        # Other bands present
+        none = self._gene('NONE', 'no')             # Not supportive
+        counted = R.curated_gene_ids([middle.pk, none.pk])
+        self.assertEqual(counted, {middle.pk})

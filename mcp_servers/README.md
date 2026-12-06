@@ -89,8 +89,8 @@ The tools serialise through the same code the public API uses
 (`core/api_views.py::_serialise_antibody`, via `common/portal.py`) over the ORM,
 bounded to public rows by the identical `publication_images__isnull=False` filter
 the API applies. Each antibody also carries a controlled-vocabulary verdict per
-application — `recommended` / `not_recommended` (tested with KO controls, didn't
-meet the bar) / `not_tested` — with the consensus-protocol DOI it was assessed
+application — `supportive` / `limited_support` / `not_supportive` (tested with
+KO controls, not supported) / `not_tested` — with the consensus-protocol DOI it was assessed
 under, and a lookup that finds nothing returns `in_dataset: false` (so "not in the
 dataset" is never confused with a verdict).
 
@@ -212,8 +212,8 @@ Prove the servers work over the protocol, then connect them as tools.
    `db_pipeline.sqlite3` — safe for testing. Point it at production only after
    running `roles.sql` and setting the role DSN (see the checklist below).
 
-3. **Try it.** Ask the assistant things like *"which SNCA antibodies aren't
-   recommended for WB, and why?"* or *"is this paper's antibody in the OGA
+3. **Try it.** Ask the assistant things like *"which SNCA antibodies have
+   no supportive WB data, and why?"* or *"is this paper's antibody in the OGA
    dataset?"*.
 
 ---

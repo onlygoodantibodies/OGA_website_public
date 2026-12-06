@@ -77,6 +77,19 @@ class TheIndexCarriesTheCaveatTests(TestCase):
         # And not in both, which is the same caveat twice on a 330px card.
         self.assertNotIn("consensus protocols", R.SCOPE_SHORT.lower())
 
+    def test_the_cards_fallback_is_the_short_form_word_for_word(self):
+        """`card.js::SCOPE_FALLBACK` draws until an index has been fetched,
+        and is meant to be the same words — a card that said something weaker
+        (or older) until the next refresh is the drift the served copy exists
+        to stop. It was reworded on 5 Dec 2026 to say the data is
+        characterisation, not validation; this keeps the two together."""
+        card = (Path(__file__).resolve().parent.parent / "browser-extension"
+                / "src" / "card.js").read_text()
+        match = re.search(r'const SCOPE_FALLBACK =\s*"([^"]*)"', card)
+        self.assertIsNotNone(match)
+        self.assertEqual(match.group(1), R.SCOPE_SHORT)
+        self.assertIn("not validation", R.SCOPE_SHORT)
+
     def test_the_index_ships_the_per_application_caveat(self):
         """Keyed the way the card keys its tabs, not the way the database does.
 

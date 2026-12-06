@@ -1687,6 +1687,17 @@ def build(artefact, index, provider, cache, email=None, limit=0, delay=DELAY_SEC
             failures += 1
             say(f"  batch failed ({exc}); continuing")
             continue
+        # Europe PMC drops some ids from an OR-joined query that it answers one
+        # at a time: five PubMed ids asked together returned none, and each
+        # alone returned its record (5 Dec 2026, 451 of 750 papers "not in
+        # Europe PMC"). So an id a batch leaves out is asked once on its own.
+        if len(batch) > 1:
+            for pmid in [p for p in batch if p not in found]:
+                try:
+                    found.update(_retrying(lambda: search([pmid], email), sleep))
+                except NETWORK_ERRORS:
+                    pass
+                sleep(delay)
         for pmid in batch:
             # A paper Europe PMC did not return at all is recorded as such, so
             # the next run does not ask again; there is nothing to anchor to.
@@ -1957,6 +1968,7 @@ def write_files(rows, out_dir, stem):
 #: browser, which Europe PMC gives out with the credentials.
 STORAGE_ENDPOINT = "annotations.europepmc.org"
 SUBMISSIONS_BUCKET = "submissions"
+STORAGE_REGION = "us-east-1"
 RESULTS_BUCKET = "results"
 CREDENTIAL_VARS = ("EUROPEPMC_STORAGE_USER", "EUROPEPMC_STORAGE_PASSWORD")
 ENDPOINT_VAR = "EUROPEPMC_STORAGE_ENDPOINT"
@@ -1994,7 +2006,11 @@ def storage_client(environ=None, driver=None):
                 "the storage driver is not installed: pip install minio. "
                 "Nothing was sent.") from None
     endpoint, secure = storage_endpoint(environ.get(ENDPOINT_VAR) or STORAGE_ENDPOINT)
-    return driver(endpoint, access_key=user, secret_key=password, secure=secure)
+    # The region is named so the driver never asks the bucket for it: that
+    # query is a GET the edge sometimes answers with a Cloudflare challenge,
+    # where the upload itself is let through (5 Dec 2026). MinIO's default.
+    return driver(endpoint, access_key=user, secret_key=password, secure=secure,
+                  region=STORAGE_REGION)
 
 
 def storage_endpoint(value):

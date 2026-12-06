@@ -704,13 +704,14 @@ that axis, and it qualifies a supportive result as readily as a negative one.
 
 {limited_note}
 
-`oga_recommendation` is the older enum -- `recommended`, `not_recommended` or
-`not_tested`. It is unchanged and will stay that way, so anything switching on
-it keeps working. What it cannot say is which of the two negatives a row is:
-`limited_support` and `not_supportive` both appear there as `not_recommended`,
-and the first is one the bench saw do what the application is for. That is what
-`oga_support` is for, and it is the last column rather than the third so that
-existing column positions do not move.
+The data describes how each antibody performed under consensus conditions. It
+is not validation, and it cannot be used to recommend an antibody directly --
+least of all for another application, condition or sample. Use it to support
+a decision or to put your own data in context.
+
+Archives built before 5 December 2026 (API 3.0.0) had an `oga_recommendation`
+column between `application_display` and `oga_display`. It was removed:
+`oga_support` carries the same result and tells the two negatives apart.
 
 Staying up to date
 ------------------

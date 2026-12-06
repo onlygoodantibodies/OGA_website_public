@@ -188,11 +188,18 @@ def _gene_jsonld(request, target, published_total, report_link):
         # rather than as three sentences — R.MEANINGS spells them out for a
         # person, and repeating that paragraph four times in one block is
         # padding a machine has to read past.
+        #
+        # A *result*, in the four-rung vocabulary (owner, 5 Dec 2026: OGA
+        # characterises antibodies and does not recommend them). It was
+        # "Western blot recommendation", one of recommended / not_recommended
+        # / not_tested — the one place a search engine was still told the
+        # data is advice. `published_support_values` adds the western blot's
+        # middle result only once that is live.
         'variableMeasured': [
             {'@type': 'PropertyValue',
-             'name': f'{_APP_TECHNIQUE[app]} recommendation',
+             'name': f'{_APP_TECHNIQUE[app]} result',
              'description': 'One of: ' + ', '.join(
-                 (R.RECOMMENDED, R.NOT_RECOMMENDED, R.NOT_TESTED))}
+                 R.published_support_values())}
             for app in R.APPLICATIONS
         ],
     }
@@ -687,13 +694,27 @@ def api_reference(request):
 
     return render(request, 'core/api_reference.html', {
         'body': markdown.markdown(
-            unreleased_sections(text),
+            scope_note_from_constant(unreleased_sections(text)),
             extensions=['fenced_code', 'tables', 'toc']),
         'error': None,
     })
 
 
 _WB3 = re.compile(r'<!-- wb3:(on|off) -->\n?(.*?)<!-- /wb3:\1 -->\n?', re.S)
+
+_SCOPE_NOTE_BLOCK = re.compile(r'<!-- scope_note -->.*?<!-- /scope_note -->',
+                               re.S)
+
+
+def scope_note_from_constant(text):
+    """API.md's copy of the scope sentence, replaced by ``R.SCOPE_NOTE``.
+
+    The file keeps the words between ``<!-- scope_note -->`` markers so it
+    still reads on GitHub; the page draws the constant the API sends as
+    ``result_scope``, so a rewording of the note reaches the page without
+    anybody remembering this file (5 Dec 2026).
+    """
+    return _SCOPE_NOTE_BLOCK.sub(lambda m: R.SCOPE_NOTE, text)
 
 
 def unreleased_sections(text):

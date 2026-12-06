@@ -93,7 +93,6 @@ CSV_COLUMNS = (
     'qualifier',
     'sentence',
     'oga_support',
-    'oga_recommendation',
     'applications_tested',
     'applications_not_supportive',
     'clone_id',
@@ -254,14 +253,10 @@ def _finding(application, described, figure, base_url):
         # on prose. `oga_support` is the same fact in a value they can filter
         # on, and it is the same string the feed and the manifest now carry.
         'oga_support': described['support'],
-        # The legacy controlled value, under the name the rest of this API
-        # gives it. Kept: both negative rungs report `not_recommended` here,
-        # which is exactly why the column above exists.
-        # **Not** `verdict`: that word was removed from the public contract on
-        # 7 Aug 2026 as the wrong one — these are recommendations from testing
-        # under the consensus protocols, not settled judgements about a product
-        # — and `core/tests_data_access.py` keeps it out of the reference.
-        'oga_recommendation': described['verdict'],
+        # The legacy `oga_recommendation` (recommended / not_recommended) sat
+        # here until API 3.0.0 and was removed with it (owner, 5 Dec 2026: OGA
+        # does not recommend antibodies). It reported both negative rungs as
+        # one value, which is exactly why `oga_support` exists.
         'tone': described['tone'],
         'figure_url': figure_url(figure, base_url),
     }
@@ -301,10 +296,7 @@ def _applications(findings):
             'finding': R.UNTESTED_WORDS,
             'qualifier': '',
             'sentence': '',
-            # The one rung both vocabularies spell identically, so this is the
-            # same string twice rather than a mapping.
             'oga_support': R.NOT_TESTED,
-            'oga_recommendation': R.NOT_TESTED,
             'tone': '',
             'figure_url': '',
             'tested': False,

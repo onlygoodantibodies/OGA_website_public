@@ -70,40 +70,33 @@ def test_unpublished_not_recommended_hidden():
 # session rows that disagreed with the published verdict.
 
 #: Everything ``core.api_views._serialise_antibody`` returns — the public contract.
-_PUBLIC_KEYS = {"antibody_name", "gene", "gene_has_recommendations", "gene_page_url",
-                "created_at", "metadata", "recommendations",
-                "oga_recommendations", "oga_support", "oga_qualifiers",
-                "oga_display", "verdicts", "experiments", "embed_urls"}
-# `oga_recommendations` (see core/recommendations.py) is the three-valued form of
-# `recommendations`, derived from the same public flags plus whether a figure was
-# published: a bare False cannot say whether an antibody was tested and not
-# recommended or never tested at all. `verdicts` is its deprecated alias — the
-# name this API first shipped under, and the wrong word, since these are
-# recommendations from testing under the consensus protocols in one cell line
-# rather than verdicts on a product. Both are public data, so both belong in this
-# set — and this test is what makes adding a key a decision rather than an
-# accident.
-# `oga_qualifiers` is the same call: `_serialise_antibody` has returned it since
-# the qualified pill shipped, so it is already on the public API and the portal's
-# own script reads it (`core/tests_portal_script.py`). It is derived from
-# `oga_recommendations` plus the public capability axes and holds a sentence per
-# application, never a session row. Naming it here is the decision this test asks
-# for; it went in without one, which is why the job was red. It shipped as
-# `oga_caveats` and was renamed the day after: the clause belongs on a supportive
-# verdict too, and "caveat" is the wrong word for "strongly selective".
-# `oga_display` is the same call once more: the site's own words, sentence and
-# colour for each verdict, all derived from `oga_recommendations` plus the
-# public capability axes and every one of them already printed on a public gene
-# page. It is additive — the four keys above are untouched — so a consumer
-# switching on the controlled values is unaffected.
-# `oga_support` is the same call once more, and the one that closes the gap the
-# three keys above left open: the four-rung result as a controlled value, so a
-# caller can switch on the middle rung instead of re-deriving it from
-# `oga_recommendations` plus a qualifier. Public by construction — it is exactly
-# what every gene page prints, and `core/api_views._serialise_antibody` returns
-# it on the open feed. Additive: nothing above it moved.
+_PUBLIC_KEYS = {"antibody_name", "gene", "gene_is_characterised",
+                "gene_page_url", "created_at", "metadata", "oga_support",
+                "oga_qualifiers", "oga_display", "experiments", "embed_urls"}
+# `oga_support` is the result per application as a controlled value;
+# `oga_display` the site's own words, sentence and colour for it, and
+# `oga_qualifiers` the clause alone — all derived from the public flags, the
+# published figures and the public capability axes, and every one already
+# printed on a public gene page. This set is what makes adding a key a decision
+# rather than an accident.
+#
+# The API's `recommendations`, `oga_recommendations` (and before them
+# `verdicts`) are gone from the API itself since 3.0.0 (owner, 5 Dec 2026: OGA
+# characterises antibodies, it does not recommend them), and
+# `gene_has_recommendations` is `gene_is_characterised` — whether OGA has set
+# results for the gene, which it can have with no supportive result.
 #: What this connector adds on top, all derived from public fields only.
 _ADDED_KEYS = {"assessment", "summary", "provenance", "reports"}
+#: Keys that must never reach a reply: the API removed them in 3.0.0, and a
+#: model repeats the words its reply hands it.
+_DROPPED_KEYS = {"recommendations", "oga_recommendations", "verdicts",
+                 "gene_has_recommendations"}
+
+
+def test_the_recommendation_worded_keys_are_not_passed_on():
+    rows, _ = portal.antibody_validation(catalogue="2642")
+    assert _DROPPED_KEYS & set(rows[0]) == set()
+    assert rows[0]["oga_support"]
 
 
 def test_no_pipeline_session_results_are_surfaced():
@@ -125,7 +118,7 @@ def test_payload_carries_nothing_beyond_public_data_plus_our_layer():
 def test_assessment_states_which_public_signals_it_rests_on():
     rows, _ = portal.antibody_validation(catalogue="2642")
     for app, a in rows[0]["assessment"].items():
-        assert set(a["tested_from"]) <= {"recommendation_flag", "published_figure",
+        assert set(a["tested_from"]) <= {"supportive_flag", "published_figure",
                                          "gene_curated"}
         # tested must never be asserted without a public signal behind it
         assert a["tested"] is bool(a["tested_from"])
@@ -155,9 +148,9 @@ def test_uncurated_gene_reports_not_tested_not_failed():
     rows, _ = portal.antibody_validation(catalogue="ab171939")
     ab = rows[0]
     assert ab["gene"] == "QPRT"
-    assert ab["gene_has_recommendations"] is False
+    assert ab["gene_is_characterised"] is False
     for app, a in ab["assessment"].items():
-        assert a["status"] == "not_tested", app
+        assert a["support"] == "not_tested", app
         assert a["tested"] is False
         assert a["tested_from"] == []
     assert "not recommended" not in ab["summary"].lower()
@@ -166,7 +159,7 @@ def test_uncurated_gene_reports_not_tested_not_failed():
 def test_curated_gene_without_a_flag_is_a_real_negative():
     rows, _ = portal.antibody_validation(catalogue="2642")     # SNCA is curated
     wb = rows[0]["assessment"]["WB"]
-    assert wb["status"] == "not_recommended"
+    assert wb["support"] in ("limited_support", "not_supportive")
     assert set(wb["tested_from"]) == {"published_figure", "gene_curated"}
 
 
@@ -176,7 +169,7 @@ def test_no_verdict_source_is_claimed_when_no_verdict_was_reached():
     for catalogue in ("2642", "ab212184", "ab171939"):
         rows, _ = portal.antibody_validation(catalogue=catalogue)
         for app, a in rows[0]["assessment"].items():
-            if a["status"] == "not_tested":
+            if a["support"] == "not_tested":
                 assert "verdict_source" not in a, f"{catalogue} {app}"
             else:
                 assert a["verdict_source"]

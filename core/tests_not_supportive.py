@@ -190,7 +190,9 @@ class TheTwoRungsStayToldApartTests(TestCase):
     def test_limited_support_is_named_as_limited_support(self):
         finding = self._finding("ab-limited")
         self.assertEqual(finding["finding"], R.LIMITED_WORDS)
-        self.assertEqual(finding["oga_recommendation"], R.NOT_RECOMMENDED)
+        self.assertEqual(finding["oga_support"], R.LIMITED_SUPPORT)
+        # Removed in API 3.0.0: no column says "recommend".
+        self.assertNotIn("oga_recommendation", finding)
         self.assertIn("detects the target", finding["sentence"])
 
     def test_nothing_on_target_is_named_not_supportive(self):
@@ -397,7 +399,7 @@ class TheStripShowsAllFourApplicationsTests(TestCase):
                 entry = strip[application]
                 self.assertFalse(entry["tested"])
                 self.assertEqual(entry["finding"], R.UNTESTED_WORDS)
-                self.assertEqual(entry["oga_recommendation"], R.NOT_TESTED)
+                self.assertEqual(entry["oga_support"], R.NOT_TESTED)
                 self.assertEqual(entry["figure_url"], "")
                 # No tone means no colour: it is drawn grey, never red.
                 self.assertEqual(entry["tone"], "")
@@ -408,7 +410,9 @@ class TheStripShowsAllFourApplicationsTests(TestCase):
             with self.subTest(application=application):
                 entry = strip[application]
                 self.assertTrue(entry["tested"])
-                self.assertEqual(entry["oga_recommendation"], R.NOT_RECOMMENDED)
+                self.assertIn(entry["oga_support"],
+                              (R.LIMITED_SUPPORT, R.NOT_SUPPORTIVE,
+                               R.OTHER_BANDS))
                 self.assertTrue(entry["figure_url"])
 
     def test_no_row_in_this_list_ever_carries_a_supportive_application(self):
@@ -416,7 +420,7 @@ class TheStripShowsAllFourApplicationsTests(TestCase):
         for include in (False, True):
             for row in NS.rows(include_limited=include):
                 for entry in row["applications"]:
-                    self.assertNotEqual(entry["oga_recommendation"], R.RECOMMENDED)
+                    self.assertNotEqual(entry["oga_support"], R.SUPPORTIVE)
 
     def test_every_published_figure_the_antibody_has_is_on_the_strip(self):
         """What the withdrawn PDF could not promise, the page can.

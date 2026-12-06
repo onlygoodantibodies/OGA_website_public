@@ -20,19 +20,70 @@ def _ab(identifier, target=None, role="primary", **kw):
 
 # ── resolution ───────────────────────────────────────────────────────────────
 
-def test_recommended_antibody_resolves_with_per_application_verdict():
+def test_supportive_antibody_resolves_with_per_application_result():
     res = portal.check_manuscript(reagents=[_ab("ab212184", "SNCA")])
-    hit = res["antibody_hits"]["recommended"][0]
+    hit = res["antibody_hits"]["supportive"][0]
     assert hit["identifier"] == "ab212184"
     assert hit["gene"] == "SNCA"
-    # verdicts are per application, never a single overall grade
-    assert isinstance(hit["applications"], dict)
-    assert set(hit["applications"]) & {"WB", "IP", "IF", "FC"}
+    # results are per application, never a single overall grade
+    assert isinstance(hit["results"], dict)
+    assert set(hit["results"]) & {"WB", "IP", "IF", "FC"}
 
 
-def test_not_recommended_antibody():
+def test_not_supportive_antibody():
     res = portal.check_manuscript(reagents=[_ab("2642", "SNCA")])
-    assert {h["identifier"] for h in res["antibody_hits"]["not_recommended"]} == {"2642"}
+    assert {h["identifier"] for h in res["antibody_hits"]["not_supportive"]} == {"2642"}
+
+
+# ── no "recommended" anywhere in a reply (owner, 5 Dec 2026) ─────────────────
+# OGA characterises antibodies; it does not recommend them. A model repeats the
+# words its reply hands it — Gemini wrote "recommended under consensus
+# protocol" in the paper's video off a `status: recommended` key — so no key
+# and no value this connector returns may carry the word.
+
+def _words_in(obj):
+    if isinstance(obj, dict):
+        for k, v in obj.items():
+            yield str(k)
+            yield from _words_in(v)
+    elif isinstance(obj, (list, tuple)):
+        for v in obj:
+            yield from _words_in(v)
+    elif isinstance(obj, str):
+        yield obj
+
+
+def _no_recommend_word(reply):
+    found = [w for w in _words_in(reply)
+             # the instruction telling the model NOT to use the word is fine
+             if "recommend" in w.lower() and "never describe" not in w.lower()
+             and "never as 'not recommended'" not in w.lower()]
+    assert found == [], found
+
+
+def test_no_reply_field_says_recommended():
+    reagents = [_ab("ab212184", "SNCA", applications=["WB"]),
+                _ab("2642", "SNCA", applications=["WB"]),
+                _ab("ZZ99999", "SNCA")]
+    _no_recommend_word(portal.check_manuscript(reagents=reagents, genes=["SNCA"]))
+    _no_recommend_word(portal.scan_controls(reagents=reagents))
+    _no_recommend_word(portal.gene_detail("SNCA"))
+    _no_recommend_word(portal.antibody_validation(gene="SNCA"))
+
+
+def test_an_antibody_is_grouped_by_the_result_for_what_the_paper_used_it_for():
+    """sc-126's case: supportive for one application, something else for the
+    one the paper actually ran. Grouped on any application it was filed as
+    "recommended"; grouped on the paper's own use it is that use's result."""
+    scoped = portal.check_manuscript(
+        reagents=[_ab("ab212184", "SNCA", applications=["FC"])])
+    hit = scoped["antibody_hits"]["not_tested"][0]
+    assert hit["grouped_on"] == ["FC"]
+    assert hit["results"]["WB"] == "supportive"       # still carried, per app
+    mixed = portal.check_manuscript(
+        reagents=[_ab("ab212184", "SNCA", applications=["WB", "FC"])])
+    assert mixed["antibody_hits"]["mixed_results"][0]["identifier"] == "ab212184"
+    assert mixed["counts"]["mixed_results"] == 1
 
 
 def test_absent_antibody_listed_not_in_dataset_not_as_validated():
@@ -300,7 +351,7 @@ def test_truncation_flag_when_capped():
 
 def test_empty_call_is_safe():
     res = portal.check_manuscript(reagents=[])
-    assert res["counts"]["recommended"] == 0
+    assert res["counts"]["supportive"] == 0
     assert res["not_in_dataset"] == []
 
 
@@ -374,7 +425,7 @@ def test_untested_reagent_gets_its_target_gene_page_and_alternative_count():
     assert entry["gene"] == "SNCA"
     assert entry["gene_page_url"].endswith("/antibodies/SNCA/")
     assert entry["target_is_characterised"] is True
-    assert entry["recommended_alternatives"] >= 1
+    assert entry["supportive_alternatives"] >= 1
 
 
 def test_alternatives_are_listed_once_per_gene_not_per_reagent():
@@ -383,7 +434,7 @@ def test_alternatives_are_listed_once_per_gene_not_per_reagent():
     alts = res["characterised_alternatives"]
     assert list(alts) == ["SNCA"]
     a = alts["SNCA"][0]
-    assert a["antibody"] and a["supplier"] and a["recommended_for"]
+    assert a["antibody"] and a["supplier"] and a["supportive_for"]
     # only genuinely recommended antibodies are offered as alternatives
     assert "2642" not in {x["antibody"] for x in alts["SNCA"]}
 
@@ -401,7 +452,7 @@ def test_uncurated_target_offers_no_alternatives():
     res = portal.check_manuscript(reagents=[_ab("ZZ-UNTESTED-3", "QPRT")])
     entry = res["not_in_dataset"][0]
     assert entry["target_is_characterised"] is False
-    assert entry["recommended_alternatives"] == 0
+    assert entry["supportive_alternatives"] == 0
     assert res["characterised_alternatives"] == {}
 
 
@@ -425,7 +476,7 @@ def _alt_entry(target, genes=("SQSTM1",), **kw):
 def test_gene_in_parentheses_resolves():
     _, entry = _alt_entry("p62 (SQSTM1)")
     assert entry["gene"] == "SQSTM1"
-    assert entry["recommended_alternatives"] >= 1
+    assert entry["supportive_alternatives"] >= 1
 
 
 def test_slash_separated_names_resolve():
@@ -515,7 +566,7 @@ def test_an_alias_shared_with_a_gene_we_do_not_hold_resolves_to_nothing():
     for label in ("p65", "NF-κB p65"):
         _, entry = _alt_entry(label, genes=())
         assert "gene" not in entry, label
-        assert "recommended_alternatives" not in entry, label
+        assert "supportive_alternatives" not in entry, label
         assert entry["target_ambiguous"]["candidates"] == ["RELA", "SYT1"], label
 
     res = portal.check_manuscript(
@@ -581,7 +632,7 @@ def test_a_label_with_no_gene_in_it_still_resolves_to_nothing():
 
 def test_alternative_count_is_the_gene_total_not_the_shortlist_length():
     res, entry = _alt_entry("SQSTM1")
-    assert entry["recommended_alternatives"] == 7               # the gene's total
+    assert entry["supportive_alternatives"] == 7               # the gene's total
     assert entry["alternatives_listed"] == 5                    # what is listed
     assert len(res["characterised_alternatives"]["SQSTM1"]) == 5
     assert entry["alternatives_truncated"] is True
@@ -594,7 +645,7 @@ def test_the_count_is_named_for_what_it_holds_recommended_not_tested():
     # everywhere else, so the name has to as well.
     res, entry = _alt_entry("SQSTM1")
     assert "tested_alternatives" not in entry
-    assert entry["recommended_alternatives"] == 7
+    assert entry["supportive_alternatives"] == 7
     offered = {a["antibody"] for a in res["characterised_alternatives"]["SQSTM1"]}
     assert "66184-1-Ig" not in offered          # tested, not recommended
 
@@ -602,7 +653,7 @@ def test_the_count_is_named_for_what_it_holds_recommended_not_tested():
 def test_a_complete_shortlist_is_not_flagged_as_truncated():
     res = portal.check_manuscript(reagents=[_ab("ZZ-UNTESTED-9", "SNCA")])
     entry = res["not_in_dataset"][0]
-    assert entry["alternatives_listed"] == entry["recommended_alternatives"]
+    assert entry["alternatives_listed"] == entry["supportive_alternatives"]
     assert entry["alternatives_truncated"] is False
 
 
@@ -619,7 +670,7 @@ def test_rank_leads_and_the_supplier_round_robin_only_breaks_ties():
     # the next supplier a turn.
     res = portal.check_manuscript(reagents=[_ab("ZZ-UNTESTED-9", "SQSTM1")])
     offered = res["characterised_alternatives"]["SQSTM1"]
-    breadth = [len(a["recommended_for"]) for a in offered]
+    breadth = [len(a["supportive_for"]) for a in offered]
     assert breadth == sorted(breadth, reverse=True), offered
     assert offered[0]["antibody"] == "ab109012"     # WB+IP+IF
     assert offered[1]["antibody"] == "GTX100685"    # WB+IF, a different supplier
@@ -646,7 +697,7 @@ def test_alternatives_are_ranked_for_the_application_the_paper_used():
     res = portal.check_manuscript(reagents=[
         _ab("ZZ-UNTESTED-9", "SQSTM1/p62", applications=["western blot"])])
     offered = res["characterised_alternatives"]["SQSTM1"]
-    assert all("WB" in a["recommended_for"] for a in offered), offered
+    assert all("WB" in a["supportive_for"] for a in offered), offered
     assert "ab207305" not in {a["antibody"] for a in offered}
 
 
@@ -656,7 +707,7 @@ def test_applications_filter_the_shortlist_they_do_not_merely_rank_it():
     res = portal.check_manuscript(reagents=[
         _ab("ZZ-UNTESTED-9", "SQSTM1", applications=["WB"])])
     offered = res["characterised_alternatives"]["SQSTM1"]
-    assert all("WB" in a["recommended_for"] for a in offered), offered
+    assert all("WB" in a["supportive_for"] for a in offered), offered
 
 
 def test_both_counts_are_carried_and_n_of_m_uses_the_scoped_one():
@@ -666,8 +717,8 @@ def test_both_counts_are_carried_and_n_of_m_uses_the_scoped_one():
     res = portal.check_manuscript(reagents=[
         _ab("ZZ-UNTESTED-9", "SQSTM1", applications=["WB"])])
     entry = res["not_in_dataset"][0]
-    assert entry["recommended_alternatives"] == 7                  # any application
-    assert entry["recommended_for_requested_applications"] == 6     # WB only
+    assert entry["supportive_alternatives"] == 7                  # any application
+    assert entry["supportive_for_requested_applications"] == 6     # WB only
     assert entry["alternatives_listed"] == 5
     assert entry["alternatives_truncated"] is True                  # 5 < 6
 
@@ -675,7 +726,7 @@ def test_both_counts_are_carried_and_n_of_m_uses_the_scoped_one():
 def test_the_scoped_count_is_absent_when_no_application_was_named():
     res = portal.check_manuscript(reagents=[_ab("ZZ-UNTESTED-9", "SQSTM1")])
     entry = res["not_in_dataset"][0]
-    assert "recommended_for_requested_applications" not in entry
+    assert "supportive_for_requested_applications" not in entry
     assert entry["alternatives_truncated"] is True                  # 5 < 7
 
 
@@ -688,8 +739,8 @@ def test_a_gene_with_nothing_for_the_requested_application_says_so():
         _ab("ZZ-UNTESTED-9", "SYT1", applications=["WB"])])
     entry = res["not_in_dataset"][0]
     assert entry["target_is_characterised"] is True         # OGA HAS worked here
-    assert entry["recommended_alternatives"] >= 1           # …for something
-    assert entry["recommended_for_requested_applications"] == 0   # …but not for WB
+    assert entry["supportive_alternatives"] >= 1           # …for something
+    assert entry["supportive_for_requested_applications"] == 0   # …but not for WB
     assert entry["alternatives_listed"] == 0
     assert entry["alternatives_truncated"] is False         # nothing withheld
     # and nothing is offered that the caller would have to discard
@@ -700,7 +751,7 @@ def test_the_same_gene_does_offer_alternatives_for_an_application_it_covers():
     res = portal.check_manuscript(reagents=[
         _ab("ZZ-UNTESTED-9", "SYT1", applications=["IF"])])
     assert res["characterised_alternatives"]["SYT1"]
-    assert res["not_in_dataset"][0]["recommended_for_requested_applications"] >= 1
+    assert res["not_in_dataset"][0]["supportive_for_requested_applications"] >= 1
 
 
 def test_applications_are_pooled_across_every_reagent_for_that_gene():
@@ -741,9 +792,9 @@ def test_unsupported_reagent_is_offered_the_genes_alternatives():
     that is supported for WB. That is the swap, and it must be offered."""
     res = portal.check_manuscript(
         reagents=[_ab("2642", "SNCA", applications=["WB"])])
-    hit = res["antibody_hits"]["not_recommended"][0]
+    hit = res["antibody_hits"]["not_supportive"][0]
     assert hit["identifier"] == "2642"
-    assert hit["applications"]["WB"] == "not_recommended"
+    assert hit["results"]["WB"] == "not_supportive"
     assert hit["alternatives_listed"] >= 1
     assert "ab212184" in {a["antibody"]
                           for a in res["characterised_alternatives"]["SNCA"]}
@@ -753,10 +804,10 @@ def test_alternatives_for_an_unsupported_reagent_are_scoped_to_its_use():
     """Scoped by the application the paper used, like every other verdict here."""
     res = portal.check_manuscript(
         reagents=[_ab("2642", "SNCA", applications=["WB"])])
-    hit = res["antibody_hits"]["not_recommended"][0]
-    assert hit["recommended_for_requested_applications"] >= 1
+    hit = res["antibody_hits"]["not_supportive"][0]
+    assert hit["supportive_for_requested_applications"] >= 1
     for alt in res["characterised_alternatives"]["SNCA"]:
-        assert "WB" in alt["recommended_for"]
+        assert "WB" in alt["supportive_for"]
 
 
 def test_a_supported_reagent_is_offered_no_alternatives():
@@ -781,9 +832,9 @@ def test_nothing_is_offered_as_an_alternative_to_itself():
     unsupported for one application the paper used and supported for another."""
     from pipeline.models import Antibody
     good = Antibody.objects.using("pipeline_db").get(catalogue_number="ab212184")
-    rows, total, _ = portal._recommended_alternatives(good.target)
+    rows, total, _ = portal._supportive_alternatives(good.target)
     assert "ab212184" in {r["antibody"] for r in rows}
-    rows, total_ex, _ = portal._recommended_alternatives(
+    rows, total_ex, _ = portal._supportive_alternatives(
         good.target, exclude_pks={good.pk})
     assert "ab212184" not in {r["antibody"] for r in rows}
     assert total_ex == total - 1

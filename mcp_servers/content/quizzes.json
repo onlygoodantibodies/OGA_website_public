@@ -40,15 +40,15 @@
           "explanation": "Recombinant antibodies are made from a defined sequence and consistently outperform monoclonals and polyclonals (~67% vs 41% vs 27% for WB). Prefer recombinant where available."
         },
         {
-          "text": "On the OGA database, how do OGA's recommended applications differ from a vendor's recommended applications?",
+          "text": "On the OGA database, how does OGA's result for an application differ from a vendor's recommended applications?",
           "options": [
             "There is no difference — both mean the same thing",
-            "OGA recommendations come from standardised YCharOS testing with genetic (knockout) controls; vendor recommendations are the supplier's own claims",
+            "OGA's results are characterisation data from standardised YCharOS testing with genetic (knockout) controls; vendor recommendations are the supplier's own claims",
             "Vendor recommendations are more rigorous because suppliers test more antibodies",
-            "OGA recommendations are based on how often the antibody is cited"
+            "OGA's results are based on how often the antibody is cited"
           ],
           "correct": 1,
-          "explanation": "An OGA recommendation is an independent verdict — the antibody passed standardised YCharOS testing with genetic controls for that specific application. A vendor's listed applications are the supplier's own claims and aren't independently controlled. Absence from the database is not a negative verdict."
+          "explanation": "An OGA result is independent characterisation data from standardised YCharOS testing with genetic controls for that specific application — it supports your decision but is not validation or a recommendation. A vendor's listed applications are the supplier's own claims and aren't independently controlled. Absence from the database is not a negative verdict."
         }
       ]
     },

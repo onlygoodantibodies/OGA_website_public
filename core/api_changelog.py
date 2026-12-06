@@ -26,11 +26,10 @@ from __future__ import annotations
 
 #: The western blot's three results (owner, 5 Dec 2026) — **held back until
 #: go-live**: it joins ``CHANGELOG`` only while
-#: ``recommendations.wb_three_results()`` is on, so ``CURRENT``, the
-#: ``OGA-API-Version`` header and ``openapi.json`` move on the day the values
-#: start being served and not before. Its API.md section sits between
-#: ``<!-- wb3:on -->`` markers for the same reason (`core/views.py::
-#: unreleased_sections`). Date it the day it goes live.
+#: ``recommendations.wb_three_results()`` is on. It went live on 5 Dec 2026,
+#: before 3.0.0, so it is listed below 3.0.0 (``_published`` sorts by
+#: version). Its API.md section sits between ``<!-- wb3:on -->`` markers for
+#: the same reason (`core/views.py::unreleased_sections`).
 WB_THREE_RESULTS_RELEASE = {
     "version": "2.9.0",
     "date": "2026-12-05",
@@ -63,6 +62,95 @@ WB_THREE_RESULTS_RELEASE = {
 }
 
 _RELEASED = [
+    {
+        "version": "3.0.0",
+        "date": "2026-12-05",
+        "summary": "No field, parameter, value or column says \"recommend\" "
+                   "any more. OGA characterises antibodies; it does not "
+                   "recommend them. Two legacy fields are removed and the "
+                   "rest renamed, with no aliases.",
+        "changes": [
+            {"kind": "removed", "where": "/antibodies/, /gene-detail/ "
+                                         "recommendations",
+             "what": "The per-application booleans. oga_support carries the "
+                     "same result and also tells not tested from not "
+                     "supportive.",
+             "action": "Read oga_support: supportive where this was true."},
+            {"kind": "removed", "where": "/antibodies/, /gene-detail/ "
+                                         "oga_recommendations",
+             "what": "The three-valued result (recommended, not_recommended, "
+                     "not_tested).",
+             "action": "Read oga_support: recommended is supportive; "
+                       "not_recommended is limited_support, not_supportive "
+                       "or (western blot) other_bands_present; not_tested "
+                       "is unchanged."},
+            {"kind": "removed", "where": "/manifest/ (JSON and CSV), bulk "
+                                         "archive manifest.csv, "
+                                         "/not-supportive/ (JSON and CSV) "
+                                         "oga_recommendation",
+             "what": "The same three-valued result, one per row. In the "
+                     "manifest CSV it was the column after "
+                     "application_display, so every later column moves one "
+                     "place left. manifest_version is 7.",
+             "action": "Read oga_support. Read CSV columns by name."},
+            {"kind": "changed", "where": "/antibodies/, /gene-detail/ "
+                                         "gene_has_recommendations",
+             "what": "Renamed gene_is_characterised: whether OGA has set "
+                     "results for the gene. Same value. A characterised "
+                     "gene need not have a supportive result (a western "
+                     "blot at the middle result counts).",
+             "action": "Read the new name."},
+            {"kind": "changed", "where": "/antibodies/?recommended_only=",
+             "what": "Renamed ?supportive_only=. The old name is refused "
+                     "with 400 naming the new one, never ignored.",
+             "action": "Send ?supportive_only=true."},
+            {"kind": "changed", "where": "/genes/?has_recommendations=",
+             "what": "Renamed ?is_characterised=. The old name is "
+                     "refused with 400 naming the new one.",
+             "action": "Send ?is_characterised=true (or false)."},
+            {"kind": "changed", "where": "/genes/, /gene-detail/ "
+                                         "has_recommendations",
+             "what": "Renamed is_characterised. Same value.",
+             "action": "Read the new name."},
+            {"kind": "changed", "where": "/genes/ "
+                                         "recommendations_by_application",
+             "what": "Renamed supportive_by_application: per application, "
+                     "how many of the gene's antibodies have a supportive "
+                     "result.",
+             "action": "Read the new name."},
+            {"kind": "changed", "where": "/gene-detail/ "
+                                         "supplier_summary[supplier]"
+                                         ".recommended",
+             "what": "Renamed supportive: antibodies with a supportive "
+                     "result in at least one application.",
+             "action": "Read the new name."},
+            {"kind": "changed", "where": "/antibodies/, /genes/, "
+                                         "/gene-detail/ "
+                                         "recommendation_scope, /manifest/ "
+                                         "scope.recommendation_scope",
+             "what": "Renamed result_scope. Same sentence.",
+             "action": "Read the new name."},
+            {"kind": "changed", "where": "/manifest/ "
+                                         "scope.includes_recommendations",
+             "what": "Renamed includes_results.",
+             "action": "Read the new name."},
+            {"kind": "changed", "where": "/pipeline-data/ "
+                                         "provisional_recommendation",
+             "what": "Renamed provisionally_supportive: the queued figure's "
+                     "held result is supportive. Still unpublished and not "
+                     "applied to the antibody.",
+             "action": "Read the new name."},
+            {"kind": "changed", "where": "/report-issue/ issue_type",
+             "what": "The value recommendation is now result. The old value "
+                     "is refused with 400.",
+             "action": "Send issue_type: result."},
+            {"kind": "changed", "where": "GET /",
+             "what": "The oga_recommendations vocabulary block is now "
+                     "oga_support, listing the result values and what each "
+                     "means.",
+             "action": "Read the new name."},
+        ],
+    },
     {
         "version": "2.8.1",
         "date": "2026-11-27",
@@ -266,8 +354,12 @@ _RELEASED = [
 ]
 
 def _published():
+    """Newest first, by version — the switched release (2.9.0) sits below
+    3.0.0, which shipped after it went live."""
     from core.recommendations import wb_three_results
-    return ([WB_THREE_RESULTS_RELEASE] if wb_three_results() else []) + _RELEASED
+    entries = ([WB_THREE_RESULTS_RELEASE] if wb_three_results() else []) + _RELEASED
+    return sorted(entries, reverse=True,
+                  key=lambda e: tuple(int(p) for p in e["version"].split(".")))
 
 
 CHANGELOG = _published()

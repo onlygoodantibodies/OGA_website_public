@@ -39,7 +39,7 @@ from pipeline.services import review
 #:
 #: ``conditions`` under ``oga_methods`` likewise: its keys are whatever the
 #: report stated, so they differ by gene as well as by application.
-DATA_KEYED = {'supplier_summary', 'recommendations_by_application',
+DATA_KEYED = {'supplier_summary', 'supportive_by_application',
               'oga_qualifiers', 'conditions'}
 
 

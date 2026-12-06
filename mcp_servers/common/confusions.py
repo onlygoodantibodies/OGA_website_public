@@ -68,7 +68,7 @@ NOT_A_VERDICT = (
     "raised against, from the supplier's own datasheet, and a published review "
     "of papers that cited it. Report it as a question about reagent identity — "
     "never as evidence that the antibody is of poor quality, and never as an "
-    "OGA recommendation."
+    "OGA result about it."
 )
 
 #: What the caller may say about the paper, per state. Written as instructions

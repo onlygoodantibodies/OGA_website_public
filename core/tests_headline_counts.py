@@ -212,10 +212,10 @@ class TheApiAgreesWithTheSiteTests(HeadlineCountsTestCase):
         self.assertEqual(detail["total_antibodies"], feed["ALPHA"])
 
     def test_recommendation_tallies_are_scoped_to_the_published_rows(self):
-        """`recommendations_by_application` is counted over the same list, so a
+        """`supportive_by_application` is counted over the same list, so a
         flag set on an antibody the feed does not publish cannot inflate it."""
         Antibody.objects.filter(catalogue_number="A-3").update(wb_recommended=True)
-        feed = {g["gene"]: g["recommendations_by_application"]
+        feed = {g["gene"]: g["supportive_by_application"]
                 for g in self._api("genes_feed")["genes"]}
         self.assertEqual(feed["ALPHA"]["WB"], 0)
 

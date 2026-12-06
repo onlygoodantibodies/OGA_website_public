@@ -21,7 +21,7 @@
 > 4. **Controls (§2).** Ask what positive/negative they'd use for *their* target
 >    before offering options; hand deeper control detail to the controls module.
 > 5. **Reading the OGA database (§4).** Make the OGA-vs-vendor distinction concrete
->    on their gene. Ask what "recommended for WB" does and doesn't guarantee.
+>    on their gene. Ask what a *Supportive* western blot result does and doesn't guarantee.
 > 6. **Document it (§5).** Point at the 7-item plan; on the real path, build it here.
 
 Antibodies are among the most widely used tools in biomedical research, but they
@@ -193,13 +193,15 @@ to reach a gene page; if the target isn't in the database yet, use **"Nominate a
 Target"** (via the Contact page) to request it for future validation. What to
 understand on a gene / antibody detail page:
 
-- **OGA-assessed recommendations ≠ vendor-listed applications.** An OGA
-  recommendation means the antibody **passed standardised YCharOS testing with
-  genetic (knockout) controls** for that application — an *independent* verdict. A
-  vendor's "recommended applications" are the supplier's own claims. Trust the
-  former; treat the latter as a starting point.
-- **Each application (WB / IP / ICC-IF / FC) carries its own verdict** — a
-  recommendation for one application says nothing about another.
+- **OGA's results ≠ vendor-listed applications.** A *Supportive* OGA result
+  means the **characterisation data from standardised YCharOS testing with
+  genetic (knockout) controls supports** that application — *independent*
+  characterisation data, not validation and not a recommendation. A vendor's
+  "recommended applications" are the supplier's own claims. Use the former to
+  inform your decision and put your data in context; treat the latter as a
+  starting point.
+- **Each application (WB / IP / ICC-IF / FC / IHC) carries its own result** — a
+  supportive result for one application says nothing about another.
 - **Identity fields** — the **RRID** (a unique, citable identifier — put it in your
   methods), host species, clone ID, and clonality (recombinant / monoclonal /
   polyclonal).
@@ -211,14 +213,15 @@ understand on a gene / antibody detail page:
   performance looks like in each application, to help you interpret the real data;
   some applications add further guidance behind the application filter.
 
-> **What OGA recommendations do and don't tell you.** A recommendation reflects
+> **What OGA's results do and don't tell you.** A result reflects
 > selectivity **in the application and conditions YCharOS tested** — it does not
 > guarantee performance in a different sample type or cell line (which may express a
 > cross-reacting protein). And **absence from the database is not a verdict**: it
 > usually means the target simply hasn't been characterised yet.
 >
 > *(This is exactly the data the connector's `target_report` / `antibody_validation`
-> tools return — per-application `recommended` / `not_recommended` / `not_tested`,
+> tools return — per-application `supportive` / `limited_support` /
+> `not_supportive` / `not_tested`,
 > RRIDs, and report DOIs — so ground every antibody claim in those tools.)*
 
 ## §5 · Documenting your plan — the 7-item checklist

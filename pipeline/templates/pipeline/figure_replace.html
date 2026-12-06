@@ -21,7 +21,7 @@ year at the same key is overwritten at once (`services/review.py::stage`).
       the finished panel for one application. The image goes into the
       <a href="{% url 'pipeline:review_queue' %}" class="text-ycharos-600 underline">review queue</a>;
       <strong>releasing it there is what puts it on the public gene page</strong>.
-      The antibody's recommendation and the figure's control (knockout or knockdown)
+      The antibody's supportive mark and the figure's control (knockout or knockdown)
       are carried over unchanged. The image is stored as uploaded, converted to PNG,
       so it should already carry its own labels — use
       <a href="{% url 'pipeline:cropper' %}" class="text-ycharos-600 underline">Publish figures</a>
@@ -44,8 +44,8 @@ year at the same key is overwritten at once (`services/review.py::stage`).
           ({{ receipt.item.antibody.company.name|default:"no supplier" }}) — {{ receipt.label }}.
         </p>
         <p class="mt-1">
-          Recommendation carried over:
-          <strong>{% if receipt.item.recommended %}recommended{% else %}not recommended{% endif %}</strong>
+          Supportive mark carried over:
+          <strong>{% if receipt.item.recommended %}supportive{% else %}not supportive{% endif %}</strong>
           — change it on the review queue before releasing if that is wrong.
         </p>
         {% if receipt.now %}

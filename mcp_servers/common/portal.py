@@ -24,6 +24,7 @@ from mcp_servers.common import manuscript  # identifier resolution, no Django
 from mcp_servers.common import briefing, sections  # what the caller knows and read
 from mcp_servers.common import citeab        # what the LITERATURE records
 from mcp_servers.common import confusions   # whose target it actually is
+from mcp_servers.common.tutor_guidance import WHAT_THE_DATA_IS
 
 _MISSING = object()
 from mcp_servers.common.controls_rubric import (CONTROL_CLASSES, CONTROLS_BINDS,
@@ -116,13 +117,22 @@ def _report_dois(reports):
 # ---------------------------------------------------------------------------
 # 4b — factual, provenance-anchored interpretation layer
 #
-# Every application gets one of three controlled-vocabulary verdicts, so a
-# connected assistant reports FACTS, never inferences:
-#   * recommended      — tested by YCharOS with KO controls and recommended.
-#   * not_recommended  — tested by YCharOS with KO controls; did NOT meet the bar.
-#   * not_tested       — no independent assessment for this application (≠ "bad").
+# Every application gets one of OGA's results as a controlled value
+# (`assessment[app].support`), so a connected assistant reports FACTS, never
+# inferences: supportive, (on a western blot, once public) other_bands_present,
+# limited_support, not_supportive, or not_tested (≠ "bad").
 # Absence from the dataset entirely is reported separately (in_dataset=False),
 # so "not in the dataset" is never confused with "no evidence yet".
+#
+# **No field this connector adds says "recommended"** (owner, 5 Dec 2026). OGA
+# characterises antibodies; it does not recommend them. The site's flag column
+# is still spelled `*_recommended`, and the legacy three-value form it implies
+# (`recommended` / `not_recommended` / `not_tested`) is still computed below as
+# an INPUT to the result — but it never reaches a reply. A model handed a key
+# called `recommended` writes "recommended" into its answer: Gemini's reply in
+# the paper's video said "recommended under consensus protocol" off exactly
+# that key, and the old grouping put sc-126 under "recommended" for an IP
+# result while the paper had blotted with it.
 # ---------------------------------------------------------------------------
 
 _APP_REC = {"WB": "wb_recommended", "IP": "ip_recommended",
@@ -146,26 +156,26 @@ _APPS = ("WB", "IP", "IF", "FC", "IHC")
 _PAPER_APPS = ("WB", "IP", "IF", "FC")
 
 
-def _assessment(ab, image_types, gene_has_recommendations,
+def _assessment(ab, image_types, gene_is_characterised,
                 axes_by_app=None):
     """Per-application verdict, from the SAME public signals the portal is built on:
     the curated ``*_recommended`` flag, whether a published figure exists for that
     application, and whether the GENE has been curated at all
-    (``gene_has_recommendations``).
+    (``gene_is_characterised``).
 
     The gene-level gate is what separates "assessed and did not make the cut" from
     "not assessed yet", and it is the piece that was missing:
 
-      * flag set                        -> recommended.
+      * flag set                        -> supportive.
       * no flag, published figure for
         this application, AND the gene
-        has recommendations             -> not_recommended. Someone curated this
+        has a supportive result         -> a negative. Someone curated this
                                            gene, picked winners, and did not pick
                                            this one — a real negative result.
       * anything else                   -> not_tested.
 
     Without the gene gate, every published antibody of an UNCURATED gene was
-    reported as "tested and not recommended" purely because a figure existed. On the
+    reported as tested and not supportive purely because a figure existed. On the
     live dataset that is several genes' worth of named commercial products being
     told they failed independent testing when nobody has assessed them yet. An
     uncurated gene now reports not_tested, which is what it is.
@@ -176,13 +186,15 @@ def _assessment(ab, image_types, gene_has_recommendations,
     """
     out = {}
     for app in _APPS:
+        # `status` is the legacy three-value form, an INPUT to `_wording_for`
+        # and nothing else: it never reaches the reply (see the block above).
         recommended = bool(getattr(ab, _APP_REC[app]))
         has_figure = _APP_IMG[app] in image_types
         if recommended:
-            status, basis = "recommended", ["recommendation_flag"]
+            status, basis = "recommended", ["supportive_flag"]
             if has_figure:
                 basis.append("published_figure")
-        elif has_figure and gene_has_recommendations:
+        elif has_figure and gene_is_characterised:
             status = "not_recommended"
             basis = ["published_figure", "gene_curated"]
         else:
@@ -196,18 +208,15 @@ def _assessment(ab, image_types, gene_has_recommendations,
         support, clause, words, sentence = _wording_for(
             ab, app, status, axes_by_app)
         # `support` FIRST, because a model reads a dict in order and takes the
-        # first field that looks like the answer. It is the four-rung value the
-        # whole site prints; `status` below is the three-value legacy form,
-        # which cannot tell *Limited support* from *Not supportive* and so
-        # reports an antibody that did what the application is for as though it
-        # had shown nothing. Both ship: `status` is what the connector has
-        # always returned, and the reversal in a report is worse than the
-        # duplication.
+        # first field that looks like the answer. It is the rung the whole site
+        # prints. The legacy `status` and the bare `recommended` flag shipped
+        # beside it until 5 Dec 2026 and were removed: `status` cannot tell
+        # *Limited support* from *Not supportive*, and both put the word
+        # "recommended" in front of a model, which then wrote it into answers.
         entry = {"support": support or _SUPPORT_FALLBACK.get(status, status),
                  "verdict": words,
                  "verdict_sentence": sentence,
-                 "status": status, "tested": bool(basis),
-                 "recommended": recommended, "tested_from": basis}
+                 "tested": bool(basis), "tested_from": basis}
         if clause:
             entry["qualifier"] = clause
         if app == "IHC":
@@ -224,9 +233,9 @@ def _assessment(ab, image_types, gene_has_recommendations,
         if status != "not_tested":
             # Only claim a source for a verdict that was actually reached.
             entry["verdict_source"] = (
-                "curated recommendation flag" if recommended else
-                "no recommendation flag on a curated gene that published this "
-                "application's figure")
+                "curated result: the data was judged supportive" if recommended
+                else "curated gene: this application's figure is published and "
+                     "the data was not judged supportive")
         out[app] = entry
     return out
 
@@ -402,7 +411,7 @@ def _enrich(ab, axes=None):
     # `methods={}`: the API's `oga_methods` reads two tables the read-only
     # role is not granted (`grants.py`), so the connector does not ask for
     # them. Granting them is a decision for when a tool needs the methods.
-    d = A._serialise_antibody(ab, rec, include_recs=True,
+    d = A._serialise_antibody(ab, rec, include_results=True,
                               axes={k: v for k, v in (axes or {}).items()
                                     if k[0] == ab.pk} or None,
                               methods={})
@@ -441,14 +450,14 @@ def _target_is_public(target) -> bool:
 # Query + serialise functions (each returns plain JSON-able data)
 # ---------------------------------------------------------------------------
 
-def list_targets(only_with_recommendations=False):
+def list_targets(only_with_supportive_results=False):
     # Public genes only — the SAME set the site's homepage counts (see
     # _public_targets / get_live_stats). We NEVER expose the internal pipeline
     # workflow status (Target.status) — it isn't on the gene pages and is
     # unreliable — and there is no status filter for the same reason.
     from django.db.models import Q
     qs = _public_targets()
-    if only_with_recommendations:
+    if only_with_supportive_results:
         from core.recommendations import any_recommendation_q
         qs = qs.filter(any_recommendation_q("antibodies__")).distinct()
     rows = [{"id": t.id, "gene_name": t.gene_name, "protein_name": t.protein_name,
@@ -580,12 +589,13 @@ def gene_detail(gene):
         s = _enrich(ab, axes)
         antibodies.append(s)
         supplier = s["metadata"].get("supplier") or "Unknown"
-        ss = supplier_summary.setdefault(supplier, {"count": 0, "recommended": 0})
+        ss = supplier_summary.setdefault(
+            supplier, {"count": 0, "supportive_in_any_application": 0})
         ss["count"] += 1
-        # Every application, from the site's own tuple — a literal four here
-        # would disagree with `has_recommendations` on an IHC-only gene.
-        if any(s["recommendations"].get(a) for a in _site_applications()):
-            ss["recommended"] += 1
+        # Every application OGA reports, IHC included — a literal four here
+        # would disagree with the gene gate on an IHC-only gene.
+        if any(s["assessment"][a].get("support") == "supportive" for a in _APPS):
+            ss["supportive_in_any_application"] += 1
 
     return {
         "found": True,
@@ -593,7 +603,7 @@ def gene_detail(gene):
         "matched_on": (gene if (gene or "").strip().lower() != target.gene_name.lower()
                        else None),
         "gene_page_url": f"{A.BASE_URL}/antibodies/{target.gene_name}/",
-        "has_recommendations": rec,
+        "is_characterised": rec,
         "total_antibodies": len(antibodies),
         "supplier_summary": supplier_summary,
         "antibodies": antibodies,
@@ -608,7 +618,7 @@ _APP_FIELD = {"WB": "wb_recommended", "IP": "ip_recommended",
 
 def _site_applications():
     """The site's own application tuple (``core/recommendations.py``), in the
-    database's spelling — what the public API's ``recommendations`` is keyed
+    database's spelling — what the public API's ``oga_support`` is keyed
     by."""
     from core.recommendations import APPLICATIONS
     return APPLICATIONS
@@ -730,6 +740,15 @@ _MAN_NOTE = (
     "`this_paper.note`, which differs per paper. "
     "Verdicts are PER APPLICATION (WB/IP/IF/FC): "
     "never assume a result in one application transfers to another. "
+    "GROUPING: `antibody_hits` is grouped by OGA's result (`supportive`, "
+    "`limited_support`, `not_supportive`, ...) for the applications the paper "
+    "used each antibody for (`grouped_on`), or across WB/IP/IF/FC when you did "
+    "not say; "
+    "`mixed_results` means those applications differ, so read `results` per "
+    "application. Report each result in OGA's words. OGA characterises "
+    "antibodies and does not recommend them: never describe an antibody, or a "
+    "group of them, as 'recommended' or 'not recommended'. "
+    + WHAT_THE_DATA_IS + " "
     "ALTERNATIVES: TWO kinds of entry carry `gene` and earn this — a "
     "not_in_dataset one (untested, so the reader is waiting on evidence) AND a "
     "TESTED one whose verdict is not supportive for an application the paper used "
@@ -737,19 +756,22 @@ _MAN_NOTE = (
     "reagent in their hands). The second is the sharper case and needs the pointer "
     "MORE, not less: name the alternatives on both. Either way — say OGA has "
     "characterised that target, link `gene_page_url`, and name the "
-    "antibodies in `characterised_alternatives[gene]`, as a pointer, never as "
-    "criticism of the reagent the paper used. `characterised_alternatives[gene]` "
+    "antibodies in `characterised_alternatives[gene]` as antibodies whose data "
+    "under the consensus conditions supports that application — context for the "
+    "reader's own choice, never a recommendation to switch and never criticism of "
+    "the reagent the paper used. `characterised_alternatives[gene]` "
     "is a SHORTLIST of `alternatives_listed`: when `alternatives_truncated` is true "
     "say \"N of M\" and send the reader to the gene page (or "
     "antibodies_by_support) for the rest — never present the shortlist as "
-    "the complete set. M is `recommended_for_requested_applications` when that "
+    "the complete set. M is `supportive_for_requested_applications` when that "
     "field is present (the caller named an application, so that is what is "
-    "available to them), and `recommended_alternatives` — the gene's total, any "
-    "application — otherwise. `recommended_for_requested_applications: 0` on a "
-    "characterised target is ITSELF the answer: OGA has worked on this gene but "
-    "recommends nothing for the application the paper used, so there is no drop-in "
-    "swap. Say that, rather than reaching for an antibody recommended for something "
-    "else. Check `recommended_for` on any row you cite. "
+    "available to them), and `supportive_alternatives` — the gene's total, any "
+    "application — otherwise. `supportive_for_requested_applications: 0` on a "
+    "characterised target is ITSELF the answer: OGA has characterised antibodies "
+    "to this gene and none has supportive data for the application the paper used. "
+    "Say that, rather than reaching for an antibody "
+    "whose data supports something else. Check `supportive_for` on any row you "
+    "cite. "
     "TARGET ATTRIBUTION: when an entry carries `target_matched_via: \"alias\"`, the "
     "reagent reached that gene through a stored synonym, not through its own symbol "
     "or protein name — SAY SO in the same breath as the gene, naming both sides "
@@ -765,21 +787,66 @@ _MAN_NOTE = (
 )
 
 
-def _overall_bucket(assessment):
-    """One headline bucket per antibody for scannability. The per-application
-    ``assessment`` is ALWAYS carried on the hit too, so nothing generalises a
-    single-application verdict — this is only an index.
+#: The results that are a reason to look again at what a paper did with an
+#: antibody: it was tested, and the data does not simply support the use. Not a
+#: single verdict — each keeps its own words — only the test `_is_concern_hit`
+#: and scan_controls' `_is_concern` share.
+_NOT_SUPPORTIVE_RESULTS = ("other_bands_present", "limited_support",
+                           "not_supportive")
 
-    Over the applications a paper can be scored against (``_PAPER_APPS``), not
-    IHC: a reagent a paper blotted with, recommended only for IHC on pellets,
-    is not a "recommended" hit for that paper. ``assessment.IHC`` still says
-    what OGA found."""
-    statuses = [assessment[a]["status"] for a in _PAPER_APPS]
-    if "recommended" in statuses:
-        return "recommended"
-    if "not_recommended" in statuses:
-        return "not_recommended"
-    return "not_tested"
+#: `antibody_hits` group for an antibody whose results differ across the
+#: applications it is grouped on.
+MIXED_RESULTS = "mixed_results"
+
+
+def _hit_groups():
+    """The groups ``check_manuscript`` files a resolved antibody under, in the
+    order a reader should meet them: OGA's results (the western blot's middle
+    result only once it is public), then mixed, then untested."""
+    return ({rung: [] for rung in support_rungs() if rung != "not_tested"}
+            | {MIXED_RESULTS: [], "not_tested": []})
+
+
+def _grouped_on(apps):
+    """The applications an antibody is grouped on: the ones the paper used it
+    for, where the caller said, otherwise every application a paper can be
+    scored against."""
+    scoped = [a for a in _PAPER_APPS if a in (apps or ())]
+    return scoped or list(_PAPER_APPS)
+
+
+def _result_group(assessment, apps=None):
+    """Which group of ``antibody_hits`` one resolved antibody is filed under.
+
+    By OGA's RESULT, and for what the PAPER did with it. Until 5 Dec 2026 this
+    was "recommended" if any application was, so sc-126 — supportive for IP,
+    *other bands present* on the western blot the paper actually ran — was
+    filed under "recommended", and the model reading the reply said so. Now:
+
+      * the caller named the applications → those applications, untested ones
+        included (an antibody supported for WB and untested for the IF the paper
+        also did is MIXED, not supportive);
+      * it did not → all four paper-scorable applications, ignoring the
+        untested ones (or nearly everything would be mixed).
+
+    One result across them → that result; several → ``mixed_results``; none
+    tested → ``not_tested``. The per-application ``results`` and
+    ``assessment`` are always on the hit, so this is only an index.
+
+    Over ``_PAPER_APPS``, never IHC: OGA's IHC is on cell pellets and is never
+    scored against a paper's (tissue) IHC. ``assessment.IHC`` still says what
+    OGA found.
+    """
+    scoped = [a for a in _PAPER_APPS if a in (apps or ())]
+    if scoped:
+        rungs = {assessment[a]["support"] for a in scoped}
+    else:
+        rungs = {assessment[a]["support"] for a in _PAPER_APPS} - {"not_tested"}
+    if not rungs:
+        return "not_tested"
+    if len(rungs) == 1:
+        return rungs.pop()
+    return MIXED_RESULTS
 
 
 def _manuscript_hit(found, kind, enriched):
@@ -789,10 +856,11 @@ def _manuscript_hit(found, kind, enriched):
         "matched_as": kind,
         "antibody_name": enriched.get("antibody_name"),
         "gene": enriched.get("gene"),
-        # The paper-scorable four: this feeds `_is_concern_hit` and
-        # scan_controls' `oga_result`, and OGA's pellet IHC must never be scored
-        # against a paper's (tissue) IHC. The full `assessment` carries IHC.
-        "applications": {app: a[app]["status"] for app in _PAPER_APPS},
+        # OGA's result per application, as the controlled value. The
+        # paper-scorable four: this feeds `_is_concern_hit` and scan_controls'
+        # `oga_result`, and OGA's pellet IHC must never be scored against a
+        # paper's (tissue) IHC. The full `assessment` carries IHC.
+        "results": {app: a[app]["support"] for app in _PAPER_APPS},
         "assessment": a,                     # full per-application verdict + evidence flags
         "summary": enriched.get("summary"),
         "rrid": enriched["provenance"]["rrid"],
@@ -1050,7 +1118,7 @@ def _gene_hit(gene, target=None):
     hit = {
         "gene": t.gene_name,
         "gene_page_url": f"{A.BASE_URL}/antibodies/{t.gene_name}/",
-        "has_recommendations": A._target_has_recommendations(t),
+        "is_characterised": A._target_has_recommendations(t),
         "published_antibodies": _published_antibodies().filter(target=t).count(),
     }
     # Present ONLY when there is something to say: the name the CALLER used, when it
@@ -1127,7 +1195,7 @@ _APP_ALIASES = {
 #:
 #: So: recognised, named on the row, scoped to nothing, and answered with CONTEXT
 #: — what OGA did find, in the applications it did test. "No tissue verdict; this
-#: antibody was tested and not recommended in three other applications" is a
+#: antibody was tested in three other applications, see its results" is a
 #: sentence a reader can act on. A borrowed verdict is not.
 #:
 #: The browser extension does the same thing, which is the point: the two tools
@@ -1283,9 +1351,9 @@ def _order_alternatives(rows, wanted):
     broader ones fell outside the cap.
     """
     def tier(r):
-        wants = len(wanted & set(r["recommended_for"])) if wanted else 0
+        wants = len(wanted & set(r["supportive_for"])) if wanted else 0
         return (-wants,                        # covers the paper's application
-                -len(r["recommended_for"]))    # then: recommended for more of them
+                -len(r["supportive_for"]))    # then: supportive for more of them
 
     def within(r):                     # stable, so a tie is not arbitrary
         return (r["antibody"] or "").lower()
@@ -1303,8 +1371,8 @@ def _order_alternatives(rows, wanted):
     return out
 
 
-def _recommended_alternatives(target, wanted=None, cap=5, exclude_pks=()):
-    """Compact rows for the antibodies OGA RECOMMENDS against ``target``.
+def _supportive_alternatives(target, wanted=None, cap=5, exclude_pks=()):
+    """Compact rows for the antibodies with SUPPORTIVE data against ``target``.
 
     This is the answer to the question a reader actually has when their paper's
     antibody is untested: "so what should I have used?" It is per-GENE, and stays
@@ -1313,26 +1381,26 @@ def _recommended_alternatives(target, wanted=None, cap=5, exclude_pks=()):
     because it can appear for many reagents at once.
 
     When ``wanted`` names applications, antibodies that cover none of them are
-    EXCLUDED, not merely ranked below: an antibody recommended for FC is not an
+    EXCLUDED, not merely ranked below: an antibody supportive for FC is not an
     alternative for a western blot, so offering it spends a slot on a row the caller
     is told to discard. Filtering also makes the empty case sayable — a gene that is
-    characterised but has nothing recommended for the application in hand is a real
+    characterised but has nothing supportive for the application in hand is a real
     finding, and ranking hid it behind FC-only rows sorted to the top.
 
     ``exclude_pks`` drops antibodies the paper itself used and OGA does not support
     for what it used them for. Nothing is an alternative to itself, and the case is
-    real rather than theoretical: a reagent declined for WB and recommended for IP,
+    real rather than theoretical: a reagent not supportive for WB and supportive for IP,
     in a paper that did both, is a concern on the WB and would otherwise be offered
     as the swap for its own shortfall. A reagent the paper used that OGA DOES
     support stays listed — it is a genuine pointer, and the reader can see it is
     already in their hands.
 
     Returns ``(rows, total, matching)``:
-      * ``total``   — every antibody on the gene recommended for one of the
+      * ``total``   — every antibody on the gene supportive for one of the
         four applications a paper can be scored against (``_PAPER_APPS``) —
-        so not one whose only recommendation is IHC on HAP1 pellets. Not the
+        so not one whose only supportive result is IHC on HAP1 pellets. Not the
         length of the capped list: reporting the cap as the total understated
-        a gene with eleven recommended antibodies as having five.
+        a gene with eleven supportive antibodies as having five.
       * ``matching`` — how many cover ``wanted``; ``None`` when no application was
         named. This is the honest denominator for "N of M" once the caller has said
         what they need, where ``total`` would overstate what is available to them.
@@ -1341,9 +1409,9 @@ def _recommended_alternatives(target, wanted=None, cap=5, exclude_pks=()):
     A = _api()
     # `_PAPER_APPS`, never `_APPS` or `any_recommendation_q`: an alternative is
     # offered FOR a paper's application, and a paper's IHC is tissue. An
-    # antibody recommended only for IHC on HAP1 pellets is no alternative for
+    # antibody supportive only for IHC on HAP1 pellets is no alternative for
     # anything a paper did, and a WB+IHC one must not outrank a WB-only one on
-    # the strength of the pellets. The gene gate (`gene_has_recommendations`)
+    # the strength of the pellets. The gene gate (`gene_is_characterised`)
     # still counts IHC — that is a different question, asked of the gene.
     paper_rec = Q()
     for app in _PAPER_APPS:
@@ -1362,19 +1430,19 @@ def _recommended_alternatives(target, wanted=None, cap=5, exclude_pks=()):
             "antibody": ab.catalogue_number,
             "supplier": (ab.company.display_name or ab.company.name) if ab.company else None,
             "rrid": ab.rrid or None,
-            "recommended_for": apps,
+            "supportive_for": apps,
             "product_link": ab.supplier_url or None,
             "image": ((img.image.url if img.image.url.startswith("http")
                        else f"{A.BASE_URL}{img.image.url}") if img else None),
         })
     total = len(rows)
     if wanted:
-        rows = [r for r in rows if wanted & set(r["recommended_for"])]
+        rows = [r for r in rows if wanted & set(r["supportive_for"])]
     matching = len(rows) if wanted else None
     return _order_alternatives(rows, wanted or set())[:cap], total, matching
 
 
-def _is_concern_hit(applications, apps):
+def _is_concern_hit(results, apps):
     """OGA tested it and did not support it FOR WHAT THE PAPER DID WITH IT.
 
     The same question ``scan_controls``' ``_is_concern`` asks one layer up, and
@@ -1387,12 +1455,12 @@ def _is_concern_hit(applications, apps):
     honest fallback and `coverage.limits` already says they were not supplied.
     """
     if apps:
-        return any(applications.get(a) == "not_recommended" for a in apps)
-    return any(v == "not_recommended" for v in applications.values())
+        return any(results.get(a) in _NOT_SUPPORTIVE_RESULTS for a in apps)
+    return any(v in _NOT_SUPPORTIVE_RESULTS for v in results.values())
 
 
 def _alternatives_context(target, wanted=None, exclude_pks=()):
-    """What OGA recommends against this gene — the "so what should I use?" answer.
+    """What has supportive data against this gene — the "so what should I use?" answer.
 
     Called for TWO kinds of reagent, and the distinction is the reader's, not this
     function's:
@@ -1410,7 +1478,7 @@ def _alternatives_context(target, wanted=None, exclude_pks=()):
     the reader can act on, and the caller is told to present it as one.
 
     ``target`` is an already-resolved public target. Returns the gene page plus the
-    recommended antibodies — because an antibody being untested is NOT a verdict,
+    supportive antibodies — because an antibody being untested is NOT a verdict,
     and the reader's real decision is whether a characterised alternative exists for
     that same target. That link is the single most actionable thing in the whole
     response, and it was missing: the reagent was reported as absent with nowhere to
@@ -1420,17 +1488,17 @@ def _alternatives_context(target, wanted=None, exclude_pks=()):
     for, POOLED across every reagent that points at this gene — the shortlist is a
     property of the gene and is listed once, so it has to serve every reagent that
     points at it. A gene blotted and stained therefore pools to {WB, IF} and keeps
-    antibodies recommended for either.
+    antibodies supportive for either.
     """
     A = _api()
-    alts, total, matching = _recommended_alternatives(
+    alts, total, matching = _supportive_alternatives(
         target, wanted=wanted, exclude_pks=exclude_pks)
     return {
         "gene": target.gene_name,
         "gene_page_url": f"{A.BASE_URL}/antibodies/{target.gene_name}/",
-        "gene_has_recommendations": A._target_has_recommendations(target),
+        "gene_is_characterised": A._target_has_recommendations(target),
         "alternatives": alts,                  # the capped SHORTLIST
-        "alternatives_total": total,           # every recommended antibody on the gene
+        "alternatives_total": total,           # every supportive antibody on the gene
         "alternatives_matching": matching,     # …of those, how many cover `wanted`
         "report_dois": _report_dois(_reports(target)),
     }
@@ -1481,8 +1549,9 @@ def check_manuscript(reagents=None, genes=None, cap=200,
     determine.
 
     ``genes`` is the gene symbols the paper discusses; each is looked up for a
-    public gene page. Antibody hits are grouped by verdict (recommended /
-    not_recommended / not_tested) with an explicit ``not_in_dataset`` list.
+    public gene page. Antibody hits are grouped by OGA's result for the
+    applications the paper used them for (``_result_group``) with an explicit
+    ``not_in_dataset`` list.
     """
     from django.db.models import Q
     cand, reagents_truncated = _reagent_candidates(reagents, cap=cap)
@@ -1493,7 +1562,7 @@ def check_manuscript(reagents=None, genes=None, cap=200,
     citeab_state, citeab_paper = citeab.for_paper(
         doi=paper_doi, pmid=paper_pmid, title=paper_title, year=paper_year)
 
-    grouped = {"recommended": [], "not_recommended": [], "not_tested": []}
+    grouped = _hit_groups()
     not_in_dataset = []
     # Reagents whose DECLARED target is not the protein they share a name with.
     # Collected as they are resolved so the reply-level note is served only when
@@ -1590,7 +1659,7 @@ def check_manuscript(reagents=None, genes=None, cap=200,
             if tgt:
                 entry["target"] = tgt
                 # The reagent is untested, but its TARGET may be characterised. If
-                # so, say where to look and what was recommended instead — this is
+                # so, say where to look and what has supportive data — this is
                 # the reader who has a decision to make. The label is matched name
                 # by name, so "Nrf2 (NFE2L2)" reaches NFE2L2 the way the bare symbol
                 # already did.
@@ -1647,13 +1716,15 @@ def check_manuscript(reagents=None, genes=None, cap=200,
             hit.update(citeab.facts_for(citeab_paper.get(hit["rrid"]),
                                         _normalise_apps, _out_of_scope_apps,
                                         _application_notes))
-        grouped[_overall_bucket(enriched["assessment"])].append(hit)
         # A reagent OGA tested and does NOT support for what the paper used it for
         # gets the gene's alternatives too. It used to be untested reagents only,
         # which offered the pointer to the reader still waiting on evidence and
         # withheld it from the one who already has it and has it against them.
         apps = _normalise_apps(r.get("applications"))
-        if ab.target_id and _is_concern_hit(hit["applications"], apps):
+        hit["grouped_on"] = _grouped_on(apps)
+        grouped.setdefault(_result_group(enriched["assessment"], apps),
+                           []).append(hit)
+        if ab.target_id and _is_concern_hit(hit["results"], apps):
             wanted_apps.setdefault(ab.target.gene_name, set()).update(apps)
             concern_pks.setdefault(ab.target.gene_name, set()).add(ab.pk)
             pending.append((hit, ab.target))
@@ -1674,15 +1745,15 @@ def check_manuscript(reagents=None, genes=None, cap=200,
     for entry, t in pending:
         ctx = gene_context[t.gene_name]
         entry["gene_page_url"] = ctx["gene_page_url"]
-        entry["target_is_characterised"] = ctx["gene_has_recommendations"]
+        entry["target_is_characterised"] = ctx["gene_is_characterised"]
         # The TOTAL for the gene, not the length of the shortlist. These used to be
-        # the same number, which silently understated a gene with eleven recommended
+        # the same number, which silently understated a gene with eleven supportive
         # antibodies as having five and gave no way to tell it had been shortened.
         #
-        # And it counts antibodies RECOMMENDED for at least one application, not
+        # And it counts antibodies SUPPORTIVE for at least one application, not
         # antibodies tested — the connector keeps those apart everywhere else, so
         # the field is named for what it holds.
-        entry["recommended_alternatives"] = ctx["alternatives_total"]
+        entry["supportive_alternatives"] = ctx["alternatives_total"]
         entry["alternatives_listed"] = len(ctx["alternatives"])
         # Once the caller has named an application, the gene total is the wrong
         # denominator: "5 of 10" promises four more that would serve them when only
@@ -1690,7 +1761,7 @@ def check_manuscript(reagents=None, genes=None, cap=200,
         # data exists here, and the scoped count is what "N of M" must be built on.
         universe = ctx["alternatives_total"]
         if ctx["alternatives_matching"] is not None:
-            entry["recommended_for_requested_applications"] = ctx["alternatives_matching"]
+            entry["supportive_for_requested_applications"] = ctx["alternatives_matching"]
             universe = ctx["alternatives_matching"]
         entry["alternatives_truncated"] = len(ctx["alternatives"]) < universe
 
@@ -1700,9 +1771,7 @@ def check_manuscript(reagents=None, genes=None, cap=200,
         "characterised_alternatives": alternatives,
         "gene_hits": gene_hits,
         "counts": {
-            "recommended": len(grouped["recommended"]),
-            "not_recommended": len(grouped["not_recommended"]),
-            "not_tested": len(grouped["not_tested"]),
+            **{group: len(hits) for group, hits in grouped.items()},
             "not_in_dataset": len(not_in_dataset),
             "genes": len(gene_hits),
             "genes_with_alternatives": len(alternatives),
@@ -1739,28 +1808,31 @@ def check_manuscript(reagents=None, genes=None, cap=200,
     return reply
 
 
-def _concise_verdict(applications):
-    """A short per-application verdict string, e.g.
-    "recommended: WB; not recommended: IP/IF; not tested: FC".
+def _concise_verdict(results):
+    """A short per-application result string in OGA's own words, e.g.
+    "Supportive: IP; Limited support: IF; Not tested: FC".
 
-    Four, ``_PAPER_APPS``: it is fed ``_manuscript_hit``'s ``applications``,
-    which are the applications a paper can be scored against, and OGA's pellet
-    IHC is never one of them."""
-    order = list(_PAPER_APPS)
-    groups = {"recommended": [], "not recommended": [], "not tested": []}
-    label = {"recommended": "recommended", "not_recommended": "not recommended",
-             "not_tested": "not tested"}
-    for app in order:
-        st = applications.get(app)
-        if st in label:
-            groups[label[st]].append(app)
-    parts = [f"{k}: {'/'.join(v)}" for k, v in groups.items() if v]
+    Four, ``_PAPER_APPS``: it is fed ``_manuscript_hit``'s ``results``, which
+    are the applications a paper can be scored against, and OGA's pellet IHC is
+    never one of them. The words are `core/recommendations.py::SUPPORT_WORDS`,
+    the ones every gene page prints."""
+    from core.recommendations import SUPPORT_WORDS
+    groups = {}
+    for app in _PAPER_APPS:
+        rung = results.get(app)
+        if rung:
+            groups.setdefault(rung, []).append(app)
+    order = list(SUPPORT_WORDS)
+    parts = [f"{SUPPORT_WORDS.get(r, r)}: {'/'.join(groups[r])}"
+             for r in sorted(groups, key=lambda r: order.index(r)
+                             if r in order else len(order))]
     return "; ".join(parts)
 
 
 # What every scan_controls result carries with it, so the rules for reading the
 # table travel with the table rather than living only in the tool description.
 _CONTROLS_NOTE = (
+    WHAT_THE_DATA_IS + " "
     "OUTPUT: render the ready-made `table` AS-IS (columns: antibody, target, "
     "applications_in_paper, control_status + control figure, oga_tested y/n, "
     "oga_result, image, gene_page). "
@@ -1831,24 +1903,27 @@ _CONTROLS_NOTE = (
     "is NOT supportive for what the paper used it for, AND the same gene has "
     "antibodies that are. Say both halves in one line per reagent — the verdict, then "
     "the alternatives from `characterised_alternatives[row.gene]` with the gene_page "
-    "link — and keep it a pointer to data rather than a verdict on the paper. The "
-    "same \"N of M\" and `recommended_for` rules below apply to it. "
+    "link — as context for the reader's own decision, not a recommendation and not "
+    "a verdict on the paper. The "
+    "same \"N of M\" and `supportive_for` rules below apply to it. "
     "If `focus.untested_with_characterised_alternatives` is non-empty, say so in one "
     "line per reagent: the paper's antibody has not been independently tested, but "
     "OGA HAS characterised that target — link the row's gene_page and name the "
-    "recommended alternatives from `characterised_alternatives[row.gene]` (catalogue + "
-    "supplier + which applications they are recommended for); check `recommended_for` "
+    "alternatives from `characterised_alternatives[row.gene]` (catalogue + "
+    "supplier + which applications their data supports); check `supportive_for` "
     "on any row you cite. That list is a SHORTLIST of `alternatives_listed`: when "
     "`alternatives_truncated` is true, say \"N of M\" and point at the gene page for "
     "the rest rather than implying the shortlist is all there is — M being "
-    "`recommended_for_requested_applications` when present, else "
-    "`recommended_alternatives`. A row with `recommended_for_requested_applications: "
-    "0` is a characterised gene with NOTHING recommended for the application the "
-    "paper used: say exactly that, and do not reach for an antibody recommended for "
-    "something else. Untested is NOT a "
+    "`supportive_for_requested_applications` when present, else "
+    "`supportive_alternatives`. A row with `supportive_for_requested_applications: "
+    "0` is a characterised gene with NO antibody supportive for the application the "
+    "paper used: say exactly that, and do not reach for an antibody whose data "
+    "supports something else. Untested is NOT a "
     "criticism of the reagent; this is a pointer to data the reader can act on. "
-    "Add prose ONLY for `focus`: antibodies_of_concern (OGA-tested, not recommended for "
-    "an application the paper uses — scoped to `applications_in_paper` when the "
+    "Add prose ONLY for `focus`: antibodies_of_concern (OGA-tested, and the result "
+    "for an application the paper uses is not Supportive — Limited support, Not "
+    "supportive, or on a western blot another listed result; report the result in "
+    "OGA's words from `oga_result`, never as 'not recommended' — scoped to `applications_in_paper` when the "
     "caller supplied it, any application when it did not — name it, its figure, "
     "result, media image AND "
     "its report_dois, so the reader can check the primary evidence behind a verdict "
@@ -2784,9 +2859,11 @@ def _build_table(base, controls, reagents, apps_for=None, app_notes_for=None,
             # paper did, which is the whole reason these are not dropped.
             row["applications_without_oga_verdict"] = list(unscoped_apps)
         if tested and hit is not None:
-            row["oga_result"] = _concise_verdict(hit["applications"])
+            row["oga_result"] = _concise_verdict(hit["results"])
+            # The same, as controlled values, so nothing has to parse words.
+            row["oga_results"] = dict(hit["results"])
             if reagent_apps:
-                scoped = {a: hit["applications"].get(a, "not_tested")
+                scoped = {a: hit["results"].get(a, "not_tested")
                           for a in sorted(reagent_apps)}
                 row["oga_result_for_paper_applications"] = _concise_verdict(scoped)
                 row["oga_applications_used"] = scoped
@@ -2794,14 +2871,14 @@ def _build_table(base, controls, reagents, apps_for=None, app_notes_for=None,
                 # The paper's ONLY use of this antibody is one OGA holds no verdict
                 # for. There is nothing to scope, and saying only that would waste
                 # what is actually known — so the row states the boundary and then
-                # hands over the record. "No tissue verdict; tested and not
-                # recommended in three other applications" is actionable in a way
+                # hands over the record. "No tissue verdict; tested in three
+                # other applications, see `oga_result`" is actionable in a way
                 # that silence is not.
-                assessed = [a for a, v in hit["applications"].items()
-                            if v in ("recommended", "not_recommended")]
+                assessed = [a for a, v in hit["results"].items()
+                            if v != "not_tested"]
                 # OGA's own IHC is on HAP1 cell pellets: named as context, never
                 # as a verdict on the paper's tissue, and never in `assessed`
-                # (which `hit["applications"]` keeps to the paper-scorable four).
+                # (which `hit["results"]` keeps to the paper-scorable four).
                 ihc = (hit.get("assessment") or {}).get("IHC") or {}
                 pellet = (
                     " OGA's own IHC result for this antibody — "
@@ -2830,13 +2907,13 @@ def _build_table(base, controls, reagents, apps_for=None, app_notes_for=None,
             row["gene_page"] = hit.get("gene_page_url")
             # Same reason `target_matched_via` travels: a field that reaches only
             # `antibody_hits` is a field the rendered table never shows.
-            for key in ("target_is_characterised", "recommended_alternatives",
+            for key in ("target_is_characterised", "supportive_alternatives",
                         "alternatives_listed", "alternatives_truncated",
-                        "recommended_for_requested_applications"):
+                        "supportive_for_requested_applications"):
                 if key in hit:
                     row[key] = hit[key]
             # The peer-reviewed report DOI travels WITH the verdict. When a row says
-            # an antibody was tested and not recommended, that can undercut a paper's
+            # an antibody was tested and the data is not supportive, that can undercut a paper's
             # claim — so the reader must be able to reach the primary evidence from
             # the row itself, not just a figure image. The DOI existed on the hit but
             # never reached the table, which is the only thing the caller is told to
@@ -2908,12 +2985,12 @@ def _build_table(base, controls, reagents, apps_for=None, app_notes_for=None,
                 row["target_matched_via"] = entry["target_matched_via"]
                 row["target_matched_on"] = entry.get("target_matched_on")
             row["target_is_characterised"] = entry.get("target_is_characterised", False)
-            row["recommended_alternatives"] = entry.get("recommended_alternatives", 0)
+            row["supportive_alternatives"] = entry.get("supportive_alternatives", 0)
             row["alternatives_listed"] = entry.get("alternatives_listed", 0)
             row["alternatives_truncated"] = entry.get("alternatives_truncated", False)
-            if "recommended_for_requested_applications" in entry:
-                row["recommended_for_requested_applications"] = entry[
-                    "recommended_for_requested_applications"]
+            if "supportive_for_requested_applications" in entry:
+                row["supportive_for_requested_applications"] = entry[
+                    "supportive_for_requested_applications"]
         table.append(row)
     return table
 
@@ -3021,7 +3098,7 @@ def scan_controls(reagents=None, controls=None, genes=None, cap=200,
 
     # An antibody earns a TABLE ROW only if it has something to say: a candidate
     # control, independent OGA data, OR — new — an untested reagent whose TARGET is
-    # characterised and has recommended alternatives. That last case is the paper
+    # characterised and has supportive alternatives. That last case is the paper
     # that used an unassessed antibody against a gene OGA has actually worked on:
     # the most useful thing the connector can tell that reader, and previously
     # invisible because it collapsed into `others` with every other untested row.
@@ -3048,7 +3125,7 @@ def scan_controls(reagents=None, controls=None, genes=None, cap=200,
                 or r["oga_tested"] == "yes"
                 or r.get("other_controls")
                 or r.get("target_confusion")
-                or (r.get("target_is_characterised") and r.get("recommended_alternatives")))
+                or (r.get("target_is_characterised") and r.get("supportive_alternatives")))
 
     table = [r for r in all_rows if _matters(r)]
     others = [{"antibody": r["antibody"], "target": r["target"]}
@@ -3056,13 +3133,15 @@ def scan_controls(reagents=None, controls=None, genes=None, cap=200,
 
     sig_figs = _control_figs_index(norm_controls)
     def _is_concern(r):
-        """OGA tested it and did not recommend it FOR WHAT THE PAPER DID WITH IT.
+        """OGA tested it and the data does not support it FOR WHAT THE PAPER DID WITH IT.
 
         The note has promised that scoping since this list was written; the code
         asked about any application. So an antibody the paper blotted with, where
-        OGA recommends it for WB and declines it for flow cytometry, was reported
+        OGA's data supports it for WB and not for flow cytometry, was reported
         as a concern undercutting the paper — about an application the paper never
         used. Verdicts are per application everywhere else in this connector.
+        "Not support" is any of `_NOT_SUPPORTIVE_RESULTS`, the same test
+        `_is_concern_hit` applies one layer down.
 
         Where the caller did not say what the paper used it for, there is nothing
         to scope to and the old any-application reading stands. That is the honest
@@ -3072,8 +3151,9 @@ def scan_controls(reagents=None, controls=None, genes=None, cap=200,
             return False
         scoped = r.get("oga_applications_used")
         if scoped:
-            return any(v == "not_recommended" for v in scoped.values())
-        return "not recommended" in (r["oga_result"] or "")
+            return any(v in _NOT_SUPPORTIVE_RESULTS for v in scoped.values())
+        return any(v in _NOT_SUPPORTIVE_RESULTS
+                   for v in (r.get("oga_results") or {}).values())
 
     concerns = [r for r in table if _is_concern(r)]
 
@@ -3101,7 +3181,7 @@ def scan_controls(reagents=None, controls=None, genes=None, cap=200,
     # name alternatives from, so a row here with an empty shortlist would be an
     # instruction to cite something that is not there. That case is still a finding;
     # it earns a table row (via `_matters`) carrying
-    # `recommended_for_requested_applications: 0`, which says it exactly.
+    # `supportive_for_requested_applications: 0`, which says it exactly.
     swappable = [r for r in all_rows
                  if r["oga_tested"] == "no" and r.get("target_is_characterised")
                  and r.get("alternatives_listed")]
@@ -3113,12 +3193,12 @@ def scan_controls(reagents=None, controls=None, genes=None, cap=200,
     # Keyed on `alternatives_listed` rather than on the gene total, for the reason
     # `swappable` is: a row whose shortlist is empty would be an instruction to
     # cite something that is not there. That case is still reported — it keeps its
-    # `recommended_for_requested_applications: 0`, which says exactly that OGA has
-    # worked on this gene and supports nothing for the application in hand.
+    # `supportive_for_requested_applications: 0`, which says exactly that OGA has
+    # worked on this gene and nothing is supportive for the application in hand.
     concern_alts = [r for r in concerns if r.get("alternatives_listed")]
     focus = {
         "figures_with_controls": sig_figs,          # {figure: [{type, class}]}
-        "antibodies_of_concern": concerns,          # OGA-tested, not recommended
+        "antibodies_of_concern": concerns,          # OGA-tested, not supportive
         "untested_with_characterised_alternatives": swappable,
         "unsupported_with_characterised_alternatives": concern_alts,
         "controls_demonstrated": demonstrated,      # …and where to check them

@@ -208,18 +208,25 @@ def _ask(finder, term, email, sleep):
     raise error
 
 
+#: NCBI's ID converter. Europe PMC's search was asked first, as one query of
+#: fifty ``PMCID:`` terms joined by OR, and it answers only some of them -- one
+#: hit for two ids, every time -- so 1,484 of 1,705 PMC articles the search found
+#: were filed as having no PubMed id and never read (5 Dec 2026). Asked one at a
+#: time each one has its PubMed id; the converter answers a batch correctly.
+NCBI_IDCONV = "https://pmc.ncbi.nlm.nih.gov/tools/idconv/api/v1/articles/"
+
+
 def pmids_for_pmcids(pmcids, email, fetch=E.fetch_json):
-    """``{pmcid: pmid or ""}`` from Europe PMC, fifty at a time; a PMC id it
-    returns no PubMed id for maps to ``""``."""
-    query = "(" + " OR ".join(f"PMCID:{p}" for p in pmcids) + ")"
-    url = E.SEARCH_ENDPOINT + "?" + urlencode({"query": query, "format": "json",
-                                               "resultType": "idlist", "pageSize": E.PAGE_SIZE})
-    rows = (fetch(url, email).get("resultList") or {}).get("result") or []
+    """``{pmcid: pmid or ""}`` from NCBI's ID converter, fifty at a time; a PMC
+    id it gives no PubMed id for maps to ``""``."""
+    url = NCBI_IDCONV + "?" + urlencode({"ids": ",".join(pmcids), "format": "json",
+                                         "tool": NCBI_TOOL})
+    rows = fetch(url, email).get("records") or []
     out = {p: "" for p in pmcids}
     for row in rows:
-        pmcid = (row.get("pmcid") or "").strip()
+        pmcid = str(row.get("pmcid") or row.get("requested-id") or "").strip()
         if pmcid in out:
-            out[pmcid] = (row.get("pmid") or "").strip()
+            out[pmcid] = str(row.get("pmid") or "").strip()
     return out
 
 
@@ -276,9 +283,11 @@ def discover(index, cache_dir, email=None, snapshot=(), finders=None, sleep=time
             elif found["pmcid"]:
                 by_pmcid.setdefault(found["pmcid"], set()).add(label)
 
-    unknown = [p for p in by_pmcid if p not in cache.pmids_of]
+    # A blank answer is asked again: the lookup before the converter left
+    # blanks that were never true (``pmids_for_pmcids``).
+    unknown = [p for p in by_pmcid if not cache.pmids_of.get(p)]
     if unknown:
-        say(f"Asking Europe PMC for the PubMed ids of {len(unknown):,} PMC articles...")
+        say(f"Asking NCBI for the PubMed ids of {len(unknown):,} PMC articles...")
     for start in range(0, len(unknown), E.BATCH):
         batch = unknown[start:start + E.BATCH]
         try:

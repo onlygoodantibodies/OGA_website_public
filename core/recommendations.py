@@ -243,18 +243,24 @@ def curated_q(prefix=''):
     """``Q`` for the gene gate — has this gene's results been set at all?
 
     ``any_recommendation_q`` while the western blot's three results are off,
-    and that **or a published western blot judged on the check page's axes**
-    once they are on. Without the second half, a gene whose only flags were on
-    blots that move to *Other bands present* would have no flag left at go-live
-    and every one of its figures would read *Not tested* — a silent wrong
-    answer on every surface at once. ``prefix`` as ``any_recommendation_q``.
+    and that **or a western blot antibody at the middle result or better**
+    once they are on: a gene only needs one western blot that is *Other bands
+    present* or *Supportive* to count (owner, 5 Dec 2026). Both of those store
+    ``detects = yes`` (``pipeline/services/wb_levels.py::LEVELS``); *Not
+    supportive* stores ``no`` and does not count. Without this half, a gene
+    whose only flags were on blots that move to *Other bands present* would
+    have no flag left at go-live and every one of its figures would read
+    *Not tested* — a silent wrong answer on every surface at once. Until
+    5 Dec 2026 it counted any judged western blot (``detects`` yes **or**
+    no), so a gene whose blots were all *Not supportive* counted too.
+    ``prefix`` as ``any_recommendation_q``.
     """
     from django.db.models import Q
 
     q = any_recommendation_q(prefix)
     if wb_three_results():
         q |= Q(**{f'{prefix}outcomes__application_type': 'WB',
-                  f'{prefix}outcomes__detects__in': ('yes', 'no')})
+                  f'{prefix}outcomes__detects': 'yes'})
     return q
 
 #: The consensus protocols the results come from: Ayoubi et al., 2024, *Nature
@@ -272,7 +278,7 @@ def curated_q(prefix=''):
 #: and academics have reviewed and approved it; the publication is where three
 #: of them are written down. The paper covers WB, IP and ICC-IF. Flow and IHC
 #: have the same review and approval and are not yet published, so
-#: ``SCOPE_NOTE``'s "based on consensus protocols" is true of all five, while
+#: ``SCOPE_NOTE``'s "from consensus protocols" is true of all five, while
 #: a sentence saying what the *paper* covers must name three.
 CONSENSUS_PROTOCOL_URL = 'https://www.nature.com/articles/s41596-024-01095-8'
 
@@ -308,10 +314,25 @@ CONSENSUS_PROTOCOL_URL = 'https://www.nature.com/articles/s41596-024-01095-8'
 #: sentence had never said. Every HTML surface draws this beside a link to the
 #: Validation Planning Framework (`_recommendation_caveat.html`), so the reader
 #: is told what to do and where to do it in one breath.
+#:
+#: **What the data is, said once and here** (owner, 5 Dec 2026): "the data
+#: describes the performance of antibodies in consensus conditions. That data
+#: is not validation, and can't be used to directly recommend antibodies,
+#: particularly for other applications, conditions or samples. Therefore the
+#: data is only used to support decisions or contextualise data." The opening
+#: clause carries that — characterisation data, not validation, not a
+#: recommendation, for supporting a decision or putting data in context — and
+#: the second sentence already says why it does not carry to another assay,
+#: protocol or sample, so the owner's "particularly" is not said twice. One
+#: sentence everywhere: the gene pages, the API, the archive, the extension
+#: index, the manufacturers' email and (through
+#: `mcp_servers/common/tutor_guidance.py::WHAT_THE_DATA_IS`) the connector.
 SCOPE_NOTE = (
-    'Results are based on consensus protocols. Antibody performance is assay, '
-    'protocol and sample dependent, so performance in your own experimental '
-    'context may differ and needs its own controls.')
+    'Results are characterisation data from consensus protocols, not '
+    'validation or a recommendation: use them to support decisions or put '
+    'data in context. Antibody performance is assay, protocol and sample '
+    'dependent, so performance in your own experimental context may differ '
+    'and needs its own controls.')
 
 #: The clause inside ``SCOPE_NOTE`` that every HTML surface sets in bold.
 #:
@@ -534,7 +555,17 @@ APPLICATION_SCOPE = {
 #: ``assay`` joined the list on 11 Sep 2026 with ``SCOPE_NOTE``'s, and has to:
 #: this is a compression of that sentence, and a compression that drops an axis
 #: the full note names is a second opinion. One word on a 330px card.
-SCOPE_SHORT = 'Antibody performance is assay, protocol and sample dependent.'
+#:
+#: **And it says what the data is** (owner, 5 Dec 2026), in the fewest words
+#: that keep ``SCOPE_NOTE``'s opening clause: characterisation data, not
+#: validation. "Or a recommendation" is the half left to the full note, on
+#: purpose: the card never says *recommend* in any form
+#: (``browser-extension/test/vocabulary.test.mjs``), so it has no such claim to
+#: deny, and its verdicts are already *supportive* / *not supportive*.
+#: ``browser-extension/src/card.js::SCOPE_FALLBACK`` is the same words, for an
+#: install whose cached index predates this.
+SCOPE_SHORT = ('Characterisation data, not validation: performance is assay, '
+               'protocol and sample dependent.')
 
 #: What the four verdicts collectively ARE, said before any one of them is read.
 #:

@@ -492,7 +492,7 @@
         (twentieth field test).{% endcomment %}
         <a href="{% url 'pipeline:outcomes' %}?gene={{ target.gene_name|urlencode }}"
            class="inline-flex items-center gap-1 px-3 py-1.5 bg-gray-100 text-gray-700 rounded-lg text-xs font-medium hover:bg-gray-200">
-          ★ Judge outcomes &amp; recommendations
+          ★ Judge outcomes
         </a>
         {% comment %}The methods the Copy methods button prints, typed from
         this gene's report (services/methods_entry.py).{% endcomment %}
@@ -726,7 +726,7 @@
               <span class="font-semibold text-gray-800">{{ r.catalogue }}</span>
               · {{ r.application }}
               {% if r.recommended %}
-                <span class="block text-emerald-700 font-semibold">recommended</span>
+                <span class="block text-emerald-700 font-semibold">supportive</span>
               {% endif %}
               {% if r.replaces_published %}
                 <span class="block text-amber-700">replaces a published figure</span>

@@ -101,7 +101,8 @@ def test_nothing_in_the_block_is_a_performance_claim():
     assert "NOT a performance verdict" in block["not_a_performance_verdict"]
     assert "has not characterised this antibody" in block["not_a_performance_verdict"]
     # No verdict fields anywhere on it, however tempting the shape.
-    assert not {"applications", "assessment", "recommended_for"} & set(block)
+    assert not {"applications", "results", "assessment", "recommended_for",
+                "supportive_for"} & set(block)
 
 
 @pytest.mark.parametrize("doi,state", [

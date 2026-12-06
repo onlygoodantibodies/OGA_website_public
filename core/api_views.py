@@ -11,7 +11,7 @@ Endpoints:
     GET  /api/v1/                 — machine-readable catalogue (core/api_manifest.py)
     GET  /api/v1/manifest/        — download manifest of image URLs (core/api_manifest.py)
     GET  /api/v1/antibodies/      — returns antibodies (filtered by consumer type)
-    GET  /api/v1/genes/           — returns genes with recommendation status
+    GET  /api/v1/genes/           — returns genes, and whether each is characterised
     GET  /api/v1/gene-detail/     — returns ALL antibodies for a gene (competitor view)
     GET  /api/v1/status/          — health check / consumer info
     GET/PUT /api/v1/portal-config/ — retrieve/save portal preferences
@@ -69,7 +69,7 @@ from pipeline.services import methods_text
 
 from . import recommendations as R
 from .recommendations import (INTERIM_NOTES, SCOPE_NOTE, curated_gene_ids,
-                              recommendations_for, capability_axes,
+                              capability_axes,
                               describe_all as _describe_all,
                               verdict as _verdict)
 
@@ -177,7 +177,7 @@ def _guard_optional(request):
     the absence of one is now allowed through.
 
     ``/gene-detail/`` deliberately keeps ``_guard`` (owner's decision, 12 Aug):
-    it groups a gene's antibodies by vendor with a per-supplier recommended
+    it groups a gene's antibodies by vendor with a per-supplier supportive
     tally, which is the one thing here that is not already on a page.
     """
     if request.META.get('HTTP_X_API_KEY', '').strip():
@@ -317,7 +317,7 @@ def _apply_gene_filter_to_target_qs(qs, allowed_genes):
 
 
 # ─────────────────────────────────────────────────────────
-# Helper: target-level has_recommendations
+# Helper: target-level gene gate (`gene_is_characterised`)
 # ─────────────────────────────────────────────────────────
 
 def _target_has_recommendations(target):
@@ -403,62 +403,39 @@ def _get_report_link(target):
 # JSON shape matches the pre-Phase-3 output exactly.
 # ─────────────────────────────────────────────────────────
 
-def _serialise_antibody(antibody, gene_rec_status, include_recs=True,
+def _serialise_antibody(antibody, gene_rec_status, include_results=True,
                         axes=None, methods=None):
     """
     Build the JSON representation of a pipeline antibody.
 
-    ``include_recs=False`` strips OGA's recommendations. **No caller in this app sets
+    ``include_results=False`` strips OGA's results. **No caller in this app sets
     it any more**, and the reason it went is worth keeping: it was gated on
-    ``consumer_type == 'manufacturer'``, so a registry account received
-    ``recommendations: {}`` for all 1,645 rows — and the portal, which reads
-    neither ``consumer_type`` nor ``gene_has_recommendations``, rendered that as
-    "**0 recommended**" with every badge grey. A statement about the dataset,
-    made from a fact about the account, with nothing on the page to tell them
-    apart. The same recommendations are on the public gene pages with no gate at all
-    (``core/views.py::gene_recommendations``), so withholding them here
-    protected nothing and broke the one screen that showed them.
+    ``consumer_type == 'manufacturer'``, so a registry account received an empty
+    result map for all 1,645 rows — and the portal rendered that as "**0
+    recommended**" with every badge grey. A statement about the dataset, made
+    from a fact about the account, with nothing on the page to tell them apart.
+    The same results are on the public gene pages with no gate at all, so
+    withholding them here protected nothing and broke the one screen that
+    showed them. The parameter stays because the MCP connector passes it
+    explicitly; it is not an entitlement tier.
 
-    The parameter stays because the MCP connector passes it explicitly and
-    stripping recommendations is a coherent thing for a future caller to want.
-    It is just not an entitlement tier.
+    ``oga_support`` carries the result — ``supportive``/``limited_support``/
+    ``not_supportive``/``not_tested``, plus the western blot's
+    ``other_bands_present`` once that switch is on — and is the one to switch
+    on. ``oga_display`` carries the whole of what a surface needs to *state* it
+    (the words, the clause, the composed sentence, the colour) and
+    ``oga_qualifiers`` the clause alone. All three are keyed by application.
 
-    Three keys carry the verdict and they answer different questions. They are
-    layers, not rivals: each was added because the one before it could not say
-    something, and **none of them is ever removed**, because 269 of this API's
-    357 all-time requests are keyless and a keyless caller cannot be told.
-
-    ``recommendations``
-        The raw booleans, unchanged since this API was written, because the
-        portal and every existing integration read that shape.
-    ``oga_recommendations``
-        Three-valued, from ``core/recommendations.py``. ``False`` alone cannot
-        say whether an antibody was tested and not recommended or never tested,
-        and printing the first when you mean the second says a named commercial
-        product failed testing nobody ran on it. Named for *whose* recommendation
-        it is, because this codebase already distinguishes OGA's from the
-        supplier's claims and the two are drawn side by side.
-    ``oga_support``
-        Four-valued — ``supportive``/``limited_support``/``not_supportive``/
-        ``not_tested`` — and **the one to switch on**. It is the vocabulary
-        every OGA page has printed since 29 Aug 2026, published rather than
-        only drawn. ``not_recommended`` collapses two findings that the people
-        reading this API most need apart: an antibody that showed nothing, and
-        one that did the thing the application is for and fell short on the
-        rest. On live data that is 491 of 1,833 negatives, and the six
-        organisations holding keys are the manufacturers whose products they
-        are.
-
-    ``oga_display`` carries the whole of what a surface needs to *state* a
-    verdict (the words, the clause, the composed sentence, the colour) and
-    ``oga_qualifiers`` the clause alone. Both are keyed by application.
-
-    A third key, ``verdicts``, was a deprecated alias of the second and was
-    dropped on 7 Aug 2026. It was the wrong word — these are recommendations
-    from testing under the consensus protocols, not settled judgements about a
-    product — and it was safe to remove because no key had been issued to
-    anybody outside OGA (owner). The portal read it and moved in the same
-    commit; it was the only consumer.
+    **No key here says "recommend"** (owner, 5 Dec 2026, API 3.0.0). OGA
+    characterises antibodies under consensus conditions; it does not recommend
+    them. The raw booleans (``recommendations``) and the three-valued
+    ``oga_recommendations`` were removed outright rather than renamed — both
+    said less than ``oga_support`` already does — and ``gene_has_recommendations``
+    became ``gene_is_characterised``: the gene gate counts a gene once it has a
+    western blot at the middle result or better, so a gene can be characterised
+    with no supportive result, and the name says only what is true. This reverses the earlier "nothing
+    is ever removed" rule, by the owner's decision, knowing it breaks a script
+    that read them.
     """
     # Supplier name: display_name (OGA canonical) > name (Access)
     supplier_name = None
@@ -493,7 +470,8 @@ def _serialise_antibody(antibody, gene_rec_status, include_recs=True,
     result = {
         'antibody_name': antibody.catalogue_number,
         'gene': antibody.target.gene_name,
-        'gene_has_recommendations': gene_rec_status if include_recs else None,
+        'gene_is_characterised': (gene_rec_status if include_results
+                                  else None),
         'gene_page_url': f'{BASE_URL}/antibodies/{antibody.target.gene_name}/',
         'created_at': antibody.created_at.isoformat() if antibody.created_at else None,
         'metadata': {
@@ -511,29 +489,21 @@ def _serialise_antibody(antibody, gene_rec_status, include_recs=True,
             'product_link': antibody.supplier_url or None,
             'discontinued': antibody.out_of_market,
         },
-        'recommendations': {},
-        'oga_recommendations': {},
-        # The rung as a controlled value, one per application — the field to
-        # switch on. Four values where `oga_recommendations` has three, because
-        # `not_recommended` cannot say whether the antibody showed nothing at
-        # all or did the thing the application is for and fell short on the
-        # rest: 491 of the 1,833 negatives on live data. Additive, like every
-        # key below it — 269 of this API's 357 all-time requests are keyless
-        # and unidentifiable, so a field that MOVES is a silent mis-bucketing
-        # on somebody's dashboard with nobody to tell.
+        # The result as a controlled value, one per application — the field
+        # to switch on. It has a value for each printed rung, which the
+        # removed `oga_recommendations` (3.0.0) did not: `not_recommended`
+        # could not say whether the antibody showed nothing at all or did the
+        # thing the application is for and fell short on the rest — 491 of
+        # the 1,833 negatives on live data.
         'oga_support': {},
-        # Beside the verdicts, never inside them: a consumer switching on the
-        # three values keeps working, and one that wants the nuance reads this.
-        # The clause after the verdict, on either side of it. Renamed from
+        # The clause after the result, on either side of it. Renamed from
         # `oga_caveats` the day after it shipped: it carries the qualifier on a
         # supportive result too, and 36% of supportive western blots have one.
         'oga_qualifiers': {},
-        # The whole of what a surface needs to *state* a verdict: the words, the
-        # clause, the composed sentence and the colour. Additive, and that is
-        # the design — `recommendations`, `oga_recommendations`, `verdicts` and
-        # `oga_qualifiers` are all unchanged, so a consumer switching on the
-        # three controlled values goes on working and one that wants the site's
-        # own language and colours reads this instead of reinventing them.
+        # The whole of what a surface needs to *state* a result: the words,
+        # the clause, the composed sentence and the colour, so a consumer that
+        # wants the site's own language and colours reads this instead of
+        # reinventing them.
         'oga_display': {},
         # How each published figure was made, keyed by application like the
         # four keys above (API 2.4.0, 30 Sep 2026): the run's conditions as the
@@ -548,17 +518,7 @@ def _serialise_antibody(antibody, gene_rec_status, include_recs=True,
         'embed_urls': None,
     }
 
-    if include_recs:
-        result['recommendations'] = {
-            'WB': antibody.wb_recommended,
-            'ICC-IF': antibody.if_recommended,
-            'IP': antibody.ip_recommended,
-            'FC': antibody.fc_recommended,
-            # Since 2.2.0: immunohistochemistry on HAP1 cell pellets.
-            'IHC': antibody.ihc_recommended,
-        }
-        result['oga_recommendations'] = recommendations_for(
-            antibody, tested_applications, bool(gene_rec_status))
+    if include_results:
         # `axes` is resolved in bulk by the feeds and passed in, the same way
         # `gene_rec_status` is — resolving it here would be an N+1 that only
         # shows up as a slow feed, which is what `TheFeedsDoNotQueryPerGeneTests`
@@ -572,15 +532,12 @@ def _serialise_antibody(antibody, gene_rec_status, include_recs=True,
         result['oga_qualifiers'] = {
             app: d['qualifier'] for app, d in described.items() if d['qualifier']}
         # `describe()`'s own dict minus `verdict`, and the omission is the
-        # point. That key is the legacy value, which this response already
-        # carries as `oga_recommendations` — and **"verdict" is the word the
-        # owner removed from the public contract on 7 Aug 2026** (these are
-        # results from testing under consensus protocols, not settled
-        # judgements about a product). `core/tests_data_access.py` keeps it off
-        # the public pages and out of API.md; it reached the wire on 12 Sep
-        # when this key was set to `described` wholesale, undocumented, where
-        # no test was looking. Dropped rather than documented: it is two days
-        # old, was never in the spec, and duplicates a field one line above.
+        # point. That key is the legacy recommended/not_recommended value —
+        # removed from this API with `oga_recommendations` in 3.0.0 (owner,
+        # 5 Dec 2026: OGA does not recommend antibodies) — and **"verdict" is
+        # the word the owner removed from the public contract on 7 Aug 2026**.
+        # It reached the wire once, on 12 Sep, when this key was set to
+        # `described` wholesale; `core/tests_data_access.py` keeps it out.
         result['oga_display'] = {
             app: {key: value for key, value in d.items() if key != 'verdict'}
             for app, d in described.items()}
@@ -621,6 +578,40 @@ def _serialise_antibody(antibody, gene_rec_status, include_recs=True,
 
 
 # ─────────────────────────────────────────────────────────
+# Helper: query parameters renamed in 3.0.0
+# ─────────────────────────────────────────────────────────
+
+#: Every query parameter 3.0.0 renamed (owner, 5 Dec 2026: no name in this
+#: API says "recommend"), old → new. **An old name is refused, never ignored**:
+#: ignored, `?recommended_only=true` would return every antibody unfiltered —
+#: a wider answer with no error, which reads exactly like a real one (the
+#: `?application=IF` defect 2.3.0 fixed).
+RENAMED_PARAMS = {
+    'recommended_only': 'supportive_only',
+    'has_recommendations': 'is_characterised',
+}
+
+
+def _renamed_param_refusal(request, *names):
+    """A 400 naming the new parameter, if the request sent an old one."""
+    for old in names:
+        if old in request.GET:
+            new = RENAMED_PARAMS[old]
+            return JsonResponse({
+                'error': f'?{old}= was renamed ?{new}= in API 3.0.0',
+                'detail': (f'Send ?{new}={request.GET.get(old)} instead. OGA '
+                           'characterises antibodies and does not recommend '
+                           'them, so no name in this API says "recommend" '
+                           'any more. The old name is refused rather than '
+                           'ignored, because ignoring it would widen the '
+                           'answer with no error. /api/v1/changelog/?since='
+                           '2.9.0 lists every rename.'),
+                'renamed_to': new,
+            }, status=400)
+    return None
+
+
+# ─────────────────────────────────────────────────────────
 # Endpoint: GET /api/v1/antibodies/
 # ─────────────────────────────────────────────────────────
 
@@ -636,6 +627,11 @@ def antibodies_feed(request):
     default still advances, because existing integrations depend on it.
     """
     consumer, err = _guard_optional(request)
+    if err:
+        return err
+    # Before the cursor is read or moved: a refused request must not consume
+    # the delta it was asking for.
+    err = _renamed_param_refusal(request, 'recommended_only')
     if err:
         return err
 
@@ -700,7 +696,8 @@ def antibodies_feed(request):
     if gene_param:
         qs = qs.filter(target__gene_name__iexact=gene_param)
 
-    # Optional: filter by application recommendation. A value it cannot read is
+    # Optional: filter to antibodies with a supportive result in one
+    # application. A value it cannot read is
     # refused, never ignored: until 2.3.0 `?application=IF` returned every
     # antibody unfiltered, which reads exactly like a real answer.
     app_raw = request.GET.get('application', '').strip()
@@ -717,10 +714,11 @@ def antibodies_feed(request):
                          'for IHC. Case, spaces and punctuation are ignored.'),
             'accepted': list(R.APPLICATIONS),
         }, status=400)
-    recommended_only = request.GET.get('recommended_only', '').lower() == 'true'
+    supportive_only = request.GET.get('supportive_only', '').lower() == 'true'
 
     # These two used to be forced off for anybody who was not a manufacturer,
-    # which is why "Recommended only" and the application filter came back empty
+    # which is why the portal's "supportive only" and application filters came
+    # back empty
     # on the portal rather than refusing: the control was drawn, the request was
     # accepted, and the server quietly ignored it.
 
@@ -734,7 +732,7 @@ def antibodies_feed(request):
     if app_filter and app_filter in app_field_map:
         qs = qs.filter(**{app_field_map[app_filter]: True})
 
-    if recommended_only:
+    if supportive_only:
         qs = qs.filter(R.any_recommendation_q())
 
     matched = qs.count()
@@ -789,10 +787,11 @@ def antibodies_feed(request):
         'application_filter': app_filter,
         'complete': complete,
         'cursor_advanced': advance_cursor,
-        # What the recommendations below do and do not cover. On the envelope
-        # rather than on each row, for the reason `SCOPE_NOTE`'s own docstring
-        # gives — a caveat on every row is a caveat nobody reads.
-        'recommendation_scope': SCOPE_NOTE,
+        # What the results below do and do not cover. On the envelope rather
+        # than on each row, for the reason `SCOPE_NOTE`'s own docstring gives —
+        # a caveat on every row is a caveat nobody reads. `recommendation_scope`
+        # until 3.0.0.
+        'result_scope': SCOPE_NOTE,
         # Interim per-application notices (2.7.0), from the one reader.
         'application_notes': dict(INTERIM_NOTES),
         'antibodies': results,
@@ -834,7 +833,7 @@ def _paging(request):
 @api_throttle.budget_headers
 def genes_feed(request):
     """
-    Returns all genes (targets) with their recommendation status.
+    Returns all genes (targets), each saying whether it is characterised.
 
     A catalogue, not an event feed — and it now behaves like the one its own
     first line has always claimed it is.
@@ -843,6 +842,9 @@ def genes_feed(request):
     here for a key to protect that the gene pages do not already publish.
     """
     consumer, err = _guard_optional(request)
+    if err:
+        return err
+    err = _renamed_param_refusal(request, 'has_recommendations')
     if err:
         return err
 
@@ -888,7 +890,7 @@ def genes_feed(request):
     if since:
         targets = targets.filter(antibodies__created_at__gt=since).distinct()
 
-    has_rec_filter = request.GET.get('has_recommendations', '').lower()
+    has_rec_filter = request.GET.get('is_characterised', '').lower()
 
     targets = list(targets)
     curated = curated_gene_ids({t.pk for t in targets})
@@ -942,17 +944,19 @@ def genes_feed(request):
             'gene': target.gene_name,
             'gene_page_url': f'{BASE_URL}/antibodies/{target.gene_name}/',
             'f1000_report': f1000_link,
-            'has_recommendations': has_rec,
+            'is_characterised': has_rec,
             'antibody_count': antibody_count,
             'experiment_count': experiment_count,
         }
 
         # Unconditional: these counts were withheld from anyone who was not a
         # manufacturer, and they are on the public gene pages already.
+        # How many of the gene's antibodies have a supportive result in each
+        # application (`recommendations_by_application` until 3.0.0).
         rec_summary = {
             app: sum(1 for ab in antibodies if getattr(ab, R._FLAG[app]))
             for app in R.APPLICATIONS}
-        gene_data['recommendations_by_application'] = rec_summary
+        gene_data['supportive_by_application'] = rec_summary
 
         results.append(gene_data)
 
@@ -964,7 +968,7 @@ def genes_feed(request):
         # one who has to tell them apart.
         'since': since.isoformat() if since else None,
         'mode': 'incremental' if since else 'full',
-        'recommendation_scope': SCOPE_NOTE,
+        'result_scope': SCOPE_NOTE,
         # Interim per-application notices (2.7.0), from the one reader.
         'application_notes': dict(INTERIM_NOTES),
         'genes': results,
@@ -1089,11 +1093,12 @@ def gene_detail(request):
 
         supplier = serialised['metadata'].get('supplier') or 'Unknown'
         if supplier not in supplier_summary:
-            supplier_summary[supplier] = {'count': 0, 'recommended': 0}
+            supplier_summary[supplier] = {'count': 0, 'supportive': 0}
         supplier_summary[supplier]['count'] += 1
-        recs = serialised.get('recommendations', {})
-        if any(recs.get(app) for app in R.APPLICATIONS):
-            supplier_summary[supplier]['recommended'] += 1
+        # Antibodies with a supportive result in at least one application —
+        # the same question `?supportive_only=` asks of the feed.
+        if any(getattr(ab, R._FLAG[app]) for app in R.APPLICATIONS):
+            supplier_summary[supplier]['supportive'] += 1
 
     consumer_suppliers = []
     if consumer.supplier_filter:
@@ -1103,11 +1108,11 @@ def gene_detail(request):
         'consumer': consumer.name,
         'gene': target.gene_name,
         'gene_page_url': f'{BASE_URL}/antibodies/{target.gene_name}/',
-        'has_recommendations': target_rec_status,
+        'is_characterised': target_rec_status,
         'total_antibodies': len(results),
         'consumer_suppliers': consumer_suppliers,
         'supplier_summary': supplier_summary,
-        'recommendation_scope': SCOPE_NOTE,
+        'result_scope': SCOPE_NOTE,
         # Interim per-application notices (2.7.0), from the one reader.
         'application_notes': dict(INTERIM_NOTES),
         'antibodies': results,
@@ -1282,7 +1287,7 @@ def report_issue(request):
     if err:
         return err
 
-    # Ungated, by decision. Somebody telling us a recommendation looks wrong,
+    # Ungated, by decision. Somebody telling us a result looks wrong,
     # or that a product has been discontinued, is doing OGA a favour — charging
     # for the privilege made the dataset worse the more it was withheld.
 
@@ -1302,9 +1307,21 @@ def report_issue(request):
             {'error': 'Required fields: catalogue, gene, issue_type'},
             status=400,
         )
+    # Renamed in 3.0.0 (no value in this API says "recommend"). Refused by
+    # name rather than accepted, like the renamed query parameters, so a
+    # client still sending it learns of the rename.
+    if issue_type == 'recommendation':
+        return JsonResponse(
+            {'error': "issue_type 'recommendation' was renamed 'result' in "
+                      "API 3.0.0",
+             'detail': "Send issue_type: 'result' for a concern about a "
+                       "result. The other values, 'discontinued' and "
+                       "'technical', are unchanged.",
+             'accepted': ['result', 'discontinued', 'technical']},
+            status=400)
 
     type_labels = {
-        'recommendation': 'Concern about a result',
+        'result': 'Concern about a result',
         'discontinued': 'Product discontinued',
         'technical': 'Technical image problem',
     }

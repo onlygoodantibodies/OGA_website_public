@@ -486,8 +486,8 @@ class TheManifestScopeTests(ManifestCase):
 
         Verdicts used to go only to ``consumer_type == 'manufacturer'``, so a
         registry account received every row with no verdict — and the portal,
-        which reads neither ``consumer_type`` nor ``gene_has_recommendations``,
-        drew that as "0 recommended" with every badge grey across all 1,645
+        which reads neither ``consumer_type`` nor the gene gate, drew that as
+        "0 recommended" with every badge grey across all 1,645
         antibodies. The same verdicts are on the public gene pages with no gate
         at all, so the rule protected nothing and broke the only screen that
         showed them.
@@ -495,7 +495,7 @@ class TheManifestScopeTests(ManifestCase):
         for consumer in (self.registry, self.consumer, self.free_tier):
             with self.subTest(consumer=consumer.consumer_type):
                 body = self._manifest(consumer).json()
-                self.assertIs(body['scope']['includes_recommendations'], True)
+                self.assertIs(body['scope']['includes_results'], True)
                 # The published schema described `includes_verdicts`, which
                 # nothing has ever emitted (7 Aug 2026) — the same failure as
                 # the documented `verdict` CSV column. Every key the manifest
@@ -507,9 +507,7 @@ class TheManifestScopeTests(ManifestCase):
                 self.assertEqual(set(body['scope']) - set(documented), set())
                 self.assertTrue(body['files'])
                 for row in body['files']:
-                    self.assertIn(row['oga_recommendation'],
-                                  {R.RECOMMENDED, R.NOT_RECOMMENDED,
-                                   R.NOT_TESTED})
+                    self.assertIn(row['oga_support'], R.SUPPORT_VALUES)
 
 
 class TheFilenameCollisionTests(ManifestCase):
@@ -644,7 +642,7 @@ class TheGeneNarrowingTests(ManifestCase):
 
 
 class TheDisplayVocabularyTests(ManifestCase):
-    """`oga_display` beside `oga_recommendation`, never instead of it.
+    """`oga_display` beside `oga_support`, the word beside the value.
 
     A bulk download is read by a person as often as by a parser, and until
     12 Sep 2026 the only verdict in it was the enum — so every negative arrived
@@ -680,18 +678,24 @@ class TheDisplayVocabularyTests(ManifestCase):
         rows = self._by_application()
         row = rows[('ab12345', 'WB')]
 
-        self.assertEqual(row['oga_recommendation'], R.NOT_RECOMMENDED)
+        self.assertEqual(row['oga_support'], R.LIMITED_SUPPORT)
         self.assertEqual(row['oga_display'], R.LIMITED_WORDS)
         self.assertEqual(row['oga_qualifier'], 'detects the target')
 
-    def test_the_enum_is_untouched_by_any_of_it(self):
-        """The controlled value is what a parser switches on, and it does not move."""
+    def test_no_row_or_column_says_recommend(self):
+        """API 3.0.0 (owner, 5 Dec 2026): `oga_recommendation` is gone from
+        the rows and the CSV; `oga_support` is the value to switch on, and
+        every word beside it is one of the site's."""
+        self.assertFalse([c for c in CSV_COLUMNS if 'recommend' in c])
         body = self._manifest(self.consumer).json()
+        self.assertFalse([k for k in body['scope'] if 'recommend' in k])
         self.assertTrue(body['files'])
         for row in body['files']:
             with self.subTest(row=row['filename']):
-                self.assertIn(row['oga_recommendation'],
-                              {R.RECOMMENDED, R.NOT_RECOMMENDED, R.NOT_TESTED})
+                self.assertFalse([k for k in row if 'recommend' in k])
+                self.assertIn(row['oga_support'], R.SUPPORT_VALUES)
+                self.assertEqual(row['oga_display'],
+                                 R.SUPPORT_WORDS[row['oga_support']])
                 self.assertIn(row['oga_display'],
                               {R.CELL_WORDS[R.RECOMMENDED], R.LIMITED_WORDS,
                                R.CELL_WORDS[R.NOT_RECOMMENDED],

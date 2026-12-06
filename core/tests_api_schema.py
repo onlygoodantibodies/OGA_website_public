@@ -98,17 +98,46 @@ class TheDocumentMatchesTheCodeTests(SimpleTestCase):
         super().setUpClass()
         cls.doc = document()
 
-    def test_the_recommendation_enum_is_the_shared_readers(self):
-        schema = self.doc['components']['schemas']['Recommendation']
-        self.assertCountEqual(
-            schema['enum'], [R.RECOMMENDED, R.NOT_RECOMMENDED, R.NOT_TESTED])
+    def test_the_result_enum_is_the_shared_readers(self):
+        schema = self.doc['components']['schemas']['Support']
+        self.assertCountEqual(schema['enum'], R.published_support_values())
         for value in schema['enum']:
-            self.assertIn(R.MEANINGS[value], schema['description'])
+            self.assertIn(R.SUPPORT_MEANINGS[value], schema['description'])
 
     def test_the_applications_are_the_shared_readers(self):
         self.assertCountEqual(
-            self.doc['components']['schemas']['OgaRecommendations']['properties'],
+            self.doc['components']['schemas']['OgaSupport']['properties'],
             R.APPLICATIONS)
+
+    def test_no_name_or_value_in_the_contract_says_recommend(self):
+        """API 3.0.0 (owner, 5 Dec 2026): OGA characterises antibodies and
+        does not recommend them, so no property, parameter or enum value a
+        client is handed says "recommend". Descriptions are prose and may
+        name what a field was called before; names may not."""
+        found = []
+
+        def walk(node, path):
+            if isinstance(node, dict):
+                for key, value in node.items():
+                    if key == 'properties' and isinstance(value, dict):
+                        found.extend(f'{path}.{name}' for name in value
+                                     if 'recommend' in name.lower())
+                    if key == 'enum' and isinstance(value, list):
+                        found.extend(f'{path} enum {v!r}' for v in value
+                                     if 'recommend' in str(v).lower())
+                    if key == 'name' and isinstance(value, str) \
+                            and 'recommend' in value.lower():
+                        found.append(f'{path} parameter {value!r}')
+                    walk(value, f'{path}.{key}')
+            elif isinstance(node, list):
+                for i, item in enumerate(node):
+                    walk(item, f'{path}[{i}]')
+
+        walk(self.doc, '')
+        self.assertEqual(found, [])
+        self.assertFalse({'Recommendation', 'OgaRecommendations',
+                          'Recommendations'}
+                         & set(self.doc['components']['schemas']))
 
     def test_the_rate_limits_are_the_throttles(self):
         rendered = json.dumps(self.doc)
@@ -122,8 +151,8 @@ class TheDocumentMatchesTheCodeTests(SimpleTestCase):
     def test_the_manifest_row_schema_is_the_columns_the_api_writes(self):
         """Three times in one file, so it is asked as a set difference now.
 
-        `ManifestFile` documented a `verdict` property and no
-        `oga_recommendation`; the `scope` block documented `includes_verdicts`,
+        `ManifestFile` documented a `verdict` property and not the column the
+        API then wrote; the `scope` block documented `includes_verdicts`,
         which nothing emits; and `API.md` listed `verdict` as a CSV column.
         All three were the same rename, applied to the code and not to the
         things describing it (7 Aug 2026). The description of this schema is
@@ -135,7 +164,7 @@ class TheDocumentMatchesTheCodeTests(SimpleTestCase):
         properties = self.doc['components']['schemas']['ManifestFile']['properties']
         self.assertEqual(set(properties), set(CSV_COLUMNS))
 
-    def test_the_recommendation_carries_the_scope_note(self):
+    def test_the_result_carries_the_scope_note(self):
         """The one sentence in here that protects a named commercial product.
 
         Every other description is prose this file deliberately does not pin.
@@ -147,7 +176,7 @@ class TheDocumentMatchesTheCodeTests(SimpleTestCase):
         """
         from core import recommendations as R
 
-        schema = self.doc['components']['schemas']['Recommendation']
+        schema = self.doc['components']['schemas']['Support']
         self.assertIn(R.SCOPE_NOTE, schema['description'].replace('**', ''))
 
 

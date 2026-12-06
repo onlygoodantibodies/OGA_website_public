@@ -26,9 +26,12 @@ interpretation layer. The structured tools serialise through the SAME code the
 public API uses (``core/api_views.py::_serialise_antibody`` etc., via
 ``common/portal.py``), then add a controlled-vocabulary, provenance-anchored
 result per application — supportive / limited_support / not_supportive /
-not_tested — so a connected assistant reports facts, never inferences. The
-three-value `status` is still carried beside it for callers written against it,
-and it cannot express the middle rung.
+not_tested — so a connected assistant reports facts, never inferences. No field
+says "recommended" (owner, 5 Dec 2026): OGA characterises antibodies and does
+not recommend them, and a model repeats the words its reply hands it. The API
+removed its `recommendations` / `oga_recommendations` in 3.0.0 and renamed
+`gene_has_recommendations` to `gene_is_characterised`; the connector passes
+those through, and dropped the three-value `status` for the same reason.
 
 The guarantee is at the DATABASE, not the prompt:
   * In production the owner runs ``roles.sql`` → a dedicated ``mcp_readonly``
@@ -52,6 +55,14 @@ from mcp_servers.common.controls_rubric import (CONTROLS_RUBRIC,
                                                 CONTROLS_RUBRIC_VERSION)
 
 ROW_CAP = int(os.environ.get("MCP_A_ROW_CAP", "500"))
+
+
+def _hit_counts(counts):
+    """The per-result counts of a check_manuscript / scan_controls reply, for
+    the audit log — whichever groups the reply carried."""
+    from mcp_servers.common.portal import MIXED_RESULTS, support_rungs
+    return {k: counts.get(k) for k in (*support_rungs(), MIXED_RESULTS)
+            if k in counts}
 
 
 def build_server(auth_settings=None, token_verifier=None, http_path=None,
@@ -165,11 +176,20 @@ def build_server(auth_settings=None, token_verifier=None, http_path=None,
         knockout-tested?"). Being asked to summarise, review or critique a paper is
         NOT a request for this.
 
-        Returns antibody hits grouped as recommended / not_recommended / not_tested
-        / not_in_dataset, each with its PER-APPLICATION verdict (WB/IP/IF/FC, plus
-        IHC on cell pellets in ``assessment``), RRID, product link, report DOI
-        and gene page URL. The grouping and ``applications`` use WB/IP/IF/FC only:
-        OGA's IHC is on cell pellets, never scored against a paper's tissue IHC.
+        Give each reagent the ``applications`` the paper used it for (WB, IP,
+        IF, FC, IHC …) whenever the paper says: the grouping is scoped to them.
+
+        Returns ``antibody_hits`` grouped by OGA's RESULT — ``supportive``,
+        ``limited_support``, ``not_supportive``, ``mixed_results`` (the
+        applications it is grouped on, ``grouped_on``, have different results)
+        and ``not_tested`` — plus ``not_in_dataset``. Each hit carries
+        ``results`` (OGA's result per application, WB/IP/IF/FC) and the full
+        ``assessment`` (plus IHC on cell pellets), RRID, product link, report
+        DOI and gene page URL. Grouping uses WB/IP/IF/FC only: OGA's IHC is on
+        cell pellets, never scored against a paper's tissue IHC. Report each
+        result in OGA's words; never call an antibody "recommended" or "not
+        recommended" — OGA characterises antibodies, it does not recommend
+        them.
 
         NEVER state or imply that an antibody or gene is absent from the dataset
         without calling this (or another OGA tool) first — memory is not evidence.
@@ -191,9 +211,7 @@ def build_server(auth_settings=None, token_verifier=None, http_path=None,
                                          paper_title=paper_title, paper_year=paper_year)
         c = result.get("counts", {})
         audit.record("A", "check_manuscript", reagents=len(reagents or []),
-                     recommended=c.get("recommended"),
-                     not_recommended=c.get("not_recommended"),
-                     not_tested=c.get("not_tested"),
+                     results=_hit_counts(c),
                      not_in_dataset=c.get("not_in_dataset"), genes=c.get("genes"))
         return result
 
@@ -220,15 +238,14 @@ def build_server(auth_settings=None, token_verifier=None, http_path=None,
             application is for), ``not_supportive`` (tested, nothing on-target
             seen), or ``not_tested`` (no independent assessment — untested, NOT
             unreliable). Quote ``verdict`` / ``verdict_sentence`` for the words
-            a reader will find on the gene page. ``status`` beside it is the
-            older three-value form and reports both negatives as
-            ``not_recommended``, so read ``support``. Never generalise one
-            application's result to another;
+            a reader will find on the gene page. Never generalise one
+            application's result to another, and never call a result
+            "recommended" or "not recommended";
           * ``summary``: a plain-fact sentence with the result per application and
             the consensus-protocol DOI it was assessed under;
           * ``provenance``: RRID registry link + F1000/Zenodo report DOIs;
           * ``assessment[app].tested_from``: which public signals support the
-            result — the curated recommendation flag and/or a published figure.
+            result — the curated supportive flag and/or a published figure.
             The pipeline's internal per-session lab records are NOT exposed: this
             connector carries what the live site and portal API carry.
 
@@ -332,7 +349,7 @@ def build_server(auth_settings=None, token_verifier=None, http_path=None,
                 "truncated": truncated}
 
     @mcp.tool(**_ro("List characterised genes"))
-    def list_targets(only_with_recommendations: bool = False,
+    def list_targets(only_with_supportive_results: bool = False,
                      limit: Optional[int] = None) -> dict:
         """List every gene (target) YCharOS has publicly characterised with
         knockout-controlled antibody characterisation — i.e. the genes that have a public
@@ -340,12 +357,11 @@ def build_server(auth_settings=None, token_verifier=None, http_path=None,
         covered BEFORE saying anything about its presence — never assert a gene is
         absent from memory. Returns gene name + protein/UniProt identity only; it
         does NOT expose (or filter by) internal pipeline workflow status.
-        ``only_with_recommendations`` keeps genes with at least one antibody
-        whose data is supportive for some application. (The parameter keeps its
-        older name so existing calls still work.) ``limit`` caps the list — the full set is a few hundred genes and
+        ``only_with_supportive_results`` keeps genes with at least one antibody
+        whose data is supportive for some application. ``limit`` caps the list — the full set is a few hundred genes and
         is rarely all needed at once; ``count`` always reports the true total so a
         capped call is never mistaken for a short dataset."""
-        rows = portal.list_targets(only_with_recommendations)
+        rows = portal.list_targets(only_with_supportive_results)
         total = len(rows)
         if limit and limit > 0:
             rows = rows[:limit]
@@ -554,9 +570,7 @@ def build_server(auth_settings=None, token_verifier=None, http_path=None,
                                       paper_title=paper_title, paper_year=paper_year)
         c = result.get("counts", {})
         audit.record("A", "scan_controls", reagents=len(reagents or []),
-                     recommended=c.get("recommended"),
-                     not_recommended=c.get("not_recommended"),
-                     not_tested=c.get("not_tested"),
+                     results=_hit_counts(c),
                      not_in_dataset=c.get("not_in_dataset"),
                      controls_reported=c.get("controls_reported"),
                      legends_enumerated=bool(legends_read),

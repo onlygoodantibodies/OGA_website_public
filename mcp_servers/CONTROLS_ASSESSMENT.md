@@ -80,8 +80,8 @@ beside `CONTROLS_RUBRIC_VERSION` in `common/controls_rubric.py`.
 | Tool | `check_manuscript`, `antibody_validation` | `scan_controls` |
 | Failure cost | A wrong hit is worse than a miss | A false "well-controlled" is worse than a miss |
 
-They are **orthogonal**. A paper can use a `not_recommended` antibody but present
-its own strong KO control, so its figure may still stand; or use a `recommended`
+They are **orthogonal**. A paper can use a `not_supportive` antibody but present
+its own strong KO control, so its figure may still stand; or use a `supportive`
 one and show no controls at all. The output presents both axes side by side and
 **never blends them into a single score**.
 

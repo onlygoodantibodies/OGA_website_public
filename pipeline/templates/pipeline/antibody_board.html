@@ -152,7 +152,7 @@
       </select>
     </label>
     <label class="block">
-      <span class="block text-xs font-semibold text-gray-500 mb-1">Recommended for</span>
+      <span class="block text-xs font-semibold text-gray-500 mb-1">Supportive for</span>
       <select name="application" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm">
         <option value="">Any application</option>
         {% for a in applications %}
@@ -161,11 +161,11 @@
       </select>
     </label>
     <label class="block">
-      <span class="block text-xs font-semibold text-gray-500 mb-1">OGA recommended</span>
+      <span class="block text-xs font-semibold text-gray-500 mb-1">OGA supportive</span>
       <select name="recommended" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm">
         <option value="">Either</option>
-        <option value="yes" {% if filters.recommended == 'yes' %}selected{% endif %}>Recommended</option>
-        <option value="no" {% if filters.recommended == 'no' %}selected{% endif %}>Not recommended</option>
+        <option value="yes" {% if filters.recommended == 'yes' %}selected{% endif %}>Supportive</option>
+        <option value="no" {% if filters.recommended == 'no' %}selected{% endif %}>Not supportive</option>
       </select>
     </label>
     <label class="block">
@@ -371,7 +371,7 @@
       <td class="px-3 py-2">${cell(r, 'host_species', r.host_species, {label: 'host species'})}</td>
       <td class="px-3 py-2 whitespace-nowrap">${
         APPS.map(a => tick(r, `${a}_recommended`, r.recommended[a], a.toUpperCase(),
-                           `OGA recommends for ${a.toUpperCase()}`)).join('')}${
+                           `OGA data supportive for ${a.toUpperCase()}`)).join('')}${
         /* IHC is OGA's fifth verdict and is read-only here — it is set where
            the IHC figure is judged, so the reason is on the page rather than
            the control merely absent. The Recommended filter counts it, so an
@@ -895,7 +895,7 @@
       const bits = [];
       if (a.results) bits.push(`${a.results} recorded result${a.results === 1 ? '' : 's'}`);
       if (a.figures) bits.push(`${a.figures} published figure${a.figures === 1 ? '' : 's'}`);
-      if (a.recommended) bits.push('an OGA recommendation');
+      if (a.recommended) bits.push('an OGA supportive mark');
       const lotSite = [i.lot_number ? `lot ${i.lot_number}` : 'no lot recorded',
                        i.site || 'no site'].join(' · ');
       if (!bits.length) {

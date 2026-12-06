@@ -170,14 +170,14 @@ class AnIhcFigureCarriesItsVerdictTests(TestCase):
         body = self.client.get("/antibodies/TP53/").content.decode()
         self.assertNotIn("no OGA verdict for IHC", body)
         from core.api_views import _serialise_antibody
-        record = _serialise_antibody(self.ab, True, include_recs=True)
+        record = _serialise_antibody(self.ab, True, include_results=True)
         self.assertEqual(record["oga_support"]["IHC"], "not_supportive")
 
     def test_it_is_a_test_in_the_headline_and_the_api(self):
         self.assertEqual(published_figures().count(), 2)
         self.assertEqual(headline_counts()["experiment_count"], 2)
         from core.api_views import _serialise_antibody
-        record = _serialise_antibody(self.ab, True, include_recs=True)
+        record = _serialise_antibody(self.ab, True, include_results=True)
         self.assertEqual([e["experiment_type"] for e in record["experiments"]],
                          ["WB", "IHC"])
 

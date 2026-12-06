@@ -45,7 +45,7 @@ another.
 
 The API tells you itself, so you do not have to watch this page:
 
-- **Every `/api/` reply carries an `OGA-API-Version` header** — `2.3.0` today.
+- **Every `/api/` reply carries an `OGA-API-Version` header** — `3.0.0` today.
   Keep the last value you saw; when it moves, something changed.
 - **`GET /changelog/?since=<that version>`** answers what changed since, as
   JSON, newest first, with no key. Each change has a `kind` — `added`,
@@ -173,58 +173,27 @@ connector print. `oga_support` is the field to **switch on**; `oga_display`
 carries the same four as the words to **print**, so you never have to hard-code
 our wording or re-derive a rung from a qualifier.
 
-### If you are reading `oga_recommendations`, read this
+### What a result is, and what it is not
 
-`oga_recommendations` is the older field and has three values, not four. It is
-still on every response and **is not going away** — but it cannot express
-`limited_support`, and that is not a rounding error:
+A result describes how an antibody performed, in one application, under the
+consensus conditions the characterisation was run in. That data is
+characterisation, not validation, and it cannot be used to recommend an
+antibody directly — least of all for another application, other conditions or
+other samples. Use it to support a decision or to put your own data in
+context, never as the decision. That is why no field, query parameter, value
+or column in this API says "recommend" (3.0.0, 5 December 2026 — see §12).
 
-| `oga_support` | `oga_recommendations` reports |
-|---|---|
-| `supportive` | `recommended` |
-<!-- wb3:on -->| `other_bands_present` | `not_recommended` |
-<!-- /wb3:on -->| `limited_support` | `not_recommended` |
-| `not_supportive` | `not_recommended` |
-| `not_tested` | `not_tested` |
+<!-- scope_note -->Results are characterisation data from consensus protocols, not validation or a recommendation: use them to support decisions or put data in context. Antibody performance is assay, protocol and sample dependent, so performance in your own experimental context may differ and needs its own controls.<!-- /scope_note -->
+The consensus protocols are [Ayoubi et al., 2024, *Nature
+Protocols*](https://www.nature.com/articles/s41596-024-01095-8). Planning those
+controls: [the Framework](https://onlygoodantibodies.co.uk/tools/validation-framework/).
 
-**Both negatives arrive as `not_recommended`**, and on the live dataset
-`limited_support` is **491 of the 1,833 negative results**. So if you show
-`not_recommended` to a reader as "failed" — or filter it out, or colour it red —
-better than a quarter of the time you are overstating what the data says about
-a named commercial product.
-
-What to change:
-
-```diff
-- if row["oga_recommendations"][app] == "not_recommended":
--     print("failed")
-+ support = row["oga_support"][app]
-+ if support == "not_supportive":
-+     print("not supportive")
-+ elif support == "limited_support":
-+     print("limited support")      # or: row["oga_display"][app]["sentence"]
-```
-
-Nothing breaks if you do nothing: every field you already read is still there,
-still means what it meant, and still arrives in the same shape. The only cost of
-doing nothing is the one above — the middle rung stays invisible to you.
-
-`recommendations` is the original object of plain booleans. It cannot tell
-`not_recommended` from `not_tested`, because `false` means both; it cannot
-express `limited_support` either. Kept for the integrations that read it.
-
-Results are based on [consensus
-protocols](https://www.nature.com/articles/s41596-024-01095-8). Antibody
-performance is assay, protocol and sample dependent, so **performance in your
-own experimental context may differ** and needs its own controls. (Ayoubi et al.,
-2024, *Nature Protocols*.) Planning those controls:
-[the Framework](https://onlygoodantibodies.co.uk/tools/validation-framework/).
-
-That sentence is **in the data as well as in this document**. Every response
+That sentence is **in the data as well as in this document** — on the website
+this page draws it from the same constant the API sends. Every response
 that carries results — `/antibodies/`, `/genes/`, `/gene-detail/` — carries it
-as `recommendation_scope` on the envelope, beside `count`, so it reaches code
-that never reads a page. It is one field per response rather than one per row: a
-caveat repeated on 1,600 rows is one nobody reads, and the rows themselves are
+as `result_scope` on the envelope, beside `count`, so it reaches code that never
+reads a page. It is one field per response rather than one per row: a caveat
+repeated on 1,600 rows is one nobody reads, and the rows themselves are
 unchanged.
 
 Not to be confused with `scope` on `/manifest/`, which says which *part of the
@@ -232,26 +201,24 @@ dataset* your key covers. Different question, so a different name.
 
 ### The full set of result fields
 
-Four keys carry the result, and they are layers rather than alternatives. Each
-was added because the one before it could not say something; **none is ever
-removed.**
+Three keys carry the result, and they are layers rather than alternatives:
 
 | Key | Shape | Use it for |
 |---|---|---|
-| `oga_support` | one of four values, per application | switching |
+| `oga_support` | one value per application | switching |
 | `oga_display` | words, qualifier, sentence, colour, per application | printing |
 | `oga_qualifiers` | the clause alone, per application | printing |
-| `oga_recommendations` | one of three values, per application | legacy; still emitted |
-| `recommendations` | booleans, per application | legacy; still emitted |
 
 `oga_methods` (2.4.0) sits beside these and is not one of them: it says how
 a figure was made, not what it showed — see §6.
 
-A field that arrived after your integration was written is invisible to your
-parser, which is why they are added rather than changed. `verdicts`, a fourth
-key, was removed in 2.0.0 on 7 August 2026 — see §12. It is the only field this
-API has ever taken away, and it went while no key had been issued outside OGA.
-That is no longer true, so nothing else will follow it.
+Two more used to sit here and were **removed in 3.0.0**: `recommendations`
+(a boolean per application, which could not tell a negative result from an
+untested application) and `oga_recommendations` (three values, which reported
+*Limited support* and *Not supportive* as one). `oga_support` already said
+everything either did, and the one thing neither could. If your code read
+either, read `oga_support` — §12 has the mapping. `verdicts` went the same way
+in 2.0.0.
 
 ---
 
@@ -311,8 +278,8 @@ Inside:
 ```
 figures/        every published figure, one file each
 manifest.csv    one row per file — gene, catalogue number, RRID, supplier,
-                and what OGA recommends. Joins to the files on `filename`.
-README.txt      what the recommendation values mean
+                and what OGA found. Joins to the files on `filename`.
+README.txt      what the result values mean
 ```
 
 The archive is rebuilt whenever the dataset changes, and the URL you are
@@ -372,7 +339,7 @@ curl -s -H "X-API-Key: YOUR_API_KEY_HERE" \
 
 ```json
 {
-  "manifest_version": 1,
+  "manifest_version": 7,
   "generated_at": "2026-08-05T14:52:15.005985+00:00",
   "dataset_version": "e91d64dd2bff512cf0ede397aa40c0c58d4554451126641eec504ce0a18bf248",
   "consumer": "Abcam",
@@ -380,8 +347,8 @@ curl -s -H "X-API-Key: YOUR_API_KEY_HERE" \
   "scope": {
     "genes": null,
     "supplier_filter": null,
-    "includes_recommendations": true,
-    "recommendation_scope": "Results are based on consensus protocols. …"
+    "includes_results": true,
+    "result_scope": "Results are characterisation data from consensus protocols, …"
   },
   "counts": {
     "files_in_scope": 4935,
@@ -406,7 +373,6 @@ curl -s -H "X-API-Key: YOUR_API_KEY_HERE" \
       "oga_support": "limited_support",
       "oga_display": "Limited support",
       "oga_qualifier": "enriches the target, but not significantly",
-      "oga_recommendation": "not_recommended",
       "filename": "ACE_ab254222_IP.png"
     }
   ],
@@ -498,11 +464,9 @@ Send the header **verbatim**, quotes included. It is not the same string as
 `dataset_version`: the ETag also identifies the format, so a cached CSV cannot
 satisfy a request for JSON.
 
-The ETag covers image identity, stored filename and every recommendation in
-your scope.
-So it changes when a figure is **added**, **removed**, **replaced with a
-different image**, or when a **recommendation changes** — a timestamp cursor
-would miss
+The ETag covers image identity, stored filename and every result in your
+scope. So it changes when a figure is **added**, **removed**, **replaced with a
+different image**, or when a **result changes** — a timestamp cursor would miss
 the last two.
 
 ### Why the whole manifest, and not just what changed
@@ -526,13 +490,14 @@ curl -s -H "X-API-Key: YOUR_API_KEY_HERE" \
 ```
 
 ```csv
-url,filename,gene,catalogue_number,rrid,supplier,application,application_display,oga_recommendation,oga_display,oga_qualifier,product_link,discontinued,gene_page_url,image_id,added_at,oga_support,oga_methods_text
-https://onlygoodantibodies.co.uk/media/publication_images/2026/ab254222_WB.png,ACE_ab254222_WB.png,ACE,ab254222,AB_3073965,Abcam,WB,Western Blot,recommended,Supportive,selective,https://www.abcam.com/ab254222,False,https://onlygoodantibodies.co.uk/antibodies/ACE/,1,2026-08-05T14:52:33.547850+00:00
+url,filename,gene,catalogue_number,rrid,supplier,application,application_display,oga_display,oga_qualifier,product_link,discontinued,gene_page_url,image_id,added_at,oga_support,oga_methods_text
+https://onlygoodantibodies.co.uk/media/publication_images/2026/ab254222_WB.png,ACE_ab254222_WB.png,ACE,ab254222,AB_3073965,Abcam,WB,Western Blot,Supportive,selective,https://www.abcam.com/ab254222,False,https://onlygoodantibodies.co.uk/antibodies/ACE/,1,2026-08-05T14:52:33.547850+00:00,supportive,
 ```
 
 ### What a result says, in three columns
 
-Every manifest row carries the answer three times, and each is on purpose.
+Every manifest row carries the result in three columns, and each is on
+purpose.
 
 `oga_support` is the **value to switch on** — `supportive`, `limited_support`,
 `not_supportive`, `not_tested`. One value per rung, so it says exactly what the
@@ -543,14 +508,6 @@ row prints. See [§3](#3-what-a-result-means) for the full table.
 rather than mapping the value yourself, and your file and our pages cannot come
 to two different words for one row.
 
-`oga_recommendation` is the **legacy enum** — `recommended`, `not_recommended`,
-`not_tested`. Still on every row and staying there, but it cannot express
-`limited_support`: that rung and `not_supportive` both arrive as
-`not_recommended`, and on the live dataset the middle one is **491 of the 1,833
-negative results**. If you switch on this column and print "failed", better than
-a quarter of the time you are overstating what the data says about somebody’s
-product. That is what the other two columns are for.
-
 `oga_qualifier` is the clause behind the rung — *detects the target, but is not
 selective*, *enriches the target, but not significantly*, *strongly selective*.
 It is empty where that axis was not judged, and it qualifies a supportive result
@@ -559,14 +516,16 @@ is an overall judgement rather than a sum of the parts — an antibody can detec
 its target and still carry enough non-selective signal to be hard to use with
 confidence.
 
-One case where the columns look inconsistent and are not: an immunofluorescence
-result whose measured ratio falls below the floor reads `not_supportive` however
-the flag is set. The legacy enum reports the flag; `oga_support` applies the
-veto, the same way the gene pages do.
+An immunofluorescence result whose measured ratio falls below the floor reads
+`not_supportive`, the same way the gene pages do.
 
-**`oga_support` is the last column in the CSV, not the third.** It belongs beside
-the other two by meaning, and it is appended instead so that every column index
-a spreadsheet or a positional parser already depends on keeps working.
+Until 3.0.0 there was a fourth column, `oga_recommendation` (`recommended`,
+`not_recommended`, `not_tested`). It reported *Limited support* and *Not
+supportive* as one value, and it named the data as something it is not — see
+[§3](#3-what-a-result-means). It was removed on 5 December 2026, so **every
+column after `application_display` moved one place left**: read the CSV by
+header name, not by position. `oga_support` is near the end rather than beside
+`oga_display` because it was appended when it arrived.
 
 `/api/v1/antibodies/` carries the same pair as `oga_display` and
 `oga_qualifiers`, keyed by application rather than flattened — a manifest row
@@ -631,11 +590,12 @@ curl -s -H "X-API-Key: YOUR_API_KEY_HERE" \
   "complete": true,
   "cursor_advanced": false,
   "consumer_type": "manufacturer",
+  "result_scope": "Results are characterisation data from consensus protocols, …",
   "antibodies": [
     {
       "antibody_name": "ab254222",
       "gene": "ACE",
-      "gene_has_recommendations": true,
+      "gene_is_characterised": true,
       "gene_page_url": "https://onlygoodantibodies.co.uk/antibodies/ACE/",
       "created_at": "2026-08-05T14:52:33.547008+00:00",
       "metadata": {
@@ -692,14 +652,6 @@ curl -s -H "X-API-Key: YOUR_API_KEY_HERE" \
           }
         }
       },
-      "recommendations": { "WB": true, "ICC-IF": false, "IP": false, "FC": false, "IHC": false },
-      "oga_recommendations": {
-        "WB": "recommended",
-        "IP": "not_recommended",
-        "ICC-IF": "not_tested",
-        "FC": "not_tested",
-        "IHC": "not_tested"
-      },
       "experiments": [
         {
           "experiment_type": "WB",
@@ -717,6 +669,12 @@ curl -s -H "X-API-Key: YOUR_API_KEY_HERE" \
   ]
 }
 ```
+
+`gene_is_characterised` says whether OGA has curated the antibody's **gene**:
+`true` means the gene's results have been judged, so on such a gene a published
+figure with no supportive result reads as tested and not supported, rather than
+not yet judged. It says nothing about this antibody, and it does not mean the
+gene has a supportive result. Called `gene_has_recommendations` until 3.0.0.
 
 ### How each figure was made — `oga_methods`
 
@@ -782,8 +740,8 @@ depends on server-side state.
 | `advance_cursor` | `false` = read the delta without consuming it |
 | `since` | ISO 8601 or `YYYY-MM-DD` |
 | `gene` | Exact gene symbol, e.g. `ACE` |
-| `application` | `WB`, `IP`, `ICC-IF`, `FC` or `IHC` — recommended for that application. Everyday names work too: `IF` or `ICC` for ICC-IF, `western blot`, `immunoprecipitation`, `flow`, `immunohistochemistry` (case and punctuation ignored). **An unknown value is refused with `400`** and the accepted list; `application_filter` in the reply is the code it was read as. |
-| `recommended_only` | `true` = recommended for at least one application |
+| `application` | `WB`, `IP`, `ICC-IF`, `FC` or `IHC` — antibodies with a supportive result in that application. Everyday names work too: `IF` or `ICC` for ICC-IF, `western blot`, `immunoprecipitation`, `flow`, `immunohistochemistry` (case and punctuation ignored). **An unknown value is refused with `400`** and the accepted list; `application_filter` in the reply is the code it was read as. |
+| `supportive_only` | `true` = antibodies with a supportive result in at least one application. Called `recommended_only` until 3.0.0; the old name is refused with `400` naming this one, rather than ignored, since an ignored filter returns everything. |
 | `limit`, `offset` | Paging. A capped reply sets `complete: false`. |
 
 ---
@@ -802,15 +760,16 @@ curl -s https://onlygoodantibodies.co.uk/api/v1/genes/
   "count": 159,
   "since": null,
   "mode": "full",
+  "result_scope": "Results are characterisation data from consensus protocols, …",
   "genes": [
     {
       "gene": "ACE",
       "gene_page_url": "https://onlygoodantibodies.co.uk/antibodies/ACE/",
       "f1000_report": "10.12688/f1000research.1234.1",
-      "has_recommendations": true,
+      "is_characterised": true,
       "antibody_count": 12,
       "experiment_count": 31,
-      "recommendations_by_application": { "WB": 3, "ICC-IF": 1, "IP": 2, "FC": 0 }
+      "supportive_by_application": { "WB": 3, "ICC-IF": 1, "IP": 2, "FC": 0 }
     }
   ]
 }
@@ -818,13 +777,21 @@ curl -s https://onlygoodantibodies.co.uk/api/v1/genes/
 
 `mode` is `full` unless you pass `?since=`, in which case it is `incremental`
 and lists only genes with antibodies added after that point. Also takes
-`?has_recommendations=true|false`.
+`?is_characterised=true|false`.
+
+`is_characterised` is the same gene-level fact as `gene_is_characterised` on
+`/antibodies/` — OGA has curated the gene's results — and not a claim that any
+of them is supportive. `supportive_by_application` counts the antibodies with a
+supportive result in each application. Until 3.0.0 these were
+`has_recommendations`, `?has_recommendations=` and
+`recommendations_by_application`; the old query parameter is refused with
+`400` naming the new one.
 
 `antibody_count` is the antibodies on that gene **with a published figure** —
 the same rows `/gene-detail/` returns, the same rows the gene page draws, and
 the same rows `/v1/manifest/` has files for. `experiment_count` is their
 figures, one per antibody per application, and
-`recommendations_by_application` is counted over the same set. So the counts
+`supportive_by_application` is counted over the same set. So the counts
 sum across this feed to the `total_antibodies` and `total_experiments` in
 [`/status/`](#9-get-status--your-account), and any gene here totalling zero is
 a defect rather than a gene awaiting characterisation — those are not listed at
@@ -858,7 +825,7 @@ reader that takes them by position keeps working.
 ## 8. `GET /gene-detail/` — the competitor view
 
 **Manufacturers only.** Every antibody against one gene, grouped by supplier,
-with a recommended-versus-total summary per vendor.
+with a supportive-versus-total summary per vendor.
 
 ```bash
 curl -s -H "X-API-Key: YOUR_API_KEY_HERE" \
@@ -870,16 +837,20 @@ curl -s -H "X-API-Key: YOUR_API_KEY_HERE" \
   "gene": "ACE",
   "consumer": "Abcam",
   "gene_page_url": "https://onlygoodantibodies.co.uk/antibodies/ACE/",
-  "has_recommendations": true,
+  "is_characterised": true,
+  "result_scope": "Results are characterisation data from consensus protocols, …",
   "total_antibodies": 12,
   "consumer_suppliers": ["Abcam"],
   "supplier_summary": {
-    "Abcam": { "count": 4, "recommended": 2 },
-    "Proteintech": { "count": 5, "recommended": 1 }
+    "Abcam": { "count": 4, "supportive": 2 },
+    "Proteintech": { "count": 5, "supportive": 1 }
   },
   "antibodies": ["…"]
 }
 ```
+
+`supportive` counts that supplier's antibodies with a supportive result in at
+least one application (`recommended` until 3.0.0).
 
 Any other account type gets `403` with `your_consumer_type` naming what it is.
 `?gene=` is required; an unknown gene is `404`.
@@ -926,7 +897,7 @@ ready. `portal_config` is what the data portal stored for this account, and
 
 ### `POST /report-issue/` — flag a problem
 
-Open to every account. If a recommendation looks wrong, or a product has been
+Open to every account. If a result looks wrong, or a product has been
 discontinued, please tell us.
 
 ```bash
@@ -943,7 +914,8 @@ curl -s -X POST -H "X-API-Key: YOUR_API_KEY_HERE" \
 ```
 
 `catalogue`, `gene` and `issue_type` are required. `issue_type` is one of
-`recommendation`, `discontinued` or `technical`.
+`result`, `discontinued` or `technical`. (`result` was `recommendation` until
+3.0.0; the old value is refused with `400` naming the new one.)
 
 ### `POST /mark-reviewed/` — move your cursor
 
@@ -991,7 +963,7 @@ curl -s -X PUT -H "X-API-Key: YOUR_API_KEY_HERE" \
 
 ## 10b. Pre-release — your own reagents, before they are published
 
-OGA's figures are cropped from a validation experiment and then **wait for a
+OGA's figures are cropped from a characterisation experiment and then **wait for a
 review meeting** before they go on the public website. These two endpoints are
 that window, and they exist for one reason: a wrong catalogue number, a
 withdrawn lot or a mistaken RRID is far cheaper to fix here than on a live page
@@ -999,8 +971,8 @@ carrying your product's name.
 
 **Everything they return is unpublished.** It may change or be withdrawn before
 release. Do not quote it, publish it or link it, and do not read
-`provisional_recommendation` as an OGA recommendation — that result is not
-applied to the antibody until the figure is released, at which point the figure
+`provisionally_supportive` as a published result — it is not applied to the
+antibody until the figure is released, at which point the figure
 appears in `/manifest/` and on the public gene page like any other.
 
 Both need a key with a **supplier scope** — the set of reagents that are yours.
@@ -1031,7 +1003,7 @@ curl -s -H "X-API-Key: YOUR_API_KEY_HERE" \
       "supplier": "Abcam",
       "application": "WB",
       "status": "awaiting_release",
-      "provisional_recommendation": true,
+      "provisionally_supportive": true,
       "replaces_a_published_figure": false,
       "staged_at": "2026-08-13T09:12:44.108Z",
       "image_url": "https://onlygoodantibodies.co.uk/api/v1/pipeline-image/?id=12",
@@ -1045,7 +1017,7 @@ curl -s -H "X-API-Key: YOUR_API_KEY_HERE" \
 
 `oga_methods_text` is the paragraph the figure's *Copy methods* button will copy
 once it is released — the same text the published figure's `oga_methods_text`
-will carry. It is filled only where `provisional_recommendation` is true and
+will carry. It is filled only where `provisionally_supportive` is true and
 OGA has entered the methods, and is empty otherwise; it is unpublished like the
 figure, so the same "do not quote" applies until release.
 
@@ -1114,17 +1086,18 @@ with the whole dataset, unlike `/pipeline-data/` next door, because there is
 nothing here that is not already published.
 
 **An application nobody ran is absent from this list, never a failure in it.**
-A missing recommendation flag means *not tested* on a gene OGA has not curated
-yet; only an application with a published figure on a curated gene is reported,
-which is the same rule `oga_recommendations` follows everywhere else.
+An application with no supportive result means *not tested* on a gene OGA has
+not curated yet; only an application with a published figure on a curated gene
+is reported, which is the same rule `oga_support` follows everywhere else.
 
 **Two findings, and they are not the same.** `Not supportive` means nothing
 on-target was seen. `Limited support` means the antibody was still seen to do
 what the application is for — it detected the target but was not selective, or
-enriched it but not significantly. Both carry
-`oga_recommendation: "not_recommended"` — the same controlled value the rest of
-this API uses; the `finding` field is what tells them apart, and it is the word
-the gene page prints.
+enriched it but not significantly. `oga_support` tells them apart
+(`not_supportive`, `limited_support`) in the same values the rest of this API
+uses, and `finding` is the word the gene page prints for it. (Until 3.0.0 both
+also carried `oga_recommendation: "not_recommended"`, which could not tell
+them apart; it was removed.)
 
 **`Limited support` is excluded by default.** The default list is the hard
 edge: antibodies where *nothing on-target was seen in any application they were
@@ -1140,9 +1113,9 @@ before flipping it.
 carries both. `findings` is the results that came back without support — the
 rows the CSV writes and the numbers the manifest counts. `applications` is all
 five in the order every OGA surface prints them, with the ones nobody ran
-marked `tested: false` and `oga_recommendation: "not_tested"`. Nothing in
-either list is ever `recommended`: an antibody is in this reply only because no
-application was supportive.
+marked `tested: false` and `oga_support: "not_tested"`. Nothing in either list
+is ever `supportive`: an antibody is in this reply only because no application
+was supportive.
 
 **`references` is the reference point, per gene and per application.** A
 negative is hard to read without knowing what a good result on the same gene
@@ -1192,7 +1165,7 @@ is all on the public gene page each row links to.
           "finding": "Not supportive",
           "qualifier": "",
           "sentence": "Not supportive",
-          "oga_recommendation": "not_recommended"
+          "oga_support": "not_supportive"
         }
       ],
       "applications": [
@@ -1413,6 +1386,56 @@ until something actually changes.
 
 The version in `openapi.json` (`info.version`) is this API's, not the site's.
 It is **not** the `v1` in the URL — that is the path and has not moved.
+
+### 3.0.0 — 5 December 2026
+
+**Nothing in this API says "recommend" any more.** OGA's data describes how
+antibodies performed in consensus conditions. That data is not validation, and
+it cannot be used to recommend an antibody directly — least of all for another
+application, other conditions or other samples — so it is only ever used to
+support a decision or put data in context. Field names, query parameters,
+values and column headers that said "recommend" read to a client, and to a
+model handed the reply, as OGA recommending products. They are gone, with no
+aliases, by the owner's decision. This is the first release since 2.0.0 that
+takes anything away, which is why the major version moves.
+
+**Removed** — `oga_support` already carries each of these, and says more:
+
+- `recommendations` on `/antibodies/` and on each antibody in `/gene-detail/`
+  (a boolean per application). Read `oga_support`: `true` was `supportive`.
+- `oga_recommendations` on the same rows (`recommended`, `not_recommended`,
+  `not_tested`). Read `oga_support`: `recommended` is `supportive`;
+  `not_recommended` is `limited_support`, `not_supportive` or, on a western
+  blot, `other_bands_present`; `not_tested` is unchanged.
+- `oga_recommendation` on every `/manifest/` row (JSON and CSV), in the bulk
+  archive's `manifest.csv`, and on `/not-supportive/` findings (JSON and CSV).
+  Read `oga_support`. In the manifest CSV it was the column after
+  `application_display`, so every later column moved one place left — read
+  columns by header. `manifest_version` is 7.
+
+**Renamed** — same values, new names:
+
+| Was | Now | Where |
+|---|---|---|
+| `gene_has_recommendations` | `gene_is_characterised` | `/antibodies/`, `/gene-detail/` antibodies |
+| `has_recommendations` | `is_characterised` | `/genes/`, `/gene-detail/` |
+| `?has_recommendations=` | `?is_characterised=` | `/genes/` |
+| `?recommended_only=` | `?supportive_only=` | `/antibodies/` |
+| `recommendations_by_application` | `supportive_by_application` | `/genes/` |
+| `supplier_summary[…].recommended` | `supplier_summary[…].supportive` | `/gene-detail/` |
+| `recommendation_scope` | `result_scope` | `/antibodies/`, `/genes/`, `/gene-detail/`, `/manifest/` `scope` |
+| `scope.includes_recommendations` | `scope.includes_results` | `/manifest/` |
+| `provisional_recommendation` | `provisionally_supportive` | `/pipeline-data/` |
+| `issue_type: "recommendation"` | `issue_type: "result"` | `POST /report-issue/` |
+| `oga_recommendations` vocabulary block | `oga_support` | `GET /` |
+
+**An old query parameter or `issue_type` is refused, never ignored.**
+`?recommended_only=true` answers `400` with `renamed_to: "supportive_only"`
+rather than returning every antibody unfiltered, which would look like a
+real answer; a refused feed request does not move your cursor.
+
+`gene_is_characterised` and `is_characterised` say OGA has curated the gene's
+results. They are not a claim that the gene has a supportive result.
 
 <!-- wb3:on -->### 2.9.0 — 5 December 2026
 

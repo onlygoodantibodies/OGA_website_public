@@ -86,7 +86,14 @@ from .api_views import (
 #
 # 6 since 1 Oct 2026 (API 2.5.0): `oga_methods_text`, the Copy methods
 # paragraph, as the last column.
-MANIFEST_VERSION = 6
+#
+# 7 since 5 Dec 2026 (API 3.0.0): `oga_recommendation` removed from every row
+# and from the CSV (owner: OGA does not recommend antibodies; `oga_support`
+# carries the result), and `scope.includes_recommendations` /
+# `scope.recommendation_scope` renamed `includes_results` / `result_scope`.
+# Not additive, so a positional CSV reader's indices after `application_display`
+# move by one — the owner's decision, made knowing it.
+MANIFEST_VERSION = 7
 
 # Default filename pattern, matching the portal's Settings panel default so a
 # consumer who set one there gets the same names from both routes.
@@ -311,7 +318,7 @@ def _display_map(images, curated_ids):
     return by_pair
 
 
-def _rows(qs, consumer, curated_ids, include_recommendations, attach_images=False):
+def _rows(qs, consumer, curated_ids, include_results, attach_images=False):
     """Serialise the scoped figures, one row per downloadable file.
 
     Filename collisions are resolved rather than ignored: a pattern that omits
@@ -332,12 +339,12 @@ def _rows(qs, consumer, curated_ids, include_recommendations, attach_images=Fals
     # Materialised before the loop because the display map needs the whole
     # scope at once; iterating the queryset would populate the same cache.
     images = list(qs)
-    display = _display_map(images, curated_ids) if include_recommendations else {}
+    display = _display_map(images, curated_ids) if include_results else {}
     # The Copy methods paragraph, offered under a supportive result only — so
     # it travels with the verdict and is withheld where the verdict is.
     methods = (methods_text.for_antibodies({i.antibody for i in images},
                                            curated=set(curated_ids))
-               if include_recommendations else {})
+               if include_results else {})
 
     rows = []
     seen_names = {}
@@ -367,30 +374,17 @@ def _rows(qs, consumer, curated_ids, include_recommendations, attach_images=Fals
             'added_at': image.created_at.isoformat() if image.created_at else None,
         }
 
-        if include_recommendations:
-            value = R.recommendation(
-                antibody, image.application_type,
-                {image.application_type}, target.pk in curated_ids)
-            row['oga_recommendation'] = value
-            # The same verdict in the words every OGA surface prints, beside
-            # the controlled value and never instead of it — the shape
-            # `/v1/antibodies/` already ships as `oga_display` and
-            # `oga_qualifiers`, flattened because a manifest row is one
-            # application and theirs are keyed by all five.
-            #
-            # Two of the four rungs cannot be read off `oga_recommendation` at
-            # all, which is the whole reason this is here: *Limited support* is
-            # `not_recommended` where the bench still saw the antibody do what
-            # the application is for (491 of 1,833 negatives on live data,
-            # 29 Aug 2026), and an ICC-IF verdict can be vetoed by a ratio
-            # below the floor. A consumer switching on `oga_recommendation`
-            # goes on working; one printing a word for a person reads this.
+        if include_results:
+            # The result as a controlled value and in the words every OGA
+            # surface prints — the shape `/v1/antibodies/` ships as
+            # `oga_support` / `oga_display` / `oga_qualifiers`, flattened
+            # because a manifest row is one application and theirs are keyed
+            # by all five. `oga_display` is the word and `oga_support` the
+            # value behind it, so nobody has to string-match a word we reserve
+            # the right to reword. The legacy `oga_recommendation` column,
+            # which could not express *Limited support*, was removed in 3.0.0.
             support, words, clause = display.get(
                 (image.antibody_id, image.application_type), ('', '', ''))
-            # `oga_display` is the word and `oga_support` the value behind it,
-            # so a consumer no longer has to choose between switching on a
-            # field that cannot express *Limited support* and string-matching
-            # a word we reserve the right to reword.
             row['oga_support'] = support
             row['oga_display'] = words
             row['oga_qualifier'] = clause
@@ -428,16 +422,20 @@ def _rows(qs, consumer, curated_ids, include_recommendations, attach_images=Fals
 
 #: The manifest's columns, in order.
 #:
-#: **``oga_support`` is appended last rather than filed beside the other two
-#: verdict columns**, which is where it belongs by meaning and the wrong place
-#: by consequence. A consumer reading this CSV positionally — and a spreadsheet
+#: **``oga_support`` was appended last rather than filed beside the other
+#: result columns**, which is where it belongs by meaning and was the wrong
+#: place by consequence. A consumer reading this CSV positionally — and a spreadsheet
 #: formula is positional whatever the header says — keeps every index it
 #: already has if the new column goes on the end, and silently reads the wrong
 #: column for the rest of the file if it goes in the middle. The grouping is a
 #: readability preference; the indices are somebody's working pipeline.
+#:
+#: The one exception is 3.0.0 (owner, 5 Dec 2026), which **removed**
+#: ``oga_recommendation`` from between ``application_display`` and
+#: ``oga_display``: no column says "recommend", and old names go at once.
 CSV_COLUMNS = [
     'url', 'filename', 'gene', 'catalogue_number', 'rrid', 'supplier',
-    'application', 'application_display', 'oga_recommendation',
+    'application', 'application_display',
     'oga_display', 'oga_qualifier',
     'product_link', 'discontinued', 'gene_page_url', 'image_id', 'added_at',
     'oga_support', 'oga_methods_text',
@@ -550,12 +548,12 @@ def manifest(request):
     # the single most damaging thing this endpoint could get wrong.
     returned_all = (limit is None and offset == 0 and since is None)
 
-    # Recommendations go to everyone. They are on the public gene pages with no
-    # gate at all, so withholding them from an API consumer protected nothing —
+    # Results go to everyone. They are on the public gene pages with no gate
+    # at all, so withholding them from an API consumer protected nothing —
     # and on the portal it produced "0 recommended" across the whole dataset,
     # which is a false statement about the data made from a fact about the
     # account.
-    rows, collisions = _rows(qs, consumer, curated_ids, include_recommendations=True)
+    rows, collisions = _rows(qs, consumer, curated_ids, include_results=True)
 
     if fmt == 'urls':
         body = '\n'.join(row['url'] for row in rows)
@@ -587,7 +585,7 @@ def _envelope(consumer, rows, version, total_images, matched, returned_all,
         'generated_at': timezone.now().isoformat(),
 
         # The value to send back as If-None-Match on the next reconnect. Changes
-        # whenever any file, name or recommendation in scope changes.
+        # whenever any file, name or result in scope changes.
         'dataset_version': version,
 
         'consumer': consumer.name,
@@ -597,8 +595,8 @@ def _envelope(consumer, rows, version, total_images, matched, returned_all,
         'scope': {
             'genes': _get_allowed_genes(consumer),
             'supplier_filter': consumer.supplier_filter or None,
-            'includes_recommendations': True,
-            'recommendation_scope': R.SCOPE_NOTE,
+            'includes_results': True,
+            'result_scope': R.SCOPE_NOTE,
             'application_notes': dict(R.INTERIM_NOTES),
             # What ?gene= asked for, echoed. `complete` below is true for this
             # narrowing, which is exactly the shape that could have a client
@@ -834,7 +832,7 @@ def archive_inputs():
     version, total = _fingerprint(qs, curated_ids)
 
     rows, _collisions = _rows(qs, _ArchiveConsumer(), curated_ids,
-                              include_recommendations=True, attach_images=True)
+                              include_results=True, attach_images=True)
     return {
         'version': version,
         'rows': rows,
@@ -930,7 +928,7 @@ def _zip_response(qs, consumer, genes):
     target_ids = set(qs.values_list('antibody__target_id', flat=True))
     curated_ids = R.curated_gene_ids(target_ids)
     rows, _collisions = _rows(qs, consumer, curated_ids,
-                              include_recommendations=True, attach_images=True)
+                              include_results=True, attach_images=True)
 
     buffer = io.BytesIO()
     # Stored, not deflated: PNG and JPEG are already compressed, so deflate buys
@@ -1060,12 +1058,15 @@ def api_index(request):
                     'advance_cursor': 'false leaves your review cursor alone',
                     'gene': 'exact gene symbol',
                     'application': 'WB, IP, ICC-IF, FC or IHC (or IF, western '
-                                   'blot, flow…) — recommended for that '
-                                   'application. An unknown value is refused '
-                                   'with 400; application_filter in the reply '
-                                   'says what it was read as.',
-                    'recommended_only': 'true = recommended for at least one '
-                                        'application',
+                                   'blot, flow…) — antibodies with a '
+                                   'supportive result for that application. '
+                                   'An unknown value is refused with 400; '
+                                   'application_filter in the reply says what '
+                                   'it was read as.',
+                    'supportive_only': 'true = a supportive result in at '
+                                       'least one application. The old name, '
+                                       'recommended_only, is refused with 400 '
+                                       '(3.0.0).',
                     'limit': 'optional cap; a capped reply sets complete=false',
                     'offset': 'optional, use with limit',
                 },
@@ -1073,6 +1074,12 @@ def api_index(request):
                                 'or advance_cursor=false.',
             },
             {'path': url('genes/'), 'method': 'GET',              'summary': 'Genes with antibody and figure counts.',
+             'parameters': {
+                 'is_characterised': 'true or false — only genes OGA has '
+                                     '(or has not) set results for. The old '
+                                     'name, has_recommendations, is refused '
+                                     'with 400 (3.0.0).',
+             },
              'side_effects': 'none'},
             {'path': url('uniprot/'), 'method': 'GET',
              'summary': 'Every gene with data, its UniProt accession, its '
@@ -1136,11 +1143,14 @@ def api_index(request):
                         'for the same gene and application beside each one.',
              'side_effects': 'none'},
         ],
-        'oga_recommendations': {
-            'values': [R.RECOMMENDED, R.NOT_RECOMMENDED, R.NOT_TESTED],
-            'meanings': R.MEANINGS,
+        # The result vocabulary — `oga_recommendations`' three values until
+        # 3.0.0, when that field left the API (owner, 5 Dec 2026).
+        'oga_support': {
+            'values': list(R.published_support_values()),
+            'meanings': {value: R.SUPPORT_MEANINGS[value]
+                         for value in R.published_support_values()},
             'scope': R.SCOPE_NOTE,
-            'note': 'A recommendation is per application.',
+            'note': 'A result is per application.',
         },
         # This response is the reference. `/using-the-data/` is about citing and
         # reusing OGA's findings and says nothing about the API, so naming it

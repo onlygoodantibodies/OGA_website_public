@@ -120,9 +120,10 @@ COLUMN_TIPS = {
                  "composes the two.",
     "host_species": "The species the antibody was raised in. Determines which "
                     "secondary you need.",
-    "recommended": "What OGA recommends this antibody for, from "
-                   "knockout-controlled testing. Click an application to "
-                   "toggle it. This is our verdict, not the supplier's.",
+    "recommended": "The applications OGA's knockout-controlled "
+                   "characterisation data supports for this antibody. Click "
+                   "an application to toggle it. This is our result, not the "
+                   "supplier's claim.",
     "supplier_validated": "What the supplier claims the antibody works for. "
                           "Recorded separately from our own verdict on "
                           "purpose — the two often disagree.",

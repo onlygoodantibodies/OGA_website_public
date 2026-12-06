@@ -24,7 +24,7 @@ thing standing between it and the drift its neighbour just came out of.
 """
 import re
 
-from django.test import TestCase, override_settings
+from django.test import SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
 
 from core import recommendations as R
@@ -162,6 +162,14 @@ class EverySurfaceThatShowsARecommendationCarriesTheCaveatTests(TestCase):
         self.assertIn("your own experimental context", note)
         self.assertIn("may differ", note)
         self.assertIn("its own controls", note)
+        # What the data IS (owner, 5 Dec 2026): characterisation, not
+        # validation and not a recommendation, for supporting decisions and
+        # putting data in context.
+        self.assertIn("characterisation data", note)
+        self.assertIn("not validation", note)
+        self.assertIn("recommendation", note)
+        self.assertIn("support decisions", note)
+        self.assertIn("in context", note)
 
     def test_the_clause_about_the_readers_own_experiment_is_emphasised(self):
         """Owner, 11 Sep 2026, highlighting exactly those words on the page.
@@ -212,3 +220,21 @@ class EverySurfaceThatShowsARecommendationCarriesTheCaveatTests(TestCase):
                 continue
             with self.subTest(page=name):
                 self.assertIn(f'href="{framework}"', page)
+
+
+class TheApiReferenceDrawsTheNoteFromTheConstantTests(SimpleTestCase):
+    """API.md keeps a readable copy of the note for GitHub, between markers;
+    the page replaces it with `SCOPE_NOTE`, so a rewording reaches the page
+    without anybody remembering the file (5 Dec 2026)."""
+
+    def test_the_markers_are_in_the_file_and_gone_from_the_page(self):
+        from pathlib import Path
+
+        from django.conf import settings
+
+        from core.views import scope_note_from_constant
+        text = Path(settings.BASE_DIR, "API.md").read_text(encoding="utf-8")
+        self.assertEqual(text.count("<!-- scope_note -->"), 1)
+        drawn = scope_note_from_constant(text)
+        self.assertNotIn("scope_note -->", drawn)
+        self.assertIn(R.SCOPE_NOTE, drawn)

@@ -42,17 +42,17 @@ refused and the banner says so, rather than quietly emptying the field.
 
 ## The two columns that matter most
 
-The board puts **OGA recommends** and **Supplier claims** side by side, as
+The board puts **OGA supportive** and **Supplier claims** side by side, as
 clickable ticks. That adjacency is the point.
 
 | Column | What it means |
 |---|---|
-| **OGA recommends** | What *we* found the antibody works for, from knockout-controlled testing. Our verdict. |
+| **OGA supportive** | The applications *our* knockout-controlled characterisation data supports. Our result — characterisation, not validation or a recommendation. |
 | **Supplier claims** | What the *catalogue* says it works for. Their claim. |
 
 They are recorded separately because they frequently disagree, and the whole
 purpose of YCharOS is to be able to say so. A supplier claiming WB, IP, IF and FC
-while our testing recommends none of them is not a data-entry error — it is a
+while our data supports none of them is not a data-entry error — it is a
 finding, and the board should show it plainly.
 
 Click any application — WB, IP, IF, FC — in either column to toggle it.
@@ -66,7 +66,7 @@ product you can order. The same catalogue number from a different supplier is a
 different antibody.
 
 Retyping one part of that in a grid cell would silently turn the row into a
-different antibody — while every result, every figure and every recommendation
+different antibody — while every result, every figure and every supportive mark
 already recorded against it stayed attached. So the grid refuses it.
 
 **Click the catalogue number** to change them deliberately. The dialog names what
@@ -158,8 +158,8 @@ page.
   single box handles "find me 12A8", "find me everything from Proteintech" and
   "find me the SOD1 antibodies".
 - **Gene** is an exact match, for when search is too broad.
-- **Recommended for** narrows to antibodies we recommend for one application.
-- **OGA recommended** separates "we have a positive verdict" from "we do not" —
+- **Supportive for** narrows to antibodies our data supports for one application.
+- **OGA supportive** separates "we have a supportive result" from "we do not" —
   useful for finding the gaps.
 - **Lab number** finds the rows with no A-number yet, or the ones that have one.
   This is how you get back to a batch you have just logged.

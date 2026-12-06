@@ -130,10 +130,11 @@ capstone when the claim page is built.
   data"** section of worked FC/WB/tagged examples (Academy M4). `10_framework`
   gains a **"why it matters"** cost/ethics framing and antibody-type trade-offs
   (Academy M1) and a **"Reading the OGA database"** subsection explaining
-  **OGA-assessed recommendations vs vendor-listed applications**, RRID/report
+  **OGA's results vs vendor-listed applications**, RRID/report
   fields, and the consensus protocol (Academy M3). Overview gains a tutor note that
-  the tools' `recommended`/`not_recommended` verdicts are OGA's independent
-  KO-controlled assessments, not vendor claims. Consensus-protocol citation
+  the tools' `supportive`/`limited_support`/`not_supportive` results are OGA's
+  independent KO-controlled characterisation data, not vendor claims and not
+  recommendations. Consensus-protocol citation
   kept as **Ayoubi et al., *Nat Protocols*, 2024 (doi:10.1038/s41596-024-01095-8)**
   (the version linked from the OGA homepage), now with the DOI. `20_controls` **reviewed and signed off** (banner
   removed); one new quiz question added to the framework and controls modules.

@@ -141,7 +141,7 @@ curl https://onlygoodantibodies.co.uk/api/v1/antibodies/</code></div>
                 yours among them.</li>
             <li><strong>Settings</strong> — set the filename pattern downloads
                 should use, so files arrive named the way your systems expect.</li>
-            <li><strong>Report issue</strong> — tell us if a recommendation looks wrong
+            <li><strong>Report issue</strong> — tell us if a result looks wrong
                 or a product has been discontinued. Open to every account.</li>
         </ul>
     </section>
@@ -167,7 +167,7 @@ curl https://onlygoodantibodies.co.uk/api/v1/antibodies/</code></div>
             <tr><th><code>/manifest/</code></th>
                 <td>Every published figure you may download, as a URL with its
                     gene, catalogue number, RRID, supplier, application and
-                    recommendation. Also available as CSV, or as a plain list of URLs
+                    result. Also available as CSV, or as a plain list of URLs
                     for <code>wget</code>. <code>?gene=ACE</code> narrows it to
                     one gene, for a partial mirror.</td></tr>
             <tr><th><code>/antibodies/</code></th>
@@ -268,34 +268,26 @@ wget -i urls.txt -P images/</code></div>
            which carries the words in the second column so you never have to
            hard-code our wording.</p>
 
-        <h3>If you already read <code>oga_recommendations</code></h3>
-        <p>That field is older, has three values rather than four, and is
-           <strong>still on every response and staying there</strong>. What it
-           cannot do is express <code>limited_support</code>: that rung and
-           <code>not_supportive</code> both arrive as
-           <code>not_recommended</code>.</p>
+        <h3>If you read <code>oga_recommendations</code> before 3.0.0</h3>
+        <p>That field, and the plain booleans in <code>recommendations</code>,
+           were removed in API 3.0.0 (5 December 2026), with no alias: OGA
+           characterises antibodies and does not recommend them, so no field
+           says so. <code>oga_support</code> carries everything they did, and
+           tells apart the two negatives they reported as one.</p>
         <table class="da-table">
-            <tr><th>oga_support</th><th>oga_recommendations reports</th></tr>
-            <tr><td class="da-value da-yes">supportive</td>
-                <td class="da-value">recommended</td></tr>
-            {% if wb_three_results %}<tr><td class="da-value da-part">other_bands_present</td>
-                <td class="da-value">not_recommended</td></tr>{% endif %}
-            <tr><td class="da-value da-part">limited_support</td>
-                <td class="da-value">not_recommended</td></tr>
-            <tr><td class="da-value da-no">not_supportive</td>
-                <td class="da-value">not_recommended</td></tr>
-            <tr><td class="da-value da-none">not_tested</td>
-                <td class="da-value">not_tested</td></tr>
+            <tr><th>oga_recommendations reported</th><th>Read oga_support</th></tr>
+            <tr><td class="da-value">recommended</td>
+                <td class="da-value da-yes">supportive</td></tr>
+            <tr><td class="da-value">not_recommended</td>
+                <td class="da-value da-part">{% if wb_three_results %}other_bands_present (western blot), {% endif %}limited_support or not_supportive</td></tr>
+            <tr><td class="da-value">not_tested</td>
+                <td class="da-value da-none">not_tested</td></tr>
         </table>
-        <p>On the live dataset <code>limited_support</code> is
-           <strong>491 of the 1,833 negative results</strong>. So a client that
-           switches on <code>not_recommended</code> and prints “failed” is,
-           better than a quarter of the time, overstating what the data says
-           about a named commercial product. Nothing breaks if you change
-           nothing — every field you read today is unchanged — but the middle
-           rung stays invisible to you.
-           <a href="{% url 'api_reference' %}#3-what-a-result-means">The full
-           reference</a> has a two-line diff.</p>
+        <p>Other names changed with it — <code>?recommended_only=</code> is
+           <code>?supportive_only=</code>, and an old parameter is refused with
+           <code>400</code> naming the new one rather than ignored.
+           <a href="{% url 'api_reference' %}#12-what-changed">The full
+           reference</a> lists every one.</p>
         <div class="da-warn">
             <p>{% include 'core/_recommendation_caveat.html' %}</p>
         </div>

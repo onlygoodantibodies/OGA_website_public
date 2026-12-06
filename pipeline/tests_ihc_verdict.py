@@ -161,14 +161,14 @@ class OneGeneGateOnEverySurfaceTests(TestCase):
                       body)
 
         from core.api_views import _serialise_antibody
-        record = _serialise_antibody(self.other, True, include_recs=True)
+        record = _serialise_antibody(self.other, True, include_results=True)
         self.assertEqual(record["oga_support"]["WB"], R.NOT_SUPPORTIVE)
         self.assertEqual(record["oga_support"]["IHC"], R.NOT_TESTED)
 
         from mcp_servers.common import portal
         enriched = portal._enrich(self.other, portal._axes_for([self.other]))
-        self.assertEqual(enriched["assessment"]["WB"]["status"],
-                         "not_recommended")
+        self.assertIn(enriched["assessment"]["WB"]["support"],
+                      ("limited_support", "not_supportive"))
 
         from core.extension_index import NOT_RECOMMENDED, build_index
         self.assertEqual(build_index()["antibodies"]["AB_2"]["a"]["WB"],
@@ -182,9 +182,9 @@ class OneGeneGateOnEverySurfaceTests(TestCase):
         self.assertIn('experiment-caveat supportive">Supportive under the consensus protocols</p>', body)
 
         from core.api_views import _serialise_antibody
-        record = _serialise_antibody(self.ihc_only, True, include_recs=True)
+        record = _serialise_antibody(self.ihc_only, True, include_results=True)
         self.assertEqual(record["oga_support"]["IHC"], R.SUPPORTIVE)
-        self.assertTrue(record["recommendations"]["IHC"])
+        self.assertNotIn("recommendations", record)
         self.assertEqual([e["experiment_type"] for e in record["experiments"]],
                          ["IHC"])
         self.assertNotIn("IHC", record["embed_urls"])
@@ -200,7 +200,7 @@ class OneGeneGateOnEverySurfaceTests(TestCase):
         self.assertEqual([r["antibody_name"] for r in body["antibodies"]],
                          ["ab188323"])
         body = self.client.get("/api/v1/antibodies/",
-                               {"preview": "true", "recommended_only": "true"},
+                               {"preview": "true", "supportive_only": "true"},
                                HTTP_X_API_KEY=key).json()
         self.assertEqual([r["antibody_name"] for r in body["antibodies"]],
                          ["ab188323"])
@@ -215,7 +215,7 @@ class OneGeneGateOnEverySurfaceTests(TestCase):
                                HTTP_X_API_KEY=key).json()
         gene = next(g for g in body["genes"] if g["gene"] == "PPP2R5D")
         self.assertEqual(gene["experiment_count"], 2)
-        self.assertEqual(gene["recommendations_by_application"]["IHC"], 1)
+        self.assertEqual(gene["supportive_by_application"]["IHC"], 1)
 
 
 class TheExtensionIndexStaysFourTests(TestCase):
@@ -274,16 +274,16 @@ class TheMcpNeverScoresAPapersIhcTests(TestCase):
         self.assertIn("cell pellets", enriched["summary"])
         hit = portal._manuscript_hit("ab1", "catalogue", enriched)
         # The paper-scorable four only: an IHC-only reagent is no "concern"
-        # and no "recommended" hit for a paper that blotted with it.
-        self.assertNotIn("IHC", hit["applications"])
-        self.assertEqual(portal._overall_bucket(enriched["assessment"]),
+        # and no supportive hit for a paper that blotted with it.
+        self.assertNotIn("IHC", hit["results"])
+        self.assertEqual(portal._result_group(enriched["assessment"]),
                          "not_tested")
-        self.assertFalse(portal._is_concern_hit(hit["applications"], set()))
+        self.assertFalse(portal._is_concern_hit(hit["results"], set()))
 
     def test_pellet_ihc_is_never_offered_as_an_alternative(self):
         """An alternative is offered FOR a paper's application, and a paper's
         IHC is tissue — so an IHC-only recommendation is no alternative, and
-        IHC neither appears in `recommended_for` nor lifts a row's rank."""
+        IHC neither appears in `supportive_for` nor lifts a row's rank."""
         from mcp_servers.common import portal
         target = Target.objects.using(DB).create(gene_name="TP53")
         for cat, flags, apps in (("ihc-only", {"ihc_recommended": True}, ["IHC"]),
@@ -299,14 +299,14 @@ class TheMcpNeverScoresAPapersIhcTests(TestCase):
                     image=f"pubs/TP53_{cat}_{app}.png")
 
         # A paper that used the gene only for tissue IHC: `wanted` is empty.
-        rows, total, matching = portal._recommended_alternatives(
+        rows, total, matching = portal._supportive_alternatives(
             target, wanted=portal._normalise_apps(["IHC"]))
         self.assertEqual(sorted(r["antibody"] for r in rows),
                          ["wb-ihc", "wb-only"])
         self.assertEqual(total, 2)
         self.assertIsNone(matching)
         for r in rows:
-            self.assertEqual(r["recommended_for"], ["WB"])
+            self.assertEqual(r["supportive_for"], ["WB"])
 
         # A gene whose ONLY recommendation is pellet IHC offers nothing.
         only = Target.objects.using(DB).create(gene_name="PPP2R5D")
@@ -314,7 +314,7 @@ class TheMcpNeverScoresAPapersIhcTests(TestCase):
             target=only, catalogue_number="p-ihc", ihc_recommended=True)
         PublicationImage.objects.using(DB).create(
             antibody=ab, application_type="IHC", image="pubs/p.png")
-        self.assertEqual(portal._recommended_alternatives(only),
+        self.assertEqual(portal._supportive_alternatives(only),
                          ([], 0, None))
 
 

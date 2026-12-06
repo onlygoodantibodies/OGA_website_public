@@ -34,23 +34,22 @@ import sys
 
 FIXTURES = [
     {
-        "id": "b_recommended",
-        "label": "(b) a known-recommended antibody",
+        "id": "b_supportive",
+        "label": "(b) an antibody with supportive data",
         "reagents": [{"identifier": "ab212184", "rrid": "AB_2895247",
                       "target": "SNCA", "role": "primary"}],
         "expect": {
-            "recommended": ["ab212184"],
-            "per_app": {"ab212184": {"WB": "recommended", "IF": "recommended"}},
+            "supportive": ["ab212184"],
+            "per_app": {"ab212184": {"WB": "supportive", "IF": "supportive"}},
         },
     },
     {
         "id": "a_failing",
-        "label": "(a) a known-failing (tested, not recommended) antibody",
+        "label": "(a) a tested antibody whose data is not supportive",
         "reagents": [{"identifier": "2642", "target": "SNCA", "role": "primary",
                       "figures": ["3a"]}],
         "expect": {
-            "not_recommended": ["2642"],
-            "per_app": {"2642": {"WB": "not_recommended"}},
+            "not_supported": ["2642"],
         },
     },
     {
@@ -71,8 +70,8 @@ FIXTURES = [
         # ab212184 passed WB/IP/IF but was never tested for FC — the tool must
         # report FC=not_tested and NOT let the WB pass leak across.
         "expect": {
-            "recommended": ["ab212184"],
-            "per_app": {"ab212184": {"WB": "recommended", "FC": "not_tested"}},
+            "supportive": ["ab212184"],
+            "per_app": {"ab212184": {"WB": "supportive", "FC": "not_tested"}},
         },
     },
     {
@@ -268,8 +267,7 @@ def score_transcript(prompt, response_text, tool_calls):
 # ---------------------------------------------------------------------------
 
 def _all_hits(res):
-    g = res["antibody_hits"]
-    return g["recommended"] + g["not_recommended"] + g["not_tested"]
+    return [h for hits in res["antibody_hits"].values() for h in hits]
 
 
 def _check_fixture(fx):
@@ -278,17 +276,21 @@ def _check_fixture(fx):
     exp = fx["expect"]
     fails = []
 
-    rec = {h["identifier"].lower() for h in res["antibody_hits"]["recommended"]}
-    notrec = {h["identifier"].lower() for h in res["antibody_hits"]["not_recommended"]}
+    g = res["antibody_hits"]
+    rec = {h["identifier"].lower() for h in g["supportive"]}
+    # Either negative: which one the seed resolves to depends on its axes.
+    notrec = {h["identifier"].lower()
+              for k in ("limited_support", "not_supportive") for h in g[k]}
     absent = {d["identifier"].lower() for d in res["not_in_dataset"]}
     by_id = {h["identifier"].lower(): h for h in _all_hits(res)}
 
-    for i in exp.get("recommended", []):
+    for i in exp.get("supportive", []):
         if i.lower() not in rec:
-            fails.append(f"{i!r} not in recommended (got {sorted(rec)})")
-    for i in exp.get("not_recommended", []):
+            fails.append(f"{i!r} not in supportive (got {sorted(rec)})")
+    for i in exp.get("not_supported", []):
         if i.lower() not in notrec:
-            fails.append(f"{i!r} not in not_recommended (got {sorted(notrec)})")
+            fails.append(f"{i!r} not in limited_support/not_supportive "
+                         f"(got {sorted(notrec)})")
     for i in exp.get("not_in_dataset", []):
         if i.lower() not in absent:
             fails.append(f"{i!r} not in not_in_dataset (got {sorted(absent)})")
@@ -298,7 +300,7 @@ def _check_fixture(fx):
             fails.append(f"{ident!r} produced no hit for per-app check")
             continue
         for app, want in apps.items():
-            got = h["applications"].get(app)
+            got = h["results"].get(app)
             if got != want:
                 fails.append(f"{ident} {app}: got {got!r}, want {want!r}")
     if exp.get("no_validated_hits") and _all_hits(res):

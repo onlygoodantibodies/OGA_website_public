@@ -98,7 +98,8 @@
    * deliberately the same words: a card that quietly said something weaker
    * until the next refresh would be the drift this arrangement exists to stop.
    */
-  const SCOPE_FALLBACK = "Antibody performance is assay, protocol and sample dependent.";
+  const SCOPE_FALLBACK =
+    "Characterisation data, not validation: performance is assay, protocol and sample dependent.";
   /**
    * Bound INSIDE the verdict, because the scope line underneath was not enough.
    *

@@ -79,7 +79,7 @@ class TheFigureCarriesItsControlKindTests(TestCase):
         svc.release([self._stage("KD")], actor="m")
         from core.api_views import _serialise_antibody
         ab = Antibody.objects.using(DB).prefetch_related("publication_images").get(pk=self.ab.pk)
-        d = _serialise_antibody(ab, False, include_recs=False)
+        d = _serialise_antibody(ab, False, include_results=False)
         self.assertEqual([e["control"] for e in d["experiments"]], ["knockdown"])
 
 

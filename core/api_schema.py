@@ -5,7 +5,7 @@ Why this is Python and not a checked-in ``openapi.yaml``
 A specification is a promise about what the code does, and a hand-maintained one
 becomes a lie at the first commit nobody remembers to mirror into it. Everything
 here that is also a fact in the code is **read from the code**: the rate limits
-from ``api_throttle``, the recommendation values and their meanings from
+from ``api_throttle``, the result values and their meanings from
 ``recommendations``, the CSV column order from ``api_manifest``, the five
 applications from ``recommendations.APPLICATIONS``. Change one of those and the published contract moves
 with it, in the same commit, without anybody remembering anything.
@@ -62,18 +62,24 @@ from .api_views import BASE_URL
 # everyday names; `application_filter`, `/changelog/` and the `OGA-API-Version`
 # header added. Taken from `core/api_changelog.py` from now on, so the version a
 # client is told and the changes it can ask for are one list.
+#
+# 3.0.0 on 5 Dec 2026: no field, parameter, enum value or column says
+# "recommend" (owner: OGA characterises antibodies, it does not recommend
+# them). `recommendations` and `oga_recommendations` removed — `oga_support`
+# carries the result — and the rest renamed, old names refused by name. A
+# major bump because it removes, and it removes knowing the keyless callers
+# cannot be told: the owner's decision, reversing 2.1.0's "nothing else will
+# be removed".
 from .api_changelog import CURRENT as API_VERSION  # noqa: E402
 
 _SERVER = f'{BASE_URL}/api/v1'
 
 
 def _support_schema():
-    """The four-valued result, meanings taken from the one reader.
+    """The result, meanings taken from the one reader.
 
-    The vocabulary every OGA page prints, as controlled values. Documented
-    before ``Recommendation`` below and marked as the one to switch on, because
-    a reader meeting both in a generated client picks the first one that looks
-    authoritative.
+    The vocabulary every OGA page prints, as controlled values. The legacy
+    three-valued ``Recommendation`` beside it was removed in 3.0.0.
     """
     return {
         'type': 'string',
@@ -84,38 +90,13 @@ def _support_schema():
             'on.**\n\n'
             + '\n'.join(f'- `{value}` - {R.SUPPORT_MEANINGS[value]}'
                         for value in R.published_support_values())
-            + '\n\nThe legacy `oga_recommendations` reports `'
-            + R.LEGACY_VERDICT_OF[R.LIMITED_SUPPORT] + '` for both `'
-            + R.LIMITED_SUPPORT + '` and `' + R.NOT_SUPPORTIVE
-            + '`, so a client switching on it files an antibody that did what '
-              'the application is for with one that showed nothing. On the '
-              'live dataset that is 491 of 1,833 negatives.\n\n'
+            + '\n\nThe data describes how the antibody performed under '
+              'consensus conditions. It is not validation and is not a '
+              'recommendation, particularly for another application, '
+              'condition or sample: use it to support a decision or to put '
+              'your own data in context.\n\n'
             + R.SCOPE_NOTE),
         'example': R.LIMITED_SUPPORT,
-    }
-
-
-def _recommendation_schema():
-    """The three-valued recommendation, meanings taken from the one reader.
-
-    Legacy and permanent. Marked ``deprecated`` so a generated client says so,
-    and never removed: 269 of this API's 357 all-time requests are keyless, and
-    a keyless caller cannot be told, surveyed, or checked up on afterwards.
-    """
-    return {
-        'type': 'string',
-        'deprecated': True,
-        'enum': [R.RECOMMENDED, R.NOT_RECOMMENDED, R.NOT_TESTED],
-        'description': (
-            "OGA's recommendation for one application. **Legacy — prefer "
-            "`oga_support`**, which has a value for each of the four rungs "
-            "this one collapses into three. Still emitted on every response "
-            "and not going anywhere.\n\n"
-            + '\n'.join(f'- `{value}` - {R.MEANINGS[value]}'
-                        for value in (R.RECOMMENDED, R.NOT_RECOMMENDED,
-                                      R.NOT_TESTED))
-            + '\n\n' + R.SCOPE_NOTE),
-        'example': R.RECOMMENDED,
     }
 
 
@@ -139,7 +120,7 @@ def _rate_limit_headers():
 
 def _application_notes():
     """Interim notices per application, on the envelope beside
-    ``recommendation_scope`` (2.7.0). ``recommendations.INTERIM_NOTES`` is the
+    ``result_scope`` (2.7.0). ``recommendations.INTERIM_NOTES`` is the
     one reader; an application with nothing to say is absent, and the object is
     empty when no notice is in force."""
     return {
@@ -153,29 +134,25 @@ def _application_notes():
     }
 
 
-def _recommendation_scope():
-    """The envelope field saying what the recommendations beside it cover.
+def _result_scope():
+    """The envelope field saying what the results beside it cover.
 
-    On the three responses that carry recommendations, and on the **envelope**
-    rather than inside each row — a caveat on every row is a caveat nobody
-    reads, which is ``recommendations.SCOPE_NOTE``'s own reasoning. It is also
-    the half that made this safe to add to a live API: the per-antibody and
-    per-gene objects are untouched, so anything iterating ``antibodies`` sees
-    no change at all.
+    On the responses that carry results, and on the **envelope** rather than
+    inside each row — a caveat on every row is a caveat nobody reads, which is
+    ``recommendations.SCOPE_NOTE``'s own reasoning.
 
-    Named ``recommendation_scope`` and **not** ``scope``, because the manifest
-    already uses ``scope`` for which *part of the dataset* a key covers
-    (``api_manifest.py``). One word with two meanings on one API is the drift
-    this file exists to prevent, and ``api_manifest`` had already chosen this
-    name for this string.
+    Named ``result_scope`` (``recommendation_scope`` until 3.0.0) and **not**
+    ``scope``, because the manifest already uses ``scope`` for which *part of
+    the dataset* a key covers (``api_manifest.py``). One word with two
+    meanings on one API is the drift this file exists to prevent.
     """
     return {
         'type': 'string',
         'example': R.SCOPE_NOTE,
         'description': (
-            'What an OGA recommendation does and does not cover. The same '
-            'sentence on every response, and the same one the public pages '
-            'carry.'),
+            'What an OGA result does and does not cover. The same sentence on '
+            'every response, and the same one the public pages carry. '
+            '`recommendation_scope` until 3.0.0.'),
     }
 
 
@@ -190,17 +167,6 @@ def _schemas():
                 'One result per application, in the four rungs the pages '
                 'print. The field to switch on.'),
             'properties': {app: {'$ref': '#/components/schemas/Support'}
-                           for app in applications},
-        },
-
-        'Recommendation': _recommendation_schema(),
-
-        'OgaRecommendations': {
-            'type': 'object',
-            'deprecated': True,
-            'description': ('One recommendation per application. Legacy — see '
-                            '`OgaSupport`.'),
-            'properties': {app: {'$ref': '#/components/schemas/Recommendation'}
                            for app in applications},
         },
 
@@ -316,17 +282,6 @@ def _schemas():
             'properties': {app: {'type': 'string'} for app in applications},
         },
 
-        'Recommendations': {
-            'type': 'object',
-            'deprecated': True,
-            'description': (
-                'The raw curated booleans, kept for existing integrations. '
-                '`false` cannot distinguish "assessed and not recommended" from '
-                '"never assessed", and cannot express `limited_support` either '
-                '- use `oga_support`.'),
-            'properties': {app: {'type': 'boolean'} for app in applications},
-        },
-
         'AntibodyMetadata': {
             'type': 'object',
             'properties': {
@@ -378,19 +333,24 @@ def _schemas():
                 'antibody_name': {'type': 'string', 'example': 'ab138501',
                                   'description': 'The catalogue number.'},
                 'gene': {'type': 'string', 'example': 'ACE'},
-                'gene_has_recommendations': {'type': ['boolean', 'null']},
+                'gene_is_characterised': {
+                    'type': ['boolean', 'null'],
+                    'description': (
+                        'Whether OGA has set results for this gene: at '
+                        'least one antibody against it has a supportive '
+                        'result, or a western blot at the middle result. '
+                        'A characterised gene need not have a supportive '
+                        'result. Until it is true, an application with a '
+                        'published figure reads `not_tested` rather than a '
+                        'negative. Called `gene_has_recommendations` until '
+                        '3.0.0.')},
                 'gene_page_url': {'type': 'string', 'format': 'uri'},
                 'created_at': {'type': ['string', 'null'],
                                'format': 'date-time'},
                 'metadata': {'$ref': '#/components/schemas/AntibodyMetadata'},
-                # The four-rung result first, because it is the one to switch
-                # on and a reader takes the first field that looks like the
-                # answer. The two below it are legacy and say so.
+                # The result. `recommendations` and `oga_recommendations`
+                # sat beside it until 3.0.0 and were removed.
                 'oga_support': {'$ref': '#/components/schemas/OgaSupport'},
-                'recommendations': {
-                    '$ref': '#/components/schemas/Recommendations'},
-                'oga_recommendations': {
-                    '$ref': '#/components/schemas/OgaRecommendations'},
                 # Shipped on this endpoint since 12 Sep 2026 and absent from
                 # this document until 14 Sep — the "response shapes" half of
                 # the drift this module's own docstring says it cannot catch
@@ -424,8 +384,6 @@ def _schemas():
                 'application': {'type': 'string', 'enum': applications},
                 'application_display': {'type': 'string'},
                 'oga_support': {'$ref': '#/components/schemas/Support'},
-                'oga_recommendation': {
-                    '$ref': '#/components/schemas/Recommendation'},
                 'oga_display': {
                     'type': 'string',
                     # Read from the one reader rather than typed out: this
@@ -453,8 +411,8 @@ def _schemas():
                         'report it was published in (2.5.0). The same text as '
                         '`oga_methods[application].text` on /antibodies/. '
                         'Empty where the result is not supportive or no '
-                        'methods are on file; absent when recommendations '
-                        'are not in scope.')},
+                        'methods are on file; absent when results are not '
+                        'in scope.')},
                 'gene': {'type': 'string'},
                 'catalogue_number': {'type': 'string'},
                 'rrid': {'type': ['string', 'null']},
@@ -489,8 +447,8 @@ def _schemas():
                         'genes': {'type': ['array', 'null'],
                                   'items': {'type': 'string'}},
                         'supplier_filter': {'type': ['string', 'null']},
-                        'includes_recommendations': {'type': 'boolean'},
-                        'recommendation_scope': {'type': 'string'},
+                        'includes_results': {'type': 'boolean'},
+                        'result_scope': {'type': 'string'},
                         'application_notes': _application_notes(),
                         'requested_genes': {
                             'type': ['array', 'null'],
@@ -616,8 +574,8 @@ def _paths():
                     '\n\nComplete by default and carries a strong `ETag`. Send '
                     'it back as `If-None-Match` on reconnect and an unchanged '
                     'dataset answers `304` with no body. The ETag covers image '
-                    'identity, stored filename and every recommendation in '
-                    'scope, so a replaced figure and a changed recommendation '
+                    'identity, stored filename and every result in '
+                    'scope, so a replaced figure and a changed result '
                     'both break it - which a timestamp cursor cannot.\n\n'
                     'No side effects: it '
                     'never advances your review cursor.'),
@@ -722,7 +680,7 @@ def _paths():
                 'security': [],
                 'operationId': 'listAntibodies',
                 'description': (
-                    'Antibody metadata with per-application recommendations and '
+                    'Antibody metadata with per-application results and '
                     'figure URLs.\n\n**This endpoint has a side effect.** Called '
                     'without `preview=true` it returns only what is new since '
                     'your last call and *advances your review cursor*, and is '
@@ -745,7 +703,8 @@ def _paths():
                      'schema': {'type': 'string',
                                 'examples': list(R.APPLICATIONS) + ['IF']},
                      'description': (
-                         'Recommended for that application: '
+                         'Antibodies with a supportive result for that '
+                         'application: '
                          + ', '.join(f'`{a}`' for a in R.APPLICATIONS)
                          + '. Everyday names are accepted too — `IF` or `ICC` '
                            'for ICC-IF, `western blot`, `immunoprecipitation`, '
@@ -754,8 +713,13 @@ def _paths():
                            'refused with 400** (since 2.3.0 — it was ignored), '
                            'and `application_filter` in the reply is the code '
                            'it was read as.')},
-                    {'name': 'recommended_only', 'in': 'query',
-                     'schema': {'type': 'boolean'}},
+                    {'name': 'supportive_only', 'in': 'query',
+                     'schema': {'type': 'boolean'},
+                     'description': (
+                         'true: only antibodies with a supportive result in '
+                         'at least one application. Called `recommended_only` '
+                         'until 3.0.0; the old name is refused with 400, never '
+                         'ignored.')},
                     {'name': 'limit', 'in': 'query',
                      'schema': {'type': 'integer', 'minimum': 1}},
                     {'name': 'offset', 'in': 'query',
@@ -781,7 +745,7 @@ def _paths():
                                 'cursor_advanced': {'type': 'boolean'},
                                 'preview': {'type': 'boolean'},
                                 'since': {'type': ['string', 'null']},
-                                'recommendation_scope': _recommendation_scope(),
+                                'result_scope': _result_scope(),
                                 'application_notes': _application_notes(),
                                 'antibodies': {
                                     'type': 'array',
@@ -807,8 +771,13 @@ def _paths():
                     {'name': 'since', 'in': 'query',
                      'schema': {'type': 'string'},
                      'description': 'Switches the reply to `mode: incremental`.'},
-                    {'name': 'has_recommendations', 'in': 'query',
-                     'schema': {'type': 'boolean'}},
+                    {'name': 'is_characterised', 'in': 'query',
+                     'schema': {'type': 'boolean'},
+                     'description': (
+                         'true: only genes OGA has set results for '
+                         '(`is_characterised`); false: only genes it has '
+                         'not. Called `has_recommendations` until 3.0.0; the '
+                         'old name is refused with 400.')},
                 ],
                 'responses': {
                     '200': {
@@ -821,7 +790,7 @@ def _paths():
                                 'mode': {'type': 'string',
                                          'enum': ['full', 'incremental']},
                                 'since': {'type': ['string', 'null']},
-                                'recommendation_scope': _recommendation_scope(),
+                                'result_scope': _result_scope(),
                                 'application_notes': _application_notes(),
                                 'genes': {'type': 'array', 'items': {
                                     'type': 'object',
@@ -830,12 +799,19 @@ def _paths():
                                         'gene_page_url': {'type': 'string'},
                                         'f1000_report': {
                                             'type': ['string', 'null']},
-                                        'has_recommendations': {
-                                            'type': 'boolean'},
+                                        'is_characterised': {
+                                            'type': 'boolean',
+                                            'description': (
+                                                'As `gene_is_characterised` '
+                                                'on an antibody row.')},
                                         'antibody_count': {'type': 'integer'},
                                         'experiment_count': {'type': 'integer'},
-                                        'recommendations_by_application': {
+                                        'supportive_by_application': {
                                             'type': 'object',
+                                            'description': (
+                                                'Per application, how many '
+                                                'of the gene\'s antibodies '
+                                                'have a supportive result.'),
                                             'additionalProperties': {
                                                 'type': 'integer'}},
                                     }}},
@@ -875,7 +851,7 @@ def _paths():
                 'operationId': 'getGeneDetail',
                 'description': (
                     'Every antibody against one gene, grouped by supplier, with '
-                    'a recommended-versus-total summary per vendor.\n\n'
+                    'a supportive-versus-total summary per vendor.\n\n'
                     '**Restricted by who is asking, not by what they pay.** '
                     'Only `consumer_type: manufacturer` may call it; anyone '
                     'else gets 403 with `your_consumer_type` naming theirs.'),
@@ -891,6 +867,7 @@ def _paths():
                             'type': 'object',
                             'properties': {
                                 'gene': {'type': 'string'},
+                                'is_characterised': {'type': 'boolean'},
                                 'total_antibodies': {'type': 'integer'},
                                 'consumer_suppliers': {
                                     'type': 'array',
@@ -901,9 +878,14 @@ def _paths():
                                         'type': 'object',
                                         'properties': {
                                             'count': {'type': 'integer'},
-                                            'recommended': {'type': 'integer'},
+                                            'supportive': {
+                                                'type': 'integer',
+                                                'description': (
+                                                    'Antibodies with a '
+                                                    'supportive result in at '
+                                                    'least one application.')},
                                         }}},
-                                'recommendation_scope': _recommendation_scope(),
+                                'result_scope': _result_scope(),
                                 'application_notes': _application_notes(),
                                 'antibodies': {
                                     'type': 'array',
@@ -1028,7 +1010,7 @@ def _paths():
                             'rrid': {'type': 'string'},
                             'issue_type': {
                                 'type': 'string',
-                                'enum': ['recommendation', 'discontinued',
+                                'enum': ['result', 'discontinued',
                                          'technical']},
                             'details': {'type': 'string'},
                         }}}}},
@@ -1056,8 +1038,8 @@ def _paths():
                     'wrong catalogue number, a withdrawn lot or a mistaken RRID '
                     'can be caught before the public page goes live. Do not '
                     'quote, publish or link these, and do not read '
-                    '`provisional_recommendation` as an OGA recommendation — '
-                    'that result is not applied to the antibody until release.'
+                    '`provisionally_supportive` as OGA\'s result — that '
+                    'result is not applied to the antibody until release.'
                     '\n\nRequires a key with a **supplier scope**. A key with no '
                     'supplier scope is refused with `403`: unscoped is not a '
                     'narrow scope, and this endpoint must never show one '

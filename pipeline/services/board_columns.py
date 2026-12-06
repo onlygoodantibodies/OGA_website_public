@@ -283,7 +283,11 @@ ANTIBODIES: tuple[Column, ...] = (
     # The verdict. In the sheet so a download is a complete record, read-only so
     # a stale copy cannot re-assert it — the public gene pages, the extension
     # index and the MCP server all read this.
-    Column("recommended", "OGA recommends", "OGA recommends",
+    # The board's heading says *supportive* (owner, 5 Dec 2026: OGA
+    # characterises antibodies and does not recommend them). The sheet keeps
+    # its old heading, because sheets already on people's disks carry it and
+    # `imports._ignored_note` names it as read-only by that spelling.
+    Column("recommended", "OGA recommends", "OGA supportive",
            upload=READ, cell=_recommended),
     # What the supplier says it is for, beside what OGA found. One name on every
     # sheet (`cropper/metadata.py::HEADER_ALIASES`): this said `supplier claims`

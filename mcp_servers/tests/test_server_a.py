@@ -53,8 +53,8 @@ def test_list_targets_matches_site_gene_set():
         t.delete(using=DB)
 
 
-def test_list_targets_only_with_recommendations():
-    genes = {r["gene_name"] for r in portal.list_targets(only_with_recommendations=True)}
+def test_list_targets_only_with_supportive_results():
+    genes = {r["gene_name"] for r in portal.list_targets(only_with_supportive_results=True)}
     assert {"SNCA", "SYT1"} <= genes
     assert "MAPT" not in genes and "GFAP" not in genes
 
@@ -92,7 +92,6 @@ def test_a_negative_states_what_the_result_rests_on():
     by_cat = {r["antibody_name"]: r for r in rows}
     assert "2642" in by_cat
     wb = by_cat["2642"]["assessment"]["WB"]
-    assert wb["status"] == "not_recommended"
     assert wb["support"] in ("limited_support", "not_supportive")
     # the basis is stated: a curated gene published this application's figure and
     # the curator did not flag this antibody — a real negative, not an absence
@@ -127,16 +126,16 @@ def test_if_alias_icc_if():
 def test_assessment_controlled_vocabulary():
     rows, _ = portal.antibody_validation(catalogue="ab212184")
     ab = rows[0]
-    assert ab["assessment"]["WB"]["status"] == "recommended"
-    # FC has no recommendation, no evidence, no figure → not tested (≠ bad)
-    assert ab["assessment"]["FC"]["status"] == "not_tested"
+    assert ab["assessment"]["WB"]["support"] == "supportive"
+    # FC has no supportive flag, no evidence, no figure → not tested (≠ bad)
+    assert ab["assessment"]["FC"]["support"] == "not_tested"
     assert ab["assessment"]["FC"]["tested"] is False
 
 
-def test_tested_not_recommended_is_distinct_from_untested():
+def test_tested_not_supportive_is_distinct_from_untested():
     rows, _ = portal.antibody_validation(catalogue="2642")
     a = rows[0]["assessment"]["WB"]
-    assert a["status"] == "not_recommended" and a["tested"] is True
+    assert a["support"] == "not_supportive" and a["tested"] is True
 
 
 def test_summary_is_factual_and_cites_doi():
@@ -152,33 +151,32 @@ def test_summary_is_factual_and_cites_doi():
 
 
 def test_the_controlled_vocabulary_is_not_the_prose():
-    """`status` is the machine contract and does not move when the wording
-    does. A consumer switching on it keeps working; `verdict` is the words
-    beside it."""
+    """`support` is the machine value and does not move when the wording
+    does; `verdict` is the words beside it."""
     rows, _ = portal.antibody_validation(catalogue="ab212184")
     entry = rows[0]["assessment"]["WB"]
-    assert entry["status"] == "recommended"
+    assert entry["support"] == "supportive"
     assert entry["verdict"] == "Supportive"
     assert entry["verdict_sentence"].startswith("Supportive")
 
 
-def test_the_assessment_names_the_rung_as_well_as_the_status():
-    """`support` is the four-rung value; `status` is the older three.
+def test_the_assessment_leads_with_the_result_and_carries_no_recommendation():
+    """`support` is the result. The legacy three-value `status` and the bare
+    `recommended` flag were removed on 5 Dec 2026: OGA does not recommend
+    antibodies, and a model repeats the words it is handed.
 
     A model reads a dict in order and takes the first field that looks like the
-    answer, so `support` leads. What is pinned here is that both are present and
-    that they do not contradict each other: `status` has always been the
-    connector's contract and a caller written against it must keep working.
+    answer, so `support` leads.
     """
     rows, _ = portal.antibody_validation(catalogue="ab212184")
     entry = rows[0]["assessment"]["WB"]
     assert entry["support"] == "supportive"
-    assert entry["status"] == "recommended"
+    assert "status" not in entry and "recommended" not in entry
     # Order matters for a model, not for a parser. `support` is first.
     assert list(entry)[0] == "support"
 
     untested = rows[0]["assessment"]["FC"]
-    assert untested["support"] == "not_tested" == untested["status"]
+    assert untested["support"] == "not_tested"
 
 
 def test_a_qualified_negative_is_the_middle_rung_not_the_harsh_one():
@@ -206,7 +204,7 @@ def test_a_qualified_negative_is_the_middle_rung_not_the_harsh_one():
     flat, _ = portal.antibody_validation(catalogue="2642")
     other = flat[0]["assessment"]["WB"]
     assert other["support"] == "not_supportive"
-    assert entry["status"] == other["status"] == "not_recommended"
+    assert entry["support"] != other["support"]
 
 
 def test_the_summary_does_not_fold_the_middle_rung_into_the_negative():
@@ -258,7 +256,7 @@ def test_by_support_refuses_an_unknown_rung():
 def test_serialised_shape_matches_portal():
     rows, _ = portal.antibody_validation(gene="SNCA")
     ab = rows[0]
-    assert set(ab) >= {"antibody_name", "gene", "metadata", "recommendations",
+    assert set(ab) >= {"antibody_name", "gene", "metadata", "oga_support",
                        "experiments", "assessment", "summary", "provenance",
                        "reports"}
     # embed cards are dropped: every caller is told to use the direct media files
@@ -266,7 +264,7 @@ def test_serialised_shape_matches_portal():
     assert "embed_urls" not in ab
     assert "evidence" not in ab
     # IHC since API 2.2.0 (26 Sep 2026) — on HAP1 cell pellets.
-    assert set(ab["recommendations"]) == {"WB", "ICC-IF", "IP", "FC", "IHC"}
+    assert set(ab["oga_support"]) == {"WB", "ICC-IF", "IP", "FC", "IHC"}
 
 
 # ── target_report / gene_detail ──────────────────────────────────────────────

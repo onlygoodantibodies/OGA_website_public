@@ -70,7 +70,8 @@ class PreReleaseIsScopedToYourOwnReagentsTests(TestCase):
         self.assertEqual(body["count"], 1)
         row = body["figures"][0]
         self.assertEqual(row["catalogue_number"], "ab138501")
-        self.assertTrue(row["provisional_recommendation"])
+        self.assertTrue(row["provisionally_supportive"])
+        self.assertNotIn("provisional_recommendation", row)
         self.assertEqual(row["status"], "awaiting_release")
 
     def test_you_do_not_see_another_suppliers(self):

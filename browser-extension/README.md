@@ -9,10 +9,10 @@ underlying data on hover.
 ## Why per-application matters
 
 This is the design constraint everything else follows from. Of the 18 published
-TARDBP antibodies, only 5 are recommended in every application tested and only 1
-fails in all of them. **The other 12 pass in one application and fail in
-another.** `ab109535` is recommended for Western blot and not recommended for
-IP or IF.
+TARDBP antibodies, only 5 have supportive data in every application tested and
+only 1 has none in any of them. **The other 12 are supportive in one application
+and not in another.** `ab109535` is supportive for Western blot and not
+supportive for IP or IF.
 
 A single verdict per antibody would therefore be wrong about two thirds of the
 time — so the card shows **every assessed application with its own result**, and
@@ -37,14 +37,14 @@ asserted wrongly.
 
 | Colour | Meaning |
 | --- | --- |
-| green | Recommended in every assessed application that has a result |
-| red | Tested and not recommended in every assessed application that has a result |
-| split underline | Passes some assessed applications and fails others — 43% of the dataset. The card says which |
+| green | Supportive in every assessed application that has a result |
+| red | Tested and not supportive in every assessed application that has a result |
+| split underline | Supportive in some assessed applications and not in others — 43% of the dataset. The card says which |
 | amber | This antibody is untested, but its target has been characterised, so alternatives with supportive characterisation data exist |
 | grey | Nothing we hold applies: the target is not characterised, or the page names an application we have no result for |
 
-The colour is the **worst held result**, so a reagent with a failure anywhere is
-never painted green. That costs a little scannability on the papers where the old
+The colour is the **worst held result**, so a reagent with a not-supportive result
+anywhere is never painted green. That costs a little scannability on the papers where the old
 inference happened to be right, and the correct row is still on the card — it
 buys the seventeen wrong assertions going to zero, by construction.
 
@@ -108,8 +108,9 @@ scanning a page is free and instant, and there is no per-user inference cost.
   explicit `anti-X` phrase inside the marked span. Warning language on a signal
   that reliable teaches readers to discount it; a test asserts the caveats stay
   out.
-- **A verdict must never be green while the record holds a failure.** 43.1% of
-  the production index passes some assessed applications and fails others, and
+- **A verdict must never be green while the record holds a not-supportive
+  result.** 43.1% of the production index is supportive in some assessed
+  applications and not in others, and
   the audit found the no-application branch of `resolveStatus` is taken on 78%
   of marks — so the ordering of the `mixed` check before the `green` check in
   that branch is load-bearing, not tidiness. A test sweeps every record in the
@@ -206,12 +207,12 @@ Those must not look the same to a reader: one is red, the other is grey.
 The disambiguator is `PublicationImage`. A published image for an application is
 the record that the application was assessed; no image means untested. This is
 the same rule the public pages and the MCP server use, and it reproduces the
-published verdicts exactly — `ab109535` comes out WB recommended, IP and IF not
-recommended, FC not tested.
+published results exactly — `ab109535` comes out WB supportive, IP and IF not
+supportive, FC not tested.
 
-If that ever stops holding — say recommendations start being set before images
+If that ever stops holding — say results start being set before images
 are published — the index will silently start calling untested antibodies "not
-recommended". Adding an explicit per-application `tested` flag to the model
+supportive". Adding an explicit per-application `tested` flag to the model
 would remove the inference entirely, and is worth doing if the pipeline grows
 that far.
 
@@ -244,8 +245,8 @@ prints what to click. The shipped manifest is left alone. Then:
   Add-on** → `dist/extension-dev/manifest.json` (unloads when Firefox closes)
 
 The test paper exercises every state: an antibody that is green in the Western
-blot section and red in the immunofluorescence section, one that fails
-everywhere, one used for IHC (grey — not an assessed application), an untested
+blot section and red in the immunofluorescence section, one that is not supportive
+anywhere, one used for IHC (grey — not an assessed application), an untested
 reagent against a characterised target (amber), and a paragraph of ordinary
 prose containing a real catalogue number that must *not* light up.
 

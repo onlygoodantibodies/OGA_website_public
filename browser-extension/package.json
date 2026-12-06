@@ -1,6 +1,6 @@
 {
   "name": "oga-browser-extension",
-  "version": "0.4.5",
+  "version": "0.4.6",
   "private": true,
   "description": "Dev harness for the Only Good Antibodies browser extension. Not shipped — the packaged zip excludes this file.",
   "type": "module",

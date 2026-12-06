@@ -454,7 +454,8 @@ class TheBuildNamesWhatItLeavesOutTests(SimpleTestCase):
             # A second run asks nothing again: records and text are cached.
             rows2, _ = E.build(self._artefact(), INDEX, "oga", E.Cache(tmp), search=search,
                                fetch=fetch, sleep=lambda s: None, preprint_search=_no_network)
-            self.assertEqual(calls["search"], 1)
+            # One batch, and 555 -- which the batch left out -- once on its own.
+            self.assertEqual(calls["search"], 2)
             self.assertEqual(sorted(calls["fetch"]), ["PMC111", "PMC333"])
             self.assertEqual(rows2, rows)
 
@@ -597,14 +598,18 @@ class SubmissionIsExplicitAndReadBackTests(SimpleTestCase):
     def test_client_is_built_from_the_environment_and_never_the_command_line(self):
         seen = {}
 
-        def driver(endpoint, access_key, secret_key, secure):
-            seen.update(endpoint=endpoint, user=access_key, password=secret_key, secure=secure)
+        def driver(endpoint, access_key, secret_key, secure, region):
+            seen.update(endpoint=endpoint, user=access_key, password=secret_key, secure=secure,
+                        region=region)
             return "client"
 
         environ = {E.CREDENTIAL_VARS[0]: "user", E.CREDENTIAL_VARS[1]: "secret"}
         self.assertEqual(E.storage_client(environ=environ, driver=driver), "client")
+        # The region is named, so the driver never asks the bucket for it --
+        # a GET the edge challenged on 5 Dec 2026, where the upload goes through.
         self.assertEqual(seen, {"endpoint": E.STORAGE_ENDPOINT, "user": "user",
-                                "password": "secret", "secure": True})
+                                "password": "secret", "secure": True,
+                                "region": E.STORAGE_REGION})
 
     def test_the_endpoint_may_be_written_as_a_web_address(self):
         # The client refuses "https://host" outright ("path in endpoint is not
@@ -1103,6 +1108,22 @@ class APaperCiteAbDoesNotListIsReadOnlyForWhatItPrintsTests(SimpleTestCase):
                        sleep=lambda s: None, say=lambda *a, **k: None, resolve=resolve,
                        sources=D.ALL_SOURCES)
             self.assertEqual(len(asked), n, "a second run asks nothing again")
+
+    def test_pubmed_ids_come_from_ncbis_converter_for_every_id_asked(self):
+        """Europe PMC's OR-joined PMCID query answered one id of two, so most
+        search-found articles were filed as having no PubMed id."""
+        from core import europepmc_discovery as D
+        asked = []
+
+        def fetch(url, email):
+            asked.append(url)
+            return {"records": [
+                {"pmcid": "PMC10002657", "pmid": 36909558, "requested-id": "PMC10002657"},
+                {"pmcid": "PMC10000335", "requested-id": "PMC10000335"}]}
+
+        got = D.pmids_for_pmcids(["PMC10002657", "PMC10000335"], None, fetch=fetch)
+        self.assertEqual(got, {"PMC10002657": "36909558", "PMC10000335": ""})
+        self.assertTrue(asked[0].startswith(D.NCBI_IDCONV))
 
     def test_a_supplier_in_the_bracket_after_an_unattributed_code_is_read(self):
         s = "Mouse monoclonal anti-α-Dystroglycan IIH6C4 antibody (Millipore, 05-593-I) was used."

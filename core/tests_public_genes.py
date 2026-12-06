@@ -155,7 +155,7 @@ class SameSetAsBeforeTests(TestCase):
         self._antibody(live, "A1", images=["WB"], recommended=["wb"])
 
         # Live, but nothing recommended — on the site, absent from the MCP's
-        # only_with_recommendations view. This is the real "4 of 159" case.
+        # only_with_supportive_results view. This is the real "4 of 159" case.
         norec = Target.objects.create(protein_name="P2", gene_name="LIVENOREC")
         self._antibody(norec, "A2", images=["WB", "IP", "ICC-IF"])
 
@@ -210,13 +210,13 @@ class SameSetAsBeforeTests(TestCase):
         self.assertIn("LIVENOREC", build_index()["genes"])
 
     def test_recommendations_filter_is_a_subset_of_live(self):
-        """MCP list_targets(only_with_recommendations=True) narrows the live set,
+        """MCP list_targets(only_with_supportive_results=True) narrows the live set,
         it does not reach outside it."""
         expected = self._seed()["live"]
         from mcp_servers.common import portal
         all_public = {r["gene_name"] for r in portal.list_targets()}
         recommended = {r["gene_name"]
-                       for r in portal.list_targets(only_with_recommendations=True)}
+                       for r in portal.list_targets(only_with_supportive_results=True)}
         self.assertEqual(sorted(all_public), expected)
         self.assertTrue(recommended < all_public)
         self.assertEqual(sorted(recommended), ["LIVE1", "LIVESPLIT"])

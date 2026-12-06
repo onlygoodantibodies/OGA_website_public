@@ -44,7 +44,7 @@ def _feed():
         "antibody_name": f"ab{1000 + i}",
         "gene": "SNCA" if i < ON_SNCA else "LRRK2",
         "metadata": {"supplier": "Abcam"},
-        "recommendations": {"WB": True},
+        "oga_support": {"WB": "supportive"},
         "embed_urls": {"all": "about:blank"},
         "experiments": [{"experiment_type": "WB", "image_url": _PIXEL}],
     } for i in range(TOTAL)]}

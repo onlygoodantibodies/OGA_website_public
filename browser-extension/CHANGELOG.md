@@ -3,6 +3,17 @@
 Starts at 0.1.7. Earlier releases predate this file; 0.1.5 and 0.1.6 exist as
 signed builds in `signed/` and the repository history is the record for them.
 
+## 0.4.6
+
+**The card's caveat line says what the data is.** It read *Antibody performance
+is assay, protocol and sample dependent.*; it now reads *Characterisation data,
+not validation: performance is assay, protocol and sample dependent.* — the
+owner's framing (5 Dec 2026) that OGA characterises antibodies and does not
+validate or recommend them, in the fewest words the card has room for. The line
+arrives with the site's index (`scope_short`), so installed builds pick it up at
+their next daily refresh; this release changes only the build's own fallback
+copy, used when no index has been fetched yet, so the two say the same thing.
+
 ## 0.4.5
 
 **The western blot's middle result has its own name.** From the day OGA's

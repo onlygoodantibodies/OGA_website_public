@@ -3430,7 +3430,7 @@ class BoardInARealBrowserTests(_RealBrowserHarness):
         self.page.goto(f"{self.live_server_url}/pipeline/review/?gene=SNCA")
         self.page.wait_for_selector("#grid .rec-toggle")
         self.assertEqual(
-            self.page.text_content("#grid .rec-toggle").strip(), "not recommended",
+            self.page.text_content("#grid .rec-toggle").strip(), "not supportive",
             "an off verdict must say the opposite word, not the same word greyed")
 
         self._posted(lambda: self.page.click("#grid .rec-toggle"))
@@ -3439,7 +3439,7 @@ class BoardInARealBrowserTests(_RealBrowserHarness):
         item = PendingPublicationImage.objects.using(DB).get()
         self.assertTrue(item.recommended, "the verdict did not reach the record")
         self.assertEqual(
-            self.page.text_content("#grid .rec-toggle").strip(), "recommended")
+            self.page.text_content("#grid .rec-toggle").strip(), "supportive")
         # The press must not have leaked through the label to the tick box.
         self.assertFalse(
             self.page.is_checked("#grid .pick"),
@@ -3982,7 +3982,7 @@ class JudgeOutcomesInARealBrowserTests(_RealBrowserHarness):
         # The card says why it is on the list — a reader who scrolls past it
         # judges the figure without knowing what they were sent to look at.
         note = self.page.text_content(f"#out-card-{ab.pk} .conflict-note")
-        self.assertIn("Recommended for", note)
+        self.assertIn("Marked supportive for", note)
         self.assertIn("did not", note)
 
         # And it is judgeable here, which is the point.
@@ -4075,7 +4075,7 @@ class ReviewQueueJudgementInARealBrowserTests(_RealBrowserHarness):
         self.assertNotIn("ab1", text)
         self.assertNotIn("ab3", text)
         self.page.select_option("#show", "all")
-        self.assertIn("ab1 · WB · staged by vera · not recommended · Detects the target: Yes",
+        self.assertIn("ab1 · WB · staged by vera · not supportive · Detects the target: Yes",
                       self.page.text_content("#queue-text-body"))
         self.assertEqual(self.errors, [])
 
@@ -4119,7 +4119,7 @@ class FlowCaveatAndWithdrawInARealBrowserTests(_RealBrowserHarness):
         self.page.wait_for_selector(f"#out-card-{plain.pk}", state="attached")
         self.assertEqual(self.page.locator(
             f'#out-card-{plain.pk} .axis-btns button').count(), 0)
-        self.assertIn("caveat on a recommendation",
+        self.assertIn("caveat on a supportive result",
                       self.page.text_content(f"#out-card-{plain.pk}"))
 
         self.page.click(f'#out-card-{rec.pk} button[data-axis="background"][data-value="yes"]')

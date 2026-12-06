@@ -434,20 +434,18 @@ class TheFourRungsAreOneDecisionTests(SimpleTestCase):
         self.assertIn(rec.NOT_TESTED, rec.SUPPORT_VALUES)
 
 
-class TheNewFieldIsAdditiveOnTheWireTests(TestCase):
-    """`oga_support` arrives beside the legacy fields, never instead of them.
+class OgaSupportIsTheResultOnTheWireTests(TestCase):
+    """`oga_support` is the result a client reads, and since API 3.0.0 the
+    only one.
 
-    This is the whole of the promise made to the API's readers, and the reason
-    it has to be a test rather than an intention: on 14 Sep 2026 six named
-    organisations held keys and **269 of the API's 357 all-time requests were
-    keyless**. A keyless caller cannot be told, surveyed, or checked up on
-    afterwards, so a field that quietly stopped arriving would surface as
-    somebody's dashboard misreporting their own products, months later, with
-    nothing on any screen to catch it by.
-
-    So: the legacy keys are asserted present and unchanged in the same breath as
-    the new one. A future edit that "tidies up" by dropping either fails here
-    and names the reason.
+    Until then it arrived beside the legacy `recommendations` (a boolean per
+    application) and `oga_recommendations` (recommended / not_recommended /
+    not_tested), under a promise that nothing was ever removed. The owner
+    reversed that on 5 Dec 2026: OGA characterises antibodies and does not
+    recommend them, so no field a client is handed says "recommend", and both
+    were removed outright — `oga_support` already said everything they did and
+    the one thing they could not, which negative a result is. These tests pin
+    both halves: the result is all there, and the old keys are gone.
     """
 
     databases = {"pipeline_db", "academy_db"}
@@ -493,17 +491,13 @@ class TheNewFieldIsAdditiveOnTheWireTests(TestCase):
     def test_the_new_field_names_the_rung_the_legacy_one_cannot(self):
         row = self._row()
         self.assertEqual(row["oga_support"]["WB"], rec.LIMITED_SUPPORT)
-        # The same row, through the field a consumer reads today: both negatives
-        # look like this, which is exactly why the line above exists.
-        self.assertEqual(row["oga_recommendations"]["WB"], rec.NOT_RECOMMENDED)
 
-    def test_the_legacy_fields_still_arrive_unchanged(self):
+    def test_the_legacy_fields_are_gone(self):
+        """API 3.0.0 (owner, 5 Dec 2026): removed, not deprecated."""
         row = self._row()
-        self.assertIn("recommendations", row)
-        self.assertIs(row["recommendations"]["WB"], False)
-        self.assertIn("oga_recommendations", row)
-        self.assertEqual(sorted(row["oga_recommendations"]),
-                         sorted(rec.APPLICATIONS))
+        self.assertNotIn("recommendations", row)
+        self.assertNotIn("oga_recommendations", row)
+        self.assertEqual([k for k in row if "recommend" in k], [])
 
     def test_every_application_has_a_rung(self):
         """Not sparse, unlike `oga_qualifiers`. An absent key would be read as
@@ -518,8 +512,8 @@ class TheNewFieldIsAdditiveOnTheWireTests(TestCase):
     def test_the_display_block_no_longer_carries_the_banned_word(self):
         """`verdict` was removed from the public contract on 7 Aug 2026 and
         reached the wire again on 12 Sep when `oga_display` was published as
-        `describe()`'s own dict. The legacy value is one key away in
-        `oga_recommendations`, so nothing is lost by its absence."""
+        `describe()`'s own dict. `oga_support` carries the result, so nothing
+        is lost by its absence."""
         row = self._row()
         self.assertNotIn("verdict", row["oga_display"]["WB"])
         self.assertEqual(row["oga_display"]["WB"]["support"],

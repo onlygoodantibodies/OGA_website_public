@@ -112,13 +112,11 @@
        yellow tab the gene page draws. */
     .app-badge.rec.has-caveat { position: relative; }
     .app-badge.rec.has-caveat::after { content: ""; position: absolute; top: 0; right: 6px; width: 14px; height: 3px; background: #f4b400; border-radius: 0 0 2px 2px; }
-    /* Assessed with knockout controls and not recommended. That is a real
+    /* Assessed with knockout controls and not supportive. That is a real
        finding about a named commercial product, so it reads as one. */
     /* Never assessed. An empty dashed outline, because the one thing this must
        not look like is a judgement: a filled grey pill said "we tested this and
        it failed" about antibodies nobody has ever tested. */
-    /* The old two-state grey, kept only for a cached response carrying no
-       `oga_recommendations` key — there the booleans are all there is to draw. */
     .tab-lead { margin: 16px 24px 0; font-size: 0.85rem; color: var(--muted); }
     .lg-note { font-size: 0.72rem; color: var(--muted); }
     .compare-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 18px 24px; background: var(--card); border-bottom: 1px solid var(--border); }
@@ -392,7 +390,7 @@
     <div class="filter-actions hidden" id="data-actions">
       <button class="btn-primary btn-sm" id="bulk-download-btn" onclick="downloadEverything()">Download everything</button>
       <span id="bulk-download-note" class="setting-hint"></span>
-      <button class="btn-outline btn-sm" onclick="selectAllRecommended()">Tick all supportive</button>
+      <button class="btn-outline btn-sm" onclick="selectAllSupportive()">Tick all supportive</button>
       <button class="btn-ghost btn-sm" onclick="clearSelection()">Untick all</button>
       <button class="btn-ghost btn-sm" id="btn-settings" onclick="toggleSettings()">&#9881; Settings</button>
     </div>
@@ -459,7 +457,7 @@
 <div id="report-modal" class="modal-overlay hidden" onclick="if(event.target===this) hide('report-modal')">
   <div class="modal"><h2>Report an issue</h2><div class="modal-subtitle" id="report-ab-info"></div>
     <label for="report-type">Issue type</label>
-    <select id="report-type"><option value="recommendation">Concern about a result</option><option value="discontinued">Discontinued product</option><option value="technical">Technical image problem</option></select>
+    <select id="report-type"><option value="result">Concern about a result</option><option value="discontinued">Discontinued product</option><option value="technical">Technical image problem</option></select>
     <label for="report-details">Details (optional)</label><textarea id="report-details" placeholder="Describe the issue..."></textarea>
     <div class="modal-actions"><button class="btn-ghost" onclick="hide('report-modal')">Cancel</button><button class="btn-primary" onclick="submitReport()">Send Report</button></div>
   </div>
@@ -535,18 +533,25 @@ const escAttr = s => s.replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/
    tab that only ever errors. */
 function isManufacturer() { return !!S.consumer && S.consumer.consumer_type === 'manufacturer'; }
 
-/* An antibody's result for one application is three-valued
-   (core/recommendations.py). A bare `false` in `recommendations` answers two
-   different questions with one value — "we assessed this and it did not meet
-   the bar" and "nobody has assessed it" — and printing the first when you mean
-   the second is a false claim about a named commercial product.
-   The server sends `oga_recommendations: {}` rather than omitting the key when
-   it strips OGA's results, so an empty object counts as absent here. */
-function hasRecommendations(ab) {
-  return !!ab.oga_recommendations && Object.keys(ab.oga_recommendations).length > 0;
+/* An antibody's result for one application is `oga_support`
+   (core/recommendations.py::support) — `not_tested` and a negative are two
+   different values, and printing the second when you mean the first is a false
+   claim about a named commercial product. The server sends `oga_support: {}`
+   rather than omitting the key when it strips OGA's results, so an empty
+   object counts as absent here. (The boolean `recommendations` and the
+   three-valued `oga_recommendations` this read until API 3.0.0 are gone: OGA
+   characterises antibodies, it does not recommend them.) */
+function hasResults(ab) {
+  return !!ab.oga_support && Object.keys(ab.oga_support).length > 0;
 }
+/* Supportive for one application — the one test every count, filter and
+   selection on this page asks. */
+function isSupportive(ab, app) {
+  return !!ab.oga_support && ab.oga_support[app] === 'supportive';
+}
+function isSupportiveAnywhere(ab) { return APPS.some(app => isSupportive(ab, app)); }
 /* Owner's decision: carry the positive result and nothing else. A pill is drawn
-   only where OGA recommends the antibody for that application; every other
+   only where the data supports the antibody for that application; every other
    case -- assessed and did not meet the bar, and never assessed -- is simply
    the absence of a pill.
 
@@ -555,8 +560,8 @@ function hasRecommendations(ab) {
    drawing "not assessed" as though it were a finding tells a reader a named
    commercial product failed a test nobody ran on it. Drawing nothing makes no
    claim at all. And the distinction is not lost from the data --
-   `oga_recommendations` still carries all three values per application on
-   every row of /api/v1/, so anything built on the API keeps it.
+   `oga_support` still carries every value per application on every row of
+   /api/v1/, so anything built on the API keeps it.
 
    **The qualified result joined it on 29 Aug 2026, and it is the one addition
    that does not reopen that decision.** Where an antibody did the thing its
@@ -570,10 +575,10 @@ function hasRecommendations(ab) {
    A plain negative still draws nothing. That half is what protects a supplier
    from a claim nobody ran the test for, and it is unchanged. */
 /* Nothing assessed at all, in any application — the count that stops
-   "0 recommended" reading as "OGA rejected the lot". */
+   "0 supportive" reading as "OGA rejected the lot". */
 function isUnassessed(ab) {
-  return hasRecommendations(ab)
-    && APPS.every(app => ab.oga_recommendations[app] === 'not_tested');
+  return hasResults(ab)
+    && APPS.every(app => ab.oga_support[app] === 'not_tested');
 }
 
 function isNewAb(ab) {
@@ -635,19 +640,18 @@ window.addEventListener('DOMContentLoaded', () => {
 
 function initDashboard() {
   $('consumer-name').textContent = ' \u2014 ' + S.consumer.consumer;
-  const recCount = S.antibodies.filter(a => a.recommendations && Object.values(a.recommendations).some(v => v === true)).length;
+  const recCount = S.antibodies.filter(isSupportiveAnywhere).length;
   $('stat-total').textContent = S.antibodies.length; $('stat-rec').textContent = recCount;
-  /* "N recommended" on its own is read as a judgement on the whole set — a
-     supplier seeing "0 recommended" concludes OGA assessed their catalogue and
+  /* "N supportive" on its own is read as a judgement on the whole set — a
+     supplier seeing "0 supportive" concludes OGA assessed their catalogue and
      rejected every product in it. Most of those rows have simply never been
      assessed, so the count that says so goes beside it. It needs
-     `oga_recommendations` to
-     be answerable at all: on an older cached response the stat stays hidden,
-     because a 0 there would claim everything has a result. */
+     `oga_support` to be answerable at all: on a reply carrying no results the
+     stat stays hidden, because a 0 there would claim everything has one. */
   const unassessed = S.antibodies.filter(isUnassessed).length;
   /* ...and only when there are some: "0 not yet assessed" is a number with
      nothing to say. */
-  if (S.antibodies.some(hasRecommendations) && unassessed > 0) { $('stat-untested').textContent = unassessed; show('stat-untested-wrap'); }
+  if (S.antibodies.some(hasResults) && unassessed > 0) { $('stat-untested').textContent = unassessed; show('stat-untested-wrap'); }
   else { hide('stat-untested-wrap'); }
   refreshNewStat();
   const gs = $('filter-gene'); gs.innerHTML = '<option value="">All Genes (' + S.genes.length + ')</option>';
@@ -702,8 +706,8 @@ function getFiltered() {
   let list = S.antibodies; const gene = $('filter-gene').value; const app = $('filter-app').value;
   const recOnly = $('filter-rec').checked; const newOnly = $('filter-new').checked;
   if (gene) list = list.filter(a => a.gene === gene);
-  if (app) list = list.filter(a => a.recommendations && a.recommendations[app] === true);
-  if (recOnly) list = list.filter(a => a.recommendations && Object.values(a.recommendations).some(v => v === true));
+  if (app) list = list.filter(a => isSupportive(a, app));
+  if (recOnly) list = list.filter(isSupportiveAnywhere);
   if (newOnly) list = list.filter(isNewAb);
   return list;
 }
@@ -820,7 +824,6 @@ function renderDataGrid(antibodies) {
 function renderAbCard(ab, showSupplier) {
   const abIsNew = isNewAb(ab);
   const abIsReviewed = S.reviewed.has(ab.antibody_name);
-  const recs = ab.recommendations || {};
   const meta = ab.metadata || {};
   const exps = (ab.experiments || []).filter(e => e.image_url);
   /* The application filter is the image grid's, and its bar is hidden on the
@@ -835,15 +838,8 @@ function renderAbCard(ab, showSupplier) {
     const e = (ab.experiments || []).find(x => x.experiment_type === a);
     return (e && e.experiment_type_display) || a;
   };
-  /* `oga_support` is the published value for this rung and `oga_display` no
-     longer carries a copy of the legacy one, so this reads the field that is
-     actually the answer. Two fallbacks, oldest last: a cached response from
-     before `oga_support` existed, then one from before either key did, where
-     the boolean was all there was to draw. */
-  const supports = APPS.filter(
-    a => (ab.oga_support ? ab.oga_support[a] === 'supportive'
-          : (ab.oga_recommendations ? ab.oga_recommendations[a] === 'recommended'
-             : (ab.recommendations || {})[a] === true)));
+  /* `oga_support` is the published value for this rung. */
+  const supports = APPS.filter(a => isSupportive(ab, a));
   const supportsLine = supports.length
     ? '<div class="card-supports"><b>' + esc(SUPPORTS_LABEL) + '</b> '
       + supports.map(a => esc(appLabel(a))).join(', ') + '</div>'
@@ -859,11 +855,9 @@ function renderAbCard(ab, showSupplier) {
 
   const thumbs = filteredExps.map(exp => {
     const url = exp.image_url;
-    const isRec = recs[exp.experiment_type] === true;
+    const isRec = isSupportive(ab, exp.experiment_type);
     /* The site's own answer for this cell — words, colour and tab together
-       (`core/recommendations.py::describe`). Guarded: a cached response from
-       before the key existed falls back to the boolean, which is the only
-       value that ever drew anything. */
+       (`core/recommendations.py::describe`). */
     const d = (ab.oga_display || {})[exp.experiment_type] || {};
     const tone = d.tone || (isRec ? 'supportive' : '');
     const checked = S.selected.has(url) ? 'checked' : '';
@@ -967,7 +961,7 @@ async function loadCompetitorView() {
   /* "Abcam 1 of 3 supportive" — a supplier's antibodies with supportive data
      in at least one application, out of theirs tested on this gene. */
   const chips = Object.keys(ss).sort().map(sup => '<span class="supplier-chip' + (cs.includes(sup) ? ' is-yours' : '') + '">'
-    + esc(sup) + ' <b>' + ss[sup].recommended + '</b> of ' + ss[sup].count + ' supportive</span>').join('');
+    + esc(sup) + ' <b>' + ss[sup].supportive + '</b> of ' + ss[sup].count + ' supportive</span>').join('');
   let html = '<div class="landscape-summary"><div class="landscape-stats">'
     + '<div><span class="big-num">' + data.total_antibodies + '</span> <span class="label">' + plural(data.total_antibodies, 'antibody', 'antibodies') + ' tested</span></div>'
     + '<div><span class="big-num">' + yours.length + '</span> <span class="label">yours</span></div>'
@@ -1059,7 +1053,7 @@ function pipelineFigureHtml(r) {
     + esc(r.application) + ' figure for ' + esc(r.catalogue_number)
     + '" style="width:100%;background:#f8fafc;min-height:80px">'
     + '<div class="card-actions-row" style="justify-content:flex-start;font-size:0.75rem;color:var(--muted)">'
-    + (r.provisional_recommendation
+    + (r.provisionally_supportive
         ? 'Provisionally supportive'
         : 'No rating yet')
     + '</div>'
@@ -1502,12 +1496,12 @@ async function loadPipelineThumbs() {
   }
 }
 
-function toggleImg(cb, url, cat, gene, rrid, app, isRec) { if (cb.checked) S.selected.set(url, {catalogue:cat,gene,rrid,app,recommended:isRec}); else S.selected.delete(url); updateActionBar(); }
+function toggleImg(cb, url, cat, gene, rrid, app, isRec) { if (cb.checked) S.selected.set(url, {catalogue:cat,gene,rrid,app,supportive:isRec}); else S.selected.delete(url); updateActionBar(); }
 /* The whole filtered set, never the drawn page: the button sits in the filter
    bar, so the filters are what it is about, and a bulk action that quietly
    meant "the 60 cards in front of you" would be the worst thing paging could
    do to this page. */
-function selectAllRecommended() { getFiltered().forEach(ab => { const r = ab.recommendations||{}; const m = ab.metadata||{}; (ab.experiments||[]).forEach(e => { if (e.image_url && r[e.experiment_type]) S.selected.set(e.image_url, {catalogue:ab.antibody_name,gene:ab.gene,rrid:m.rrid||'',app:e.experiment_type,recommended:true}); }); }); applyFilters(); }
+function selectAllSupportive() { getFiltered().forEach(ab => { const m = ab.metadata||{}; (ab.experiments||[]).forEach(e => { if (e.image_url && isSupportive(ab, e.experiment_type)) S.selected.set(e.image_url, {catalogue:ab.antibody_name,gene:ab.gene,rrid:m.rrid||'',app:e.experiment_type,supportive:true}); }); }); applyFilters(); }
 function clearSelection() { S.selected.clear(); applyFilters(); }
 function updateActionBar() {
   const n = S.selected.size;
@@ -1666,7 +1660,7 @@ function downloadEverything() {
  *
  * This was one `await fetch` per figure in a `for` loop, with no retry — which
  * is a defensible shape for the fourteen images a gene-filtered key selects and
- * the wrong one for a supplier-scoped key, where "Select All Recommended" is
+ * the wrong one for a supplier-scoped key, where "Tick all supportive" is
  * 203 figures and there is no other route: `refreshBulkDownload` hides
  * "Download everything" for a scoped key and sends the reader here. At the
  * 267 ms per object `core/bulk_archive.py` measured against R2, that is a
@@ -1789,13 +1783,13 @@ function csvRow(values) {
  * only when something is missing: an empty one every time is noise, and its
  * presence is then itself the signal. */
 const MISSING_HEADER =
-  'original_url,intended_filename,gene,catalogue_number,rrid,application,recommended,reason\n';
+  'original_url,intended_filename,gene,catalogue_number,rrid,application,supportive,reason\n';
 function missingCsv(failures, fp, want) {
   return MISSING_HEADER + failures.map(f => csvRow([
     f.url,
     sanitiseFilename(applyPattern(fp, f.meta) + '.' + (extensionOf(null, f.url) || want)),
     f.meta.gene, f.meta.catalogue, f.meta.rrid, f.meta.app,
-    f.meta.recommended ? 'true' : 'false',
+    f.meta.supportive ? 'true' : 'false',
     f.why,
   ])).join('\n');
 }
@@ -1859,7 +1853,7 @@ async function downloadSelected() {
       const newFn = uniqueName(sanitiseFilename(applyPattern(fp, meta) + '.' + r.ext), used);
       used.add(newFn);
       zip.file(newFn, r.blob);
-      manifest.push({original_url:imgUrl,new_filename:newFn,target_url:up?applyPattern(up, meta):'',gene:meta.gene,catalogue_number:meta.catalogue,rrid:meta.rrid,application:meta.app,recommended:meta.recommended?'true':'false'});
+      manifest.push({original_url:imgUrl,new_filename:newFn,target_url:up?applyPattern(up, meta):'',gene:meta.gene,catalogue_number:meta.catalogue,rrid:meta.rrid,application:meta.app,supportive:meta.supportive?'true':'false'});
     });
     $('download-progress').textContent = done + ' of ' + total + ' processed';
     $('progress-fill').style.width = (done/total*100) + '%';
@@ -1887,8 +1881,8 @@ async function downloadSelected() {
      that is not supportive, or no methods on file). Last column, so a sheet
      that read this file by position keeps its indices. */
   const methods = methodsByImage();
-  const csvH = 'original_url,new_filename,target_url,gene,catalogue_number,rrid,application,recommended,methods\n';
-  const csvR = manifest.map(r => csvRow([r.original_url,r.new_filename,r.target_url,r.gene,r.catalogue_number,r.rrid,r.application,r.recommended,methods.get(r.original_url)||''])).join('\n');
+  const csvH = 'original_url,new_filename,target_url,gene,catalogue_number,rrid,application,supportive,methods\n';
+  const csvR = manifest.map(r => csvRow([r.original_url,r.new_filename,r.target_url,r.gene,r.catalogue_number,r.rrid,r.application,r.supportive,methods.get(r.original_url)||''])).join('\n');
   zip.file('manifest.csv', csvH + csvR);
   /* Beside the manifest, never merged into it: every row of manifest.csv is a
      file in this archive, and a row naming a file that is not here would break

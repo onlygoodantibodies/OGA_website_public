@@ -54,8 +54,8 @@ from pipeline.public import public_targets
 from core import api_throttle
 from core.models import APIConsumer
 from core.recommendations import (
-    NOT_RECOMMENDED, NOT_TESTED, RECOMMENDED, curated_gene_ids,
-    recommendation,
+    LIMITED_SUPPORT, NOT_RECOMMENDED, NOT_SUPPORTIVE, NOT_TESTED, RECOMMENDED,
+    SUPPORTIVE, curated_gene_ids, recommendation,
 )
 
 # The exact strings a client reads off a reply to pace itself. Spelled out
@@ -565,8 +565,9 @@ class TheScreenThatSaidZeroRecommendedTests(APIFeedTestCase):
     by the owner. ``_serialise_antibody`` took
     ``include_recs=(consumer.consumer_type == 'manufacturer')``, so a registry
     key received ``recommendations: {}`` for every row, and the portal, which
-    reads neither ``consumer_type`` nor ``gene_has_recommendations``, had nothing
-    to render but zero.
+    reads neither ``consumer_type`` nor the gene gate, had nothing to render
+    but zero. (Those booleans left the API in 3.0.0; the portal counts
+    ``oga_support`` now, and so do these tests.)
 
     That is the worst shape a bug can take here: a statement about the dataset,
     produced from a fact about the account, on a screen a manufacturer might
@@ -590,39 +591,39 @@ class TheScreenThatSaidZeroRecommendedTests(APIFeedTestCase):
         self.assertEqual(response.status_code, 200)
         return response.json()["antibodies"]
 
-    def test_a_registry_key_receives_the_recommendations(self):
+    def test_a_registry_key_receives_the_results(self):
         rows = self._portal_feed(self.registry)
         self.assertTrue(rows)
         for row in rows:
             self.assertTrue(
-                row["recommendations"],
-                f'{row["antibody_name"]} came back with no recommendations, '
+                row["oga_support"],
+                f'{row["antibody_name"]} came back with no results, '
                 'which the portal renders as a grey badge indistinguishable '
                 'from a failed test.')
 
     def test_the_portals_own_count_is_not_zero(self):
         """The assertion is the page's arithmetic, not a proxy for it.
 
-        `portal.html` counts an antibody as recommended when any value in
-        `recommendations` is exactly `true`. Asserting the key is present would
-        pass on `{}`... which is precisely what shipped. So this runs the same
-        expression the browser runs.
+        `portal.html` counts an antibody as supportive when any value in
+        `oga_support` is exactly `'supportive'` (`isSupportiveAnywhere`).
+        Asserting the key is present would pass on `{}`... which is precisely
+        what shipped. So this runs the same expression the browser runs.
         """
         for consumer in (self.registry, self.consumer):
             with self.subTest(consumer=consumer.consumer_type):
                 rows = self._portal_feed(consumer)
-                recommended = [
+                supportive = [
                     row for row in rows
-                    if any(value is True
-                           for value in row["recommendations"].values())
+                    if any(value == SUPPORTIVE
+                           for value in row["oga_support"].values())
                 ]
                 self.assertEqual(
-                    len(recommended), 1,
-                    "The header would read '0 recommended' for a "
+                    len(supportive), 1,
+                    "The header would read '0 supportive' for a "
                     f"{consumer.consumer_type} key over a dataset that has one.")
 
     def test_grey_is_no_longer_two_different_answers(self):
-        """`recommendations` alone cannot separate these two, and `verdicts` must.
+        """A bare boolean cannot separate these two, and `oga_support` must.
 
         One of these antibodies was assessed for WB and not recommended; the
         other is on a gene nobody has curated, so it has never been assessed at
@@ -636,22 +637,20 @@ class TheScreenThatSaidZeroRecommendedTests(APIFeedTestCase):
         assessed = by_catalogue[self.not_recommended_ab.catalogue_number]
         never = by_catalogue[self.not_tested_ab.catalogue_number]
 
-        self.assertIs(assessed["recommendations"]["WB"], False)
-        self.assertIs(never["recommendations"]["WB"], False)
-
-        self.assertEqual(assessed["oga_recommendations"]["WB"], NOT_RECOMMENDED)
-        self.assertEqual(never["oga_recommendations"]["WB"], NOT_TESTED)
+        self.assertIn(assessed["oga_support"]["WB"],
+                      (NOT_SUPPORTIVE, LIMITED_SUPPORT))
+        self.assertEqual(never["oga_support"]["WB"], NOT_TESTED)
 
     def test_a_registrys_filters_are_applied_rather_than_discarded(self):
         """Silently ignoring a filter is worse than refusing it.
 
         Both were forced off server-side for non-manufacturers while the portal
-        went on drawing the controls — so "Recommended only" returned the whole
+        went on drawing the controls — so "supportive only" returned the whole
         dataset unfiltered and the application filter did nothing, with a 200
         and no message either way.
         """
         rows = self._get("api:antibodies_feed", consumer=self.registry,
-                         preview="true", recommended_only="true").json()
+                         preview="true", supportive_only="true").json()
         self.assertEqual(rows["count"], 1)
         self.assertEqual(rows["antibodies"][0]["antibody_name"],
                          self.recommended_ab.catalogue_number)
@@ -660,14 +659,14 @@ class TheScreenThatSaidZeroRecommendedTests(APIFeedTestCase):
                            preview="true", application="FC").json()
         self.assertEqual(
             by_app["count"], 0,
-            "Nothing is recommended for FC, so an FC filter that returns rows "
+            "Nothing is supportive for FC, so an FC filter that returns rows "
             "is a filter the server threw away.")
 
 
 class IssueReportingIsOpenToEveryConsumerTests(APIFeedTestCase):
     """Owner's decision: anybody may flag a problem with a record.
 
-    It was `full` tier only. Somebody telling us a recommendation looks wrong,
+    It was `full` tier only. Somebody telling us a result looks wrong,
     or that a product has been discontinued, is doing OGA a favour — and the
     dataset got worse the more that was withheld. It was also the last tier
     check in the API, so `_tier_at_least` and `TIER_ORDER` went with it.
@@ -823,15 +822,16 @@ class AnUnauthenticatedRequestIsCountedTooTests(APIFeedTestCase):
             "A valid key was refused because somebody else sent a bad one.")
 
 
-class EveryResponseThatCarriesRecommendationsSaysWhatTheyCoverTests(
+class EveryResponseThatCarriesResultsSaysWhatTheyCoverTests(
         APIFeedTestCase):
     """The caveat travels with the data, not only with the documentation.
 
     Owner's instruction, 12 Aug 2026, applied to the API. `SCOPE_NOTE` was on
     the OpenAPI contract, the bulk-archive manifest and `API.md` — all of them
     things a *human* reads once, while `api_views.py` imported the constant and
-    never sent it. So a partner's nightly sync received `oga_recommendations`
-    with nothing beside it saying what those values cover.
+    never sent it. So a partner's nightly sync received the results with
+    nothing beside it saying what those values cover. Called
+    `recommendation_scope` until 3.0.0, `result_scope` since.
 
     It matters more than the page version because a machine caller never reads
     a page, and it will matter more again if the API ever goes keyless: a
@@ -844,10 +844,10 @@ class EveryResponseThatCarriesRecommendationsSaysWhatTheyCoverTests(
     change at all.
     """
 
-    #: The three endpoints that serialise a recommendation. `/status/`,
+    #: The three endpoints that serialise a result. `/status/`,
     #: `/portal-config/` and the reviewed-antibody endpoints carry none, so the
     #: sentence would be noise on them.
-    CARRIES_RECOMMENDATIONS = (
+    CARRIES_RESULTS = (
         ('api:antibodies_feed', {}),
         ('api:genes_feed', {}),
         ('api:gene_detail', {'gene': 'SNCA'}),
@@ -856,11 +856,11 @@ class EveryResponseThatCarriesRecommendationsSaysWhatTheyCoverTests(
     def test_each_one_carries_the_scope_note(self):
         from core import recommendations as R
 
-        for name, params in self.CARRIES_RECOMMENDATIONS:
+        for name, params in self.CARRIES_RESULTS:
             with self.subTest(endpoint=name):
                 body = self._get(name, **params).json()
-                self.assertEqual(body.get('recommendation_scope'),
-                                 R.SCOPE_NOTE)
+                self.assertEqual(body.get('result_scope'), R.SCOPE_NOTE)
+                self.assertNotIn('recommendation_scope', body)
 
     def test_the_schema_names_the_field_on_each_of_them(self):
         """The anti-phantom rule, run the other way round.
@@ -877,13 +877,13 @@ class EveryResponseThatCarriesRecommendationsSaysWhatTheyCoverTests(
             with self.subTest(path=path):
                 schema = (paths[path]['get']['responses']['200']
                           ['content']['application/json']['schema'])
-                self.assertIn('recommendation_scope', schema['properties'])
+                self.assertIn('result_scope', schema['properties'])
 
     def test_it_is_not_called_scope(self):
         """`scope` already means something else on this API.
 
         `/api/v1/manifest/` uses `scope` for which *part of the dataset* a key
-        covers — genes, supplier filter, whether recommendations are included.
+        covers — genes, supplier filter, whether results are included.
         A second meaning of one word on one API is exactly the drift the
         manifest's own schema test exists to catch, so the name is the one
         `api_manifest.py` had already chosen for this string.
@@ -1141,7 +1141,7 @@ class TheApiSaysWhatChangedTests(APIFeedTestCase):
         self.assertEqual(whole['releases'][0]['version'], CURRENT)
         newer = self.client.get(url, {'since': '2.2.0'}).json()
         self.assertEqual([r['version'] for r in newer['releases']],
-                         ['2.8.1', '2.8.0', '2.7.0', '2.6.0', '2.5.0', '2.4.0', '2.3.0'])
+                         ['3.0.0', '2.8.1', '2.8.0', '2.7.0', '2.6.0', '2.5.0', '2.4.0', '2.3.0'])
         self.assertTrue(self.client.get(url, {'since': CURRENT}).json()['up_to_date'])
         self.assertEqual(self.client.get(url, {'since': 'latest'}).status_code, 400)
         # A version from the future is a typo, not "up to date" (field test,
@@ -1219,3 +1219,84 @@ class TheUniprotFileAgreesWithTheGenesFeedTests(APIFeedTestCase):
         self.assertEqual(rows["STMN2"]["uniprot_accession"], "",
                          "an isoform id is not an entry UniProt files a DR "
                          "line under; leave the gap rather than pass it on")
+
+
+class NoNameInTheApiSaysRecommendTests(APIFeedTestCase):
+    """API 3.0.0 (owner, 5 Dec 2026): OGA characterises antibodies; it does not
+    recommend them. So no key, parameter or value a client is handed says
+    "recommend", and the old names are gone at once — no aliases. A removed
+    query parameter is **refused by name**, never ignored: ignored,
+    `?recommended_only=true` would hand back every antibody unfiltered, a wider
+    answer with no error, which reads exactly like a real one.
+    """
+
+    def _keys(self, node, found, path=''):
+        if isinstance(node, dict):
+            for key, value in node.items():
+                if 'recommend' in key.lower():
+                    found.append(f'{path}.{key}')
+                self._keys(value, found, f'{path}.{key}')
+        elif isinstance(node, list):
+            for item in node:
+                self._keys(item, found, path + '[]')
+        return found
+
+    def test_no_reply_key_says_recommend(self):
+        for name, params in (('api:antibodies_feed', {'preview': 'true'}),
+                             ('api:genes_feed', {}),
+                             ('api:gene_detail', {'gene': 'SNCA'})):
+            with self.subTest(endpoint=name):
+                body = self._get(name, **params).json()
+                self.assertEqual(self._keys(body, []), [])
+
+    def test_the_renamed_keys_carry_the_old_values(self):
+        rows = {r['antibody_name']: r for r in self._get(
+            'api:antibodies_feed', preview='true').json()['antibodies']}
+        self.assertIs(rows['10842-1-AP']['gene_is_characterised'], True)
+        self.assertIs(rows['10586-1-AP']['gene_is_characterised'], False)
+        self.assertEqual(rows['10842-1-AP']['oga_support']['WB'], SUPPORTIVE)
+
+        genes = {g['gene']: g for g in
+                 self._get('api:genes_feed').json()['genes']}
+        self.assertIs(genes['SNCA']['is_characterised'], True)
+        self.assertIs(genes['STMN2']['is_characterised'], False)
+        self.assertEqual(genes['SNCA']['supportive_by_application']['WB'], 1)
+
+        detail = self._get('api:gene_detail', gene='SNCA').json()
+        self.assertIs(detail['is_characterised'], True)
+        self.assertEqual(detail['supplier_summary']['Proteintech'],
+                         {'count': 2, 'supportive': 1})
+
+    def test_the_new_filters_filter(self):
+        body = self._get('api:antibodies_feed', preview='true',
+                         supportive_only='true').json()
+        self.assertEqual([r['antibody_name'] for r in body['antibodies']],
+                         ['10842-1-AP'])
+        genes = self._get('api:genes_feed', is_characterised='false').json()
+        self.assertEqual([g['gene'] for g in genes['genes']], ['STMN2'])
+
+    def test_an_old_parameter_is_refused_naming_the_new_one(self):
+        cursor = self._cursor()
+        for name, old, new in (
+                ('api:antibodies_feed', 'recommended_only', 'supportive_only'),
+                ('api:genes_feed', 'has_recommendations', 'is_characterised')):
+            with self.subTest(parameter=old):
+                response = self._get(name, **{old: 'true'})
+                self.assertEqual(response.status_code, 400)
+                self.assertEqual(response.json()['renamed_to'], new)
+                self.assertIn(f'?{new}=', response.json()['error'])
+        # A refused feed request moved nobody's cursor.
+        self.assertEqual(self._cursor(), cursor)
+
+    def test_the_old_issue_type_is_refused_and_the_new_one_sent(self):
+        def report(issue_type):
+            return self.client.post(
+                reverse('api:report_issue'),
+                data=('{"catalogue": "10842-1-AP", "gene": "SNCA", '
+                      f'"issue_type": "{issue_type}"}}'),
+                content_type='application/json',
+                HTTP_X_API_KEY=str(self.consumer.api_key))
+        refused = report('recommendation')
+        self.assertEqual(refused.status_code, 400)
+        self.assertIn("'result'", refused.json()['error'])
+        self.assertEqual(report('result').status_code, 200)

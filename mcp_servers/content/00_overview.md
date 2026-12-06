@@ -126,12 +126,16 @@ demonstrated them (see `plan_schema.json` → `rubric`).
   touches a specific antibody or gene, call Server A (`antibody_validation`,
   `target_report`) and report what it returns. Absence from the dataset is *not*
   a verdict on the antibody.
-- **OGA recommendations are independent verdicts, not vendor claims.** When a tool
-  returns `recommended` / `not_recommended` for an application, that is OGA's own
-  **KO-controlled YCharOS assessment** for that specific application and the
-  conditions tested — distinct from the supplier's listed applications, and not a
-  promise about other sample types or cell lines. `not_tested`, and absence from
-  the dataset entirely, are **not** negative verdicts.
+- **OGA's results are independent characterisation data, not vendor claims and
+  not recommendations.** When a tool returns `supportive` / `limited_support` /
+  `not_supportive` for an application, that is OGA's own **KO-controlled YCharOS
+  result** for that specific application under the consensus protocols —
+  distinct from the supplier's listed applications, and not a promise about
+  other sample types or cell lines. OGA characterises antibodies; it does not
+  validate or recommend them, so never present a result as a recommendation:
+  it supports the learner's decision and puts their data in context, and
+  validating the antibody is their own work. `not_tested`, and absence from the
+  dataset entirely, are **not** negative results.
 - **Honest about mess.** Live searching does not always give clean answers.
   Sometimes there is no knockout-controlled characterisation data for a target. Say so — learning
   that antibody selection is genuinely hard is itself an outcome. *(Champions PDF,
@@ -143,7 +147,7 @@ demonstrated them (see `plan_schema.json` → `rubric`).
 
 ## What the connector must NOT do
 
-- It must not invent antibody performance, recommendations, prices, or citations.
+- It must not invent antibody performance, results, prices, or citations.
   Facts come from the tools (Server A) or the named sources; everything else is
   framed as guidance.
 - It must not issue the certificate itself. The public connector is **read-only**;

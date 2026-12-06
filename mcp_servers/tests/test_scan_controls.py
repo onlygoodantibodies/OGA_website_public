@@ -54,12 +54,12 @@ def test_table_keeps_only_rows_that_matter():
     assert {r["antibody"] for r in res["others"]["antibodies"]} == {"ZZ99999"}
 
 
-def test_not_recommended_antibody_still_surfaced():
+def test_not_supportive_antibody_still_surfaced():
     res = portal.scan_controls(reagents=[
         {"identifier": "2642", "target": "SNCA", "role": "primary",
          "figures": ["3a"]}])
     notrec = {h["identifier"].lower()
-              for h in res["antibody_hits"]["not_recommended"]}
+              for h in res["antibody_hits"]["not_supportive"]}
     assert "2642" in notrec
 
 
@@ -673,7 +673,7 @@ def test_immunostaining_is_counted_but_the_preparation_is_asked_for():
          "applications": ["immunostaining"]}])
     row = _status(res)
     assert row["applications_in_paper"] == ["IF"]
-    assert row["oga_result_for_paper_applications"] == "recommended: IF"
+    assert row["oga_result_for_paper_applications"] == "Supportive: IF"
     note = " ".join(row["application_notes"])
     assert "not the preparation" in note
     assert "tissue sections and on cultured cells alike" in note
@@ -723,29 +723,29 @@ def test_the_oga_verdict_is_reported_for_the_application_the_paper_used():
         {"identifier": "ab212184", "target": "SNCA", "role": "primary",
          "applications": ["FC"]}])              # ab212184 is WB/IP/IF, not FC
     row = _status(res)
-    assert "recommended: WB/IP/IF" in row["oga_result"]
-    assert row["oga_result_for_paper_applications"] == "not tested: FC"
+    assert "Supportive: WB/IP/IF" in row["oga_result"]
+    assert row["oga_result_for_paper_applications"] == "Not tested: FC"
 
 
 def test_a_concern_is_scoped_to_the_application_the_paper_used():
     """The note has promised this scoping since the list was written; the code
-    asked about any application, so an antibody the paper blotted with — where OGA
-    recommends it for WB — was reported as undercutting the paper because of a
+    asked about any application, so an antibody the paper blotted with — where OGA's
+    data supports it for WB — was reported as undercutting the paper because of a
     verdict in an application the paper never used."""
-    # ab212184: recommended WB/IP/IF, not tested FC. Used here for WB only.
+    # ab212184: supportive WB/IP/IF, not tested FC. Used here for WB only.
     fine = portal.scan_controls(reagents=[
         {"identifier": "ab212184", "target": "SNCA", "role": "primary",
          "applications": ["WB"]}])
     assert fine["focus"]["antibodies_of_concern"] == []
 
-    # 2642: a published WB figure on a curated gene and no recommendation —
-    # not_recommended for WB. Used for WB, so it IS a concern.
+    # 2642: a published WB figure on a curated gene and no supportive flag —
+    # not supportive for WB. Used for WB, so it IS a concern.
     real = portal.scan_controls(reagents=[
         {"identifier": "2642", "target": "SNCA", "role": "primary",
          "applications": ["WB"]}])
     assert [r["antibody"] for r in real["focus"]["antibodies_of_concern"]] == ["2642"]
     assert real["table"][0]["oga_result_for_paper_applications"] == \
-        "not recommended: WB"
+        "Not supportive: WB"
 
 
 def test_an_unscoped_concern_still_reports_any_application():
@@ -957,12 +957,12 @@ def test_empty_call_is_safe():
 # characterisation figure, the peer-reviewed report, and the gene page must travel with
 # the row, not sit in a nested array the caller was told not to render.
 
-def test_not_recommended_row_carries_image_report_doi_and_gene_page():
+def test_not_supportive_row_carries_image_report_doi_and_gene_page():
     res = portal.scan_controls(reagents=[
         {"identifier": "2642", "target": "SNCA", "role": "primary",
          "figures": ["3a"]}])
     row = [r for r in res["table"] if r["antibody"] == "2642"][0]
-    assert "not recommended" in row["oga_result"]
+    assert "Not supportive" in row["oga_result"]
     assert row["image"] and row["image"].startswith("http")
     assert row["images"]
     assert row["gene_page"] and row["gene_page"].startswith("http")
@@ -1017,7 +1017,7 @@ def test_a_table_row_says_when_its_alternatives_were_shortened():
     res = portal.scan_controls(reagents=[
         {"identifier": "ZZ-UNTESTED-1", "target": "SQSTM1", "role": "primary"}])
     row = [r for r in res["table"] if r["antibody"] == "ZZ-UNTESTED-1"][0]
-    assert row["recommended_alternatives"] == 7
+    assert row["supportive_alternatives"] == 7
     assert row["alternatives_listed"] == 5
     assert row["alternatives_truncated"] is True
 
@@ -1032,7 +1032,7 @@ def test_nothing_for_this_application_is_a_finding_not_an_offer_of_alternatives(
          "applications": ["WB"]}])
     row = [r for r in res["table"] if r["antibody"] == "ZZ-UNTESTED-1"]
     assert row, "a characterised target with no match is still a finding"
-    assert row[0]["recommended_for_requested_applications"] == 0
+    assert row[0]["supportive_for_requested_applications"] == 0
     assert row[0]["alternatives_listed"] == 0
     named = {r["antibody"]
              for r in res["focus"]["untested_with_characterised_alternatives"]}
@@ -1053,9 +1053,9 @@ def test_image_application_codes_match_the_assessment_keys():
     res = portal.scan_controls(reagents=[
         {"identifier": "ab212184", "target": "SNCA", "role": "primary"}])
     row = res["table"][0]
-    hit = res["antibody_hits"]["recommended"][0]
+    hit = res["antibody_hits"]["supportive"][0]
     for img in row["images"]:
-        assert img["application"] in hit["applications"], img
+        assert img["application"] in hit["results"], img
     assert any(i["application"] == "IF" and i["stored_as"] == "ICC-IF"
                for i in row["images"])
 

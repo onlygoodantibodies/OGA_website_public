@@ -81,7 +81,7 @@ TASK_DEFS = [
     # figure's recommendation is set, and where a gene is withdrawn — Set
     # recommendations retired into it.
     ("outcomes", "Judge outcomes",
-     "Judge each published figure and set its recommendation — detects, "
+     "Judge each published figure and mark whether its data is supportive — detects, "
      "selective, and flow's background caveat — or withdraw a gene.",
      "pipeline:outcomes", "outcomes"),
     ("data_io", "Downloads & uploads", "Export the whole dataset, edit it, and upload the changes.", "pipeline:data_io", "io"),

@@ -31,9 +31,9 @@ domain, signed and short-lived — and an unreleased figure on a permanent publi
 URL is released to anyone who has the URL whatever the database says. The
 gating is re-checked on the image request itself: a URL is not a permission.
 
-**Provisional means provisional.** Every row says so, and the recommendation on
-it is labelled as not yet applied to the antibody. A manufacturer who reads
-"recommended" here and prints it on a product page would be quoting a verdict
+**Provisional means provisional.** Every row says so, and the result on it is
+labelled as not yet applied to the antibody. A manufacturer who reads
+"supportive" here and prints it on a product page would be quoting a result
 OGA has not published; the envelope says that in one sentence rather than
 burying it per row.
 
@@ -72,9 +72,9 @@ PRE_RELEASE_NOTE = (
     "your own reagents, ahead of publication, so that you can tell us about a "
     "wrong catalogue number, a withdrawn lot or a mistaken RRID before the page "
     "goes live. Do not publish, quote or link them, and do not treat "
-    "'recommended' here as an OGA recommendation — that verdict is not applied "
-    "to the antibody until the figure is released. Once released, the same "
-    "figure appears in /api/v1/manifest/ and on the public gene page."
+    "'provisionally_supportive' here as OGA's result — that result is not "
+    "applied to the antibody until the figure is released. Once released, the "
+    "same figure appears in /api/v1/manifest/ and on the public gene page."
 )
 
 NO_SCOPE = (
@@ -123,7 +123,7 @@ def _their_pending(company_ids, allowed_genes):
     # The applications OGA gives a verdict in — IHC since 2.2.0. A future
     # figure-only application stays out, as it does of every API
     # (`pipeline.public.published_figures`), because a supplier would
-    # otherwise read "no provisional recommendation" on it — a verdict the
+    # otherwise read "not provisionally supportive" on it — a result the
     # application cannot have.
     qs = (PendingPublicationImage.objects.using(DB)
           .filter(status=PENDING, antibody__company_id__in=company_ids,
@@ -153,10 +153,14 @@ def _row(item, published_pairs, methods):
         'supplier': (ab.company.display_name or ab.company.name) if ab.company_id else '',
         'application': item.application_type,
         'status': 'awaiting_release',
-        # Named for what it is. `recommended: true` alone, on a row a supplier
-        # might paste into a product page, would be OGA appearing to recommend
-        # something it has not published.
-        'provisional_recommendation': bool(item.recommended),
+        # Named for what it is: the queued figure's held result is
+        # supportive, not yet applied to the antibody. `recommended: true`
+        # alone, on a row a supplier might paste into a product page, would
+        # be OGA appearing to endorse something it has not published — and
+        # OGA does not recommend antibodies at all, so the name it carried
+        # until 3.0.0, `provisional_recommendation`, went too (owner, 5 Dec
+        # 2026).
+        'provisionally_supportive': bool(item.recommended),
         'replaces_a_published_figure': (
             (item.antibody_id, item.application_type) in published_pairs),
         'staged_at': item.updated_at.isoformat() if item.updated_at else None,

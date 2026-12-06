@@ -10,7 +10,7 @@ disagreement leaves the building.
   ``GET /api/v1/not-supportive/csv/``  one row per application finding
 
 Everything here is **already published**. These are figures on public gene
-pages and recommendations the public API already serves — this endpoint assembles
+pages and results the public API already serves — this endpoint assembles
 a slice that a supplier would otherwise have to walk every gene by hand to
 build, and assembling it is the whole of what it adds. That is why, unlike
 ``core/api_pipeline.py``, a key with no supplier scope is **not** refused: there

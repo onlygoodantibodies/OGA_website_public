@@ -139,14 +139,14 @@
 
   <h1 class="text-2xl font-bold" style="color:#0b406d">Judge outcomes</h1>
   <p class="text-sm text-gray-600 mt-1 mb-4" style="max-width:64rem">
-    A recommendation is one yes/no. The bench recorded more, and each
+    The supportive mark is one yes/no. The bench recorded more, and each
     application asks its own questions: a western blot has two —
     <b>detects the target</b> is the band being there, <b>selective</b> is
     nothing else being there with it — while immunofluorescence has one measured
     number and immunoprecipitation one call. Most of the dataset sits in between
     the two verdicts a boolean can hold.
     Flow cytometry records no outcome, so there the one thing to judge is a
-    caveat on a recommended antibody: <b>non-specific background</b>.
+    caveat on an antibody marked supportive: <b>non-specific background</b>.
     Immunohistochemistry is judged by eye from the HAP1 pellet figure:
     staining in wild-type cells and none in the knockout is <b>selective</b>;
     in a mosaic pellet, stained and unstained cells share one field.
@@ -156,7 +156,7 @@
     never true of the recommendation buttons. Saying it wrongly is the
     difference between a scientist judging carefully and a scientist believing
     nothing they press matters.{% endcomment %}
-    <b>Everything here is live on the public gene page</b>: the recommendation
+    <b>Everything here is live on the public gene page</b>: the supportive mark
     and the answers under each figure are what it prints, and the line at the
     foot of each card is that wording. This page replaced Set recommendations,
     and a gene is withdrawn from the public site from here.
@@ -354,7 +354,7 @@ async function loadGenes(wanted) {
   if (data.conflict_total) {
     const opt = document.createElement('option');
     opt.value = CONFLICTS;
-    opt.textContent = '\u26a0 Recommendation disagrees with the data — '
+    opt.textContent = '\u26a0 Supportive mark disagrees with the data — '
       + data.conflict_total + ' across every gene';
     sel.appendChild(opt);
   }
@@ -364,7 +364,7 @@ async function loadGenes(wanted) {
   if (data.review_total) {
     const opt = document.createElement('option');
     opt.value = REVIEW;
-    opt.textContent = '\u25c6 Limited support — not recommended, on-target signal — '
+    opt.textContent = '\u25c6 Limited support — not supportive overall, on-target signal — '
       + data.review_total + ' across every gene';
     sel.appendChild(opt);
   }
@@ -383,7 +383,7 @@ async function loadGenes(wanted) {
   if (data.fc_total) {
     const opt = document.createElement('option');
     opt.value = FCREVIEW;
-    opt.textContent = '\u2605 Recommended for flow \u2014 set the background caveat \u2014 '
+    opt.textContent = '\u2605 Supportive for flow \u2014 set the background caveat \u2014 '
       + data.fc_total + ' across every gene';
     sel.appendChild(opt);
   }
@@ -582,10 +582,10 @@ function renderAxis(ab, axis) {
   if (caveatAxes.includes(axis) && !ab.recommended) {
     return '<div class="axis-row">'
       + '<span class="axis-name">' + esc(axisLabels[axis] || axis) + '</span>'
-      + '<div class="axis-why">A caveat on a recommendation — mark this antibody '
-      + 'recommended below to set it.'
+      + '<div class="axis-why">A caveat on a supportive result — mark this antibody '
+      + 'supportive below to set it.'
       + (a.value ? ' Currently recorded as “' + esc(verdictLabels[a.value] || a.value)
-                   + '”, which says nothing publicly while it is not recommended.' : '')
+                   + '”, which says nothing publicly while it is not marked supportive.' : '')
       + '</div></div>';
   }
   const measured = a.ratio !== null && a.ratio !== undefined;
@@ -727,14 +727,14 @@ function renderConflict(ab) {
      from the control. */
   const TEXT = {
     flagged_but_not_capable:
-      'Recommended for ' + esc(app) + ', but the recorded data says it did not'
-      + measured + '. Judge the figure, or take the recommendation off below.',
+      'Marked supportive for ' + esc(app) + ', but the recorded data says it did not'
+      + measured + '. Judge the figure, or take the supportive mark off below.',
     /* Supportive and not selective is a real, publishable state — the gene page
        prints it in as many words — so this asks rather than corrects. It earns
        a standing list because it is the pair that most often turns out to be a
        rating nobody has looked at since. */
     supportive_but_not_selective:
-      'Recommended for ' + esc(app) + ', and recorded as not selective. That is '
+      'Marked supportive for ' + esc(app) + ', and recorded as not selective. That is '
       + 'a publishable answer — the gene page says "Supportive \u2014 but not '
       + 'selective" \u2014 so this is a check, not a correction. Does the blot '
       + 'agree?',
@@ -743,7 +743,7 @@ function renderConflict(ab) {
        rest on something no column holds. */
     strongest_but_not_flagged:
       'The evidence here is as strong as ' + esc(app) + ' records' + measured
-      + ', and it is not recommended. Deliberate? If not, set it below.',
+      + ', and it is not marked supportive. Deliberate? If not, set it below.',
   };
   const text = TEXT[ab.conflict_direction];
   if (!text) return '';
@@ -764,9 +764,9 @@ function renderVerdict(ab) {
   return '<div class="verdict-bar" id="verdict-' + ab.id + '">'
     + '<b>' + esc(words) + '</b>'
     + '<div class="rec-row">'
-    + '<span class="rec-label">Recommended for ' + esc(app) + '?</span>'
+    + '<span class="rec-label">Supportive for ' + esc(app) + '?</span>'
     + '<div class="rec-btns">'
-    + button(true, 'Recommended') + button(false, 'Not recommended')
+    + button(true, 'Supportive') + button(false, 'Not supportive')
     + '</div></div>'
     /* What the public gene page prints, from the server's one reader. */
     + (ab.public_sentence
@@ -1001,7 +1001,7 @@ function openWithdraw() {
     + s(w.antibodies, 'antibody', 'antibodies') + '</b> ('
     + esc(w.applications.join(', ')) + ').</li>'];
   if (w.recommendations) {
-    items.push('<li><b>' + s(w.recommendations, 'recommendation', 'recommendations')
+    items.push('<li><b>' + s(w.recommendations, 'supportive mark', 'supportive marks')
       + '</b> come off the antibodies and ride back with the figures.</li>');
   }
   if (w.already_queued) {

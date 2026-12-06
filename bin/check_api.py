@@ -174,7 +174,7 @@ def main():
     if status == 200 and isinstance(body, bytes):
         header = body.split(b'\n')[0].decode().strip()
         expected = ('url,filename,gene,catalogue_number,rrid,supplier,'
-                    'application,application_display,oga_recommendation,'
+                    'application,application_display,'
                     'oga_display,oga_qualifier,'
                     'product_link,discontinued,gene_page_url,image_id,added_at,'
                     'oga_support,oga_methods_text')

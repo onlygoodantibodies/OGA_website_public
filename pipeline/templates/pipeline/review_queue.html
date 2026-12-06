@@ -42,15 +42,15 @@ the press and the server refuses a mismatch (`services/review.py::release`).
       target</em> and <em>is it selective</em>; for IF, how selective; for IP, does it
       enrich; for IHC, how selective, judged by eye from the HAP1 pellet figure —
       staining in wild-type cells and none in the knockout is selective, and in a
-      mosaic pellet stained and unstained cells share one field. Beside the name: the <strong>recommended / not recommended</strong>
-      button, which starts from the antibody's own recommendation (or, for a figure
+      mosaic pellet stained and unstained cells share one field. Beside the name: the <strong>supportive / not supportive</strong>
+      button, which starts from the antibody's own mark (or, for a figure
       re-cropped while it waits here, from what was set on this card) — the
       cropper sets none. The line at the foot of each
       card is what the public page will print once it is released, built from both.
       Click a figure to see it full size.
     </p>
     <p class="text-gray-600 mt-2 max-w-3xl text-sm">
-      The recommendation waits here until release. The outcome answers are stored
+      The supportive mark waits here until release. The outcome answers are stored
       on the antibody straight away, the same as on Judge outcomes — so on a figure
       that <em>replaces</em> a published one they reach that public page now, and
       the card says so.
@@ -234,7 +234,7 @@ the press and the server refuses a mismatch (`services/review.py::release`).
                 <li class="px-3 py-2 flex flex-wrap items-center gap-x-2">
                   <span class="font-semibold">{{ r.catalogue }}</span>
                   <span class="text-xs text-gray-500">{{ r.application }}</span>
-                  {% if r.recommended %}<span class="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">recommended</span>{% endif %}
+                  {% if r.recommended %}<span class="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">supportive</span>{% endif %}
                   <span class="text-xs text-gray-500 ml-auto">released by {{ r.released_by|default:"—" }}</span>
                 </li>
               {% endfor %}
@@ -390,7 +390,7 @@ boolean and then silently do nothing.{% endcomment %}
           : 'bg-gray-100 text-gray-500 border-gray-200') +
         '" data-id="' + r.id + '" data-on="' + (r.recommended ? '1' : '0') +
         '" aria-pressed="' + (r.recommended ? 'true' : 'false') + '">' +
-        (r.recommended ? 'recommended' : 'not recommended') +
+        (r.recommended ? 'supportive' : 'not supportive') +
       '</button>';
   }
 
@@ -414,11 +414,11 @@ boolean and then silently do nothing.{% endcomment %}
 
   var CONFLICT_TEXT = {
     flagged_but_not_capable:
-      'Marked recommended, but the answers above say it did not do what the application is for.',
+      'Marked supportive, but the answers above say it did not do what the application is for.',
     supportive_but_not_selective:
-      'Recommended and recorded as not selective. That is publishable — the page will say so — but check the blot agrees.',
+      'Marked supportive and recorded as not selective. That is publishable — the page will say so — but check the blot agrees.',
     strongest_but_not_flagged:
-      'Everything recorded is positive and it is not recommended. Deliberate?'
+      'Everything recorded is positive and it is not marked supportive. Deliberate?'
   };
 
   var TONE_CLASS = {
@@ -449,7 +449,7 @@ boolean and then silently do nothing.{% endcomment %}
       if (caveats.indexOf(axis) !== -1 && !r.recommended) {
         html += '<p class="mb-2 text-xs text-gray-500"><span class="font-semibold text-gray-700">' +
           B.esc(VOCAB.axis_labels[axis] || axis) + '</span> is a caveat on a ' +
-          'recommendation. Mark this figure recommended to set it.</p>';
+          'supportive result. Mark this figure supportive to set it.</p>';
         return;
       }
       var opts = VOCAB.values[r.application + '|' + axis] || [];
@@ -488,7 +488,7 @@ boolean and then silently do nothing.{% endcomment %}
          cannot tell "tested and not supported" from "never assessed", so
          every negative reads Not tested. Said here because it is the one
          thing about this card that another card decides. */
-      html += '<br><span class="text-[11px]">Nothing on this gene is recommended, so ' +
+      html += '<br><span class="text-[11px]">Nothing on this gene is marked supportive, so ' +
               'every figure on it reads “not tested” until one is.</span>';
     }
     if (r.replaces_published && axes.length) {
@@ -558,7 +558,7 @@ boolean and then silently do nothing.{% endcomment %}
         return caveats.indexOf(a) === -1 || r.recommended; });
       return '#' + r.id + ' · ' + r.catalogue + ' · ' + r.application +
         ' · staged by ' + (r.staged_by || '—') +
-        ' · ' + (r.recommended ? 'recommended' : 'not recommended') +
+        ' · ' + (r.recommended ? 'supportive' : 'not supportive') +
         axes.map(function (a) {
           var v = (j.axes[a] || {}).value;
           return ' · ' + (VOCAB.axis_labels[a] || a) + ': ' + (v ? valueLabel(r, a, v) : '—');
@@ -868,7 +868,7 @@ boolean and then silently do nothing.{% endcomment %}
     }
     if (recommends) {
       lines.push('<p>' + B.plural(recommends, 'antibody', 'antibodies') +
-                 ' will be marked <strong>recommended</strong> for the application ' +
+                 ' will be marked <strong>supportive</strong> for the application ' +
                  'shown, which is a public statement about a named commercial product.</p>');
     }
     if (newPages.length) {
