@@ -19,6 +19,7 @@ from pipeline.services import outcomes as outcome_svc
 
 DB = "pipeline_db"
 SHIPPED = Path(__file__).resolve().parent / "data" / "wb_judgements_2026_10_03.json"
+EXPOSURE = SHIPPED.parent / "wb_judgements_2026_12_06_exposure.json"
 LIMITED = {"recommended": False, "detects": "yes", "selective": "no"}
 
 
@@ -77,3 +78,14 @@ class ApplyWbJudgementsTests(TestCase):
         doc = json.loads(SHIPPED.read_text())
         self.assertEqual(len(doc["judgements"]), 94)
         self.assertLessEqual({r["result"] for r in doc["judgements"]}, set(RESULTS))
+
+    @skipIf(withheld(EXPOSURE), REASON)
+    def test_the_exposure_test_file_moves_65_middle_results_to_supportive(self):
+        """6 Dec 2026: each row was published as the middle result (flag off,
+        detects, not selective) and the owner judged it Supportive."""
+        doc = json.loads(EXPOSURE.read_text())
+        rows = doc["judgements"]
+        self.assertEqual(len(rows), 65)
+        self.assertEqual(len({r["antibody_id"] for r in rows}), 65)
+        self.assertEqual({r["result"] for r in rows}, {"supportive"})
+        self.assertTrue(all(r["was"] == LIMITED for r in rows))

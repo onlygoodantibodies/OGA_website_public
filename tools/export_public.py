@@ -220,6 +220,10 @@ RULES: list[tuple[str, str, str]] = [
     ("pipeline/data/wb_judgements_2026_10_03.json", DROP,
      "Re-ratings of named commercial products, reviewed but not yet decided "
      "or applied; they go public through the site when applied, not before."),
+    ("pipeline/data/wb_judgements_2026_12_06_exposure.json", DROP,
+     "The owner's re-ratings of 65 named commercial products under the "
+     "exposure test (6 Dec 2026); they go public through the site when "
+     "applied, and the file is the internal record of the batch."),
     ("academy/data/calibration_items.json", DROP,
      "The western blot calibration study's answer key (expected results, and "
      "which published blot each item is); published while the study runs, it "
