@@ -1,8 +1,8 @@
 # How OGA's Europe PMC annotations are built
 
 Only Good Antibodies marks antibodies in papers on Europe PMC: where a paper
-prints the catalogue number or RRID of an antibody OGA has characterised, the
-identifier is annotated and linked to OGA's published results for it
+prints the catalogue number, clone name or RRID of an antibody OGA has
+characterised, the identifier is annotated and linked to OGA's published results for it
 (provider *Only Good Antibodies*, type *antibody*, through Europe PMC's
 Annotations API). The builder is `core/europepmc_annotations.py`; the search
 is `core/europepmc_discovery.py`; the scripts here run one round.
@@ -21,18 +21,26 @@ is `core/europepmc_discovery.py`; the scripts here run one round.
      antibody CiteAb did not credit to them.
 3. **Where** — only where the identifier is printed in text Europe PMC holds:
    the title and abstract, and the open-access full text. A paper whose text
-   prints no identifier gets no mark.
+   prints no identifier gets no mark. The identifier is the catalogue number,
+   the RRID or the clone name — about one mark in ten of the 3 Dec load is on
+   a clone (`D6H2L`, `DO-1`). A clone name is matched only for an antibody
+   already linked to the paper, by CiteAb's list or by the search that found
+   it; searching never finds a paper by clone name alone. A clone under four
+   characters, or all digits and under six, is never matched
+   (`is_distinctive_clone`).
 4. **Checks on every identifier the citation data did not supply** — refused
    where its own clause names another supplier, or where the article never
    names the antibody's supplier, gene or clone. Numbers any supplier's
    numbering could produce (all-digit codes, and `MAB` codes, which R&D Systems
    and Millipore both use) need the supplier or the target named; a clone that
    is the catalogue number vouches for nothing.
-5. **Read by hand** — every mark whose sentence does not name the antibody's
-   target nearby, plus a random sample of the rest; marks judged wrong or
-   unsure are dropped. On the first search round (5 Dec 2026) 6% of the first
-   group and under 1% of the sampled rest were dropped. An RRID mark is kept as
-   the author printed it.
+5. **Read in context** — every mark whose sentence does not name the
+   antibody's target nearby, plus a random sample of the rest, is read with its
+   surrounding text by an AI model (Claude, one reader per batch, briefed with
+   `HAND_CHECK.md`); marks judged wrong or unsure are dropped. On the 5 Dec
+   2026 rounds 7.5% of
+   the first group and 1.1% of the sampled rest were dropped. An RRID mark is
+   kept as the author printed it.
 
 A mark therefore means *this paper names this product here*, not necessarily
 that the paper used it; CiteAb's links are meant as uses.
@@ -41,17 +49,20 @@ that the paper used it; CiteAb's links are meant as uses.
 
 | Load | Papers | Marks | Source |
 |---|---|---|---|
-| 3 Dec 2026 | ~22,260 | — | CiteAb's citation data |
+| 3 Dec 2026 | ~22,260 | 35,882 | CiteAb's citation data |
 | 5 Dec 2026, round 1 | 3,952 new | 6,341 | searching, papers CiteAb does not list |
 | | 50 new, 1,053 already marked | 653 new | searching, CiteAb papers missing an OGA antibody |
 | 5 Dec 2026, round 2 | 510 new | 817 | searching, papers a lookup fault had left unread |
-| **Total** | **about 26,800** | | |
+| **Total** | **about 26,800** | **about 43,700** | |
 
 - The searches found about 31,000 candidate papers CiteAb does not list; most
   print no markable identifier in text Europe PMC holds (about 8,500 of the
   first round have no open-access full text there).
-- Reading by hand: about 1,070 marks with no target named nearby were read in
-  full, 62 dropped (6%); 510 of the rest were sampled, 3 dropped (under 1%).
+- Reading (5 Dec rounds): all 1,063 marks with no target named nearby were
+  read, 80 dropped (7.5%); 560 of the rest were sampled, 6 dropped (1.1%). So
+  1,623 of the 7,897 marks those rounds built were read (21%), and about 1,540
+  of the ~43,700 live marks (3.5%) have been read. The 3 Dec load was not read
+  systematically; it rests on CiteAb's links and the checks in point 4.
 - Screening on NCBI's copy skipped 15,726 of 16,427 downloads; 30 of the
   skipped, built in full from Europe PMC's text, gave no mark.
 
