@@ -238,7 +238,7 @@ class TheSentenceStatesOnlyWhatWasRecordedTests(SimpleTestCase):
         self.assertEqual(said, "detects the target")
 
     def test_each_application_names_its_own_question(self):
-        self.assertIn("enriches the target, but not significantly", rec.qualifier(
+        self.assertIn("captures the target, but not efficiently", rec.qualifier(
             "IP", rec.NOT_RECOMMENDED, _axes(enriches="yes")))
         self.assertIn("some selective signal", rec.qualifier(
             "ICC-IF", rec.NOT_RECOMMENDED, _axes(selective="strongly_selective")))
@@ -293,7 +293,7 @@ class TheInterimWordingReachesInstalledBuildsTests(SimpleTestCase):
 
     def test_each_application_names_its_own_capability(self):
         self.assertIn('detected', rec.APPLICATION_SCOPE['WB'])
-        self.assertIn('enriched', rec.APPLICATION_SCOPE['IP'])
+        self.assertIn('captured', rec.APPLICATION_SCOPE['IP'])
         self.assertIn('selective signal', rec.APPLICATION_SCOPE['ICC-IF'])
 
     def test_immunofluorescence_keeps_the_fixation_caveat_it_already_had(self):

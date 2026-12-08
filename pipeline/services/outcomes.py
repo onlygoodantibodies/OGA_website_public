@@ -57,7 +57,9 @@ AXES = ("detects", "selective", "enriches", "background")
 #:   measure (signal that survives the knockout is not the target's), and
 #:   ``specific_signal`` is the lab's visual call of that same thing. Nothing
 #:   in the IF schema records "is there any signal at all" separately.
-#: * **IP** has one — ``enrichment``, did it pull the target down. The
+#: * **IP** has one — ``enrichment``, did it pull the target down: an IP band
+#:   at least as strong as the starting material (owner, 7 Dec 2026; the rule
+#:   is beside ``core/recommendations.py::IP_RESULT_MEANINGS``). The
 #:   three-fraction columns (``sm_``/``ub_``/``ip_assessment``) exist on the
 #:   model and are blank in all 1,754 live rows, so there is no second axis to
 #:   read (owner, 28 Aug 2026).
@@ -95,7 +97,7 @@ CAVEAT_AXES = {"background"}
 AXIS_LABELS = {
     "detects": "Detects the target",
     "selective": "Selective for the target",
-    "enriches": "Enriches the target",
+    "enriches": "Captures the target",
     "background": "Non-specific background",
 }
 
@@ -1055,8 +1057,8 @@ VERDICT_LABELS = {
     "no_selective_signal": "No selective signal",
     "selective": "Selective",
     "strongly_selective": "Strongly selective",
-    "enriches": "Enriches the target",
-    "does_not_enrich": "Does not enrich the target",
+    "enriches": "Captures the target",
+    "does_not_enrich": "Does not capture the target",
     "nonspecific_background": "Non-specific background",
     "clean_background": "No non-specific background",
     # The button wording for the plain yes/no axes, so one dict answers both

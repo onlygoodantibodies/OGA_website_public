@@ -3,6 +3,18 @@
 Starts at 0.1.7. Earlier releases predate this file; 0.1.5 and 0.1.6 exist as
 signed builds in `signed/` and the repository history is the record for them.
 
+## 0.4.7
+
+**An immunoprecipitation's limited support is worded by efficiency.** Under
+*limited support* for an immunoprecipitation the card read *enriches the
+target, but not significantly*; it now reads *captures the target, but not
+efficiently*, the same words as the gene page (owner, 7 Dec 2026). The
+figure's starting-material and unbound lanes each hold a small fraction of the
+sample and the IP lane holds the whole eluate, so a strong IP band is not by
+itself an efficient capture; the unbound lane becoming lighter is. The index
+carries a code and the build holds the words, so an older build goes on
+showing the earlier sentence for the same results. Nothing else changes.
+
 ## 0.4.6
 
 **The card's caveat line says what the data is.** It read *Antibody performance

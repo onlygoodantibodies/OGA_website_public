@@ -509,8 +509,8 @@ APPLICATION_FACT = {
 _APPLICATION_VOCABULARY = {
     'WB': ('A ‘not supportive’ result may still mean the antibody detected '
            'its target but was not selective; the gene page says which.'),
-    'IP': ('A ‘not supportive’ result may still mean the antibody enriched '
-           'its target; the gene page says which.'),
+    'IP': ('A ‘not supportive’ result may still mean the antibody captured '
+           'its target, though not efficiently; the gene page says which.'),
     'ICC-IF': ('A ‘not supportive’ result may still mean the antibody gave a '
                'selective signal; the gene page says which.'),
 }
@@ -645,11 +645,44 @@ MEANINGS = {
 # gap in the data rather than a judgement about flow cytometry, and it is worth
 # saying out loud wherever the counts are shown.
 
+#: Immunoprecipitation's three results, by what the three lanes show (owner,
+#: 7 Dec 2026). The starting-material (SM) and unbound (UB) lanes each hold a
+#: small, equal fraction of the sample (4–5%); the IP lane holds the whole
+#: eluate. So an IP band equal to SM is about a twentieth of the target
+#: captured, and a strong IP band beside an unchanged UB lane is still a
+#: minority of it — the UB lane is the one that shows efficiency, which is the
+#: published protocol's own test (Ayoubi et al., Nature Protocols 2024, step
+#: 30: "should enrich the target in the IP fraction and deplete it from the
+#: unbound fraction").
+#:
+#: * **Supportive** — IP band clearly stronger than SM **and** UB lighter than
+#:   SM (the flag).
+#: * **Limited support** — IP band at least as strong as SM, UB not lighter
+#:   (flag off, ``enriches`` yes).
+#: * **Not supportive** — IP band clearly fainter than SM, or absent (flag
+#:   off, ``enriches`` no).
+#:
+#: The sentences are what the guide page prints under each result
+#: (`core/views.py`, `using-the-data.html`); the middle one's clause is what
+#: follows the dash on every surface.
+IP_LIMITED_CLAUSE = 'captures the target, but not efficiently'
+IP_RESULT_MEANINGS = (
+    ('Supportive',
+     'Captures the target efficiently: the band is much stronger in the IP '
+     'lane than in the starting material, and the unbound lane is lighter.'),
+    ('Limited support',
+     'Captures the target, but not efficiently: the IP band is at least as '
+     'strong as the starting material, and the unbound lane is not lighter.'),
+    ('Not supportive',
+     'Does not capture the target, or only a trace: the IP band is fainter '
+     'than the starting material, or absent.'),
+)
+
 #: What "capable" means for each application — the question its whole assay is
 #: for. `pipeline.services.outcomes` owns the axis; this owns the words.
 CAPABILITY_WORDS = {
     'WB': 'detect the target',
-    'IP': 'enrich the target',
+    'IP': 'capture the target',
     'ICC-IF': 'give a selective signal',
 }
 
@@ -915,7 +948,7 @@ def qualified(application, verdict, axes):
     if is_capable(axes, application) is not True:
         return '', False
     clause = {'WB': 'detects the target',
-              'IP': 'enriches the target, but not significantly',
+              'IP': IP_LIMITED_CLAUSE,
               'ICC-IF': 'some selective signal',
               'IHC': 'some selective signal'}.get(application, '')
     return clause, bool(clause)
@@ -943,7 +976,7 @@ def qualifier(application, verdict, axes):
 QUALIFIER_CODES = {
     'ns': ('detects the target, but is not selective', True),
     'sd': ('detects the target', True),
-    'se': ('enriches the target, but not significantly', True),
+    'se': (IP_LIMITED_CLAUSE, True),
     'si': ('some selective signal', True),
     'sl': ('selective', False),
     'xs': ('strongly selective', False),

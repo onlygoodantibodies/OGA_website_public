@@ -63,6 +63,31 @@ WB_THREE_RESULTS_RELEASE = {
 
 _RELEASED = [
     {
+        "version": "3.1.1",
+        "date": "2026-12-07",
+        "summary": "Immunoprecipitation: the words after Limited support "
+                   "changed, and what each of the three results means is "
+                   "written down. No field or value changed.",
+        "changes": [
+            {"kind": "changed", "where": "oga_qualifier, oga_display[IP]"
+                                         ".qualifier and .sentence, the "
+                                         "manifest's qualifier column",
+             "what": "An immunoprecipitation's Limited support reads "
+                     "\"captures the target, but not efficiently\" where "
+                     "it read \"enriches the target, but not "
+                     "significantly\". Supportive is an IP band much "
+                     "stronger than the starting material with the unbound "
+                     "lane lighter; limited_support an IP band at least as "
+                     "strong as the starting material with the unbound "
+                     "lane not lighter; not_supportive an IP band fainter "
+                     "than the starting material, or absent. Twelve "
+                     "published results were re-read against that on "
+                     "7 Dec 2026 (four to supportive, eight to "
+                     "not_supportive).",
+             "action": "None, unless you matched on the old sentence."},
+        ],
+    },
+    {
         "version": "3.1.0",
         "date": "2026-12-06",
         "summary": "never_released: a product tested before release that "

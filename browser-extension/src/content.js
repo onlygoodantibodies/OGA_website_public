@@ -462,7 +462,7 @@
   const QUALIFIER_WORDS = {
     ns: "detects the target, but is not selective",
     sd: "detects the target",
-    se: "enriches the target, but not significantly",
+    se: "captures the target, but not efficiently",
     si: "some selective signal",
     sl: "selective",
     xs: "strongly selective",

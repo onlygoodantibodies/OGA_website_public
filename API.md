@@ -373,7 +373,7 @@ curl -s -H "X-API-Key: YOUR_API_KEY_HERE" \
       "added_at": "2026-08-05T14:52:14.964314+00:00",
       "oga_support": "limited_support",
       "oga_display": "Limited support",
-      "oga_qualifier": "enriches the target, but not significantly",
+      "oga_qualifier": "captures the target, but not efficiently",
       "filename": "ACE_ab254222_IP.png"
     }
   ],
@@ -510,7 +510,7 @@ rather than mapping the value yourself, and your file and our pages cannot come
 to two different words for one row.
 
 `oga_qualifier` is the clause behind the rung — *detects the target, but is not
-selective*, *enriches the target, but not significantly*, *strongly selective*.
+selective*, *captures the target, but not efficiently*, *strongly selective*.
 It is empty where that axis was not judged, and it qualifies a supportive result
 as readily as a negative one: 36% of supportive western blots carry one. Support
 is an overall judgement rather than a sum of the parts — an antibody can detect
@@ -629,8 +629,8 @@ curl -s -H "X-API-Key: YOUR_API_KEY_HERE" \
         "IP": {
           "support": "limited_support",
           "words": "Limited support",
-          "qualifier": "enriches the target, but not significantly",
-          "sentence": "Limited support — enriches the target, but not significantly",
+          "qualifier": "captures the target, but not efficiently",
+          "sentence": "Limited support — captures the target, but not efficiently",
           "tone": "qualified",
           "tab": false
         },
@@ -639,7 +639,7 @@ curl -s -H "X-API-Key: YOUR_API_KEY_HERE" \
         "IHC": { "support": "not_tested", "words": "Not tested", "qualifier": "", "sentence": "Not tested", "tone": "", "tab": false }
       },
       "oga_qualifiers": {
-        "IP": "enriches the target, but not significantly"
+        "IP": "captures the target, but not efficiently"
       },
       "oga_methods": {
         "WB": {
@@ -1095,7 +1095,7 @@ is reported, which is the same rule `oga_support` follows everywhere else.
 **Two findings, and they are not the same.** `Not supportive` means nothing
 on-target was seen. `Limited support` means the antibody was still seen to do
 what the application is for — it detected the target but was not selective, or
-enriched it but not significantly. `oga_support` tells them apart
+captured it but not efficiently. `oga_support` tells them apart
 (`not_supportive`, `limited_support`) in the same values the rest of this API
 uses, and `finding` is the word the gene page prints for it. (Until 3.0.0 both
 also carried `oga_recommendation: "not_recommended"`, which could not tell
@@ -1388,6 +1388,32 @@ until something actually changes.
 
 The version in `openapi.json` (`info.version`) is this API's, not the site's.
 It is **not** the `v1` in the URL — that is the path and has not moved.
+
+### 3.1.1 — 7 December 2026
+
+**Changed: the words after an immunoprecipitation's *Limited support*.** The
+qualifier reads *captures the target, but not efficiently* where it read
+*enriches the target, but not significantly* (`oga_qualifier`,
+`oga_display[IP].qualifier` and `.sentence`, and the manifest's qualifier
+column). No value in `oga_support` changes and nothing needs doing unless
+you matched on the old sentence.
+
+What each immunoprecipitation result means is now written down, by what
+the three lanes of the figure show. The starting-material (SM) and unbound
+(UB) lanes each hold a small, equal fraction of the sample (4–5%) and the
+IP lane holds the whole eluate, so the unbound lane is the one that shows
+how efficiently the target was captured:
+
+- `supportive` — the IP band is much stronger than the starting material
+  **and** the unbound lane is lighter than the starting material;
+- `limited_support` — the IP band is at least as strong as the starting
+  material, and the unbound lane is not lighter;
+- `not_supportive` — the IP band is fainter than the starting material, or
+  absent.
+
+Twelve published results were re-read against it on 7 December 2026: four
+moved from `limited_support` to `supportive` and eight from
+`limited_support` to `not_supportive`.
 
 ### 3.1.0 — 6 December 2026
 

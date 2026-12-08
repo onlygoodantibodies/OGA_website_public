@@ -2100,6 +2100,17 @@ td {
     margin-bottom: 1rem;
 }
 
+/* The list of results under a paragraph reads at the paragraph's size. */
+.edu-content ul {
+    margin: 0 0 1rem 1.5rem;
+}
+
+.edu-content li {
+    font-size: 1rem;
+    line-height: 1.6;
+    margin-bottom: 0.4rem;
+}
+
 /* Bold Text for Emphasis */
 strong {
     color: var(--main-blue);

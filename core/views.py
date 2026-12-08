@@ -558,7 +558,8 @@ def news(request):
 def using_the_data(request):
     return render(request, 'core/using-the-data.html',
                   {'wb_three_results': R.wb_three_results(),
-                   'wb_results_url': R.WB_RESULTS_URL})
+                   'wb_results_url': R.WB_RESULTS_URL,
+                   'ip_results': R.IP_RESULT_MEANINGS})
 
 
 #: The example blots on the western blot results page, best-supported first.
