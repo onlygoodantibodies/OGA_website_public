@@ -169,7 +169,11 @@ class IdentifierSearchTests(TestCase):
         """The alternatives are the reason to land here rather than on a card."""
         html = self._gene_page(ab="ab77924").content.decode()
         self.assertIn(f'id="ab-{self.published.pk}"', html)
-        self.assertIn("Show all", html)
+        # The chip says the others are still here — "Showing X / Show all N"
+        # read as a filter that had hidden them (owner, 15 Dec 2026, NR3C1).
+        self.assertIn("is first and outlined, with the other", html)
+        self.assertNotIn("Show all", html)
+        self.assertIn("Back to the usual order", html)
 
     def test_no_ab_leaves_the_page_exactly_as_it_was(self):
         html = self._gene_page().content.decode()

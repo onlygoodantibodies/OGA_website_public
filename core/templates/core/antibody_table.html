@@ -848,8 +848,8 @@ that could disagree.
   {% endcomment %}
   {% if focus_label %}
   <div class="oga-ab-focus" role="status">
-    <span class="oga-ab-focus-label">Showing <strong>{{ focus_label }}</strong>{% if focus_supplier %} — {{ focus_supplier }}{% endif %}</span>
-    <a class="oga-ab-focus-clear" href="{{ request.path }}">Show all {{ antibody_count }} {{ gene_name }} antibodies</a>
+    <span class="oga-ab-focus-label"><strong>{{ focus_label }}</strong>{% if focus_supplier %} — {{ focus_supplier }}{% endif %} is first and outlined{% if antibody_count > 1 %}, with the other {{ antibody_count|add:"-1" }} {{ gene_name }} antibod{{ antibody_count|add:"-1"|pluralize:"y,ies" }} below it{% endif %}.</span>
+    <a class="oga-ab-focus-clear" href="{{ request.path }}">Back to the usual order</a>
   </div>
   {% elif focus_missing %}
   <div class="oga-ab-focus oga-ab-focus-missing" role="status">
