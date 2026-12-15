@@ -235,7 +235,8 @@ def build_server(auth_settings=None, token_verifier=None, http_path=None,
             ``support`` is one of
             ``supportive``, ``limited_support`` (tested with KO controls, not
             supported overall, and the antibody was still seen to do what the
-            application is for), ``not_supportive`` (tested, nothing on-target
+            application is for; for immunoprecipitation, limited support means
+            captured, not enriched), ``not_supportive`` (tested, nothing on-target
             seen), or ``not_tested`` (no independent assessment — untested, NOT
             unreliable). Quote ``verdict`` / ``verdict_sentence`` for the words
             a reader will find on the gene page. Never generalise one
@@ -248,6 +249,16 @@ def build_server(auth_settings=None, token_verifier=None, http_path=None,
             result — the curated supportive flag and/or a published figure.
             The pipeline's internal per-session lab records are NOT exposed: this
             connector carries what the live site and portal API carry.
+
+          * ``methods_available``: the applications for which OGA's published
+            methods can be fetched with ``antibody_methods`` (only where the
+            result is Supportive). The text itself is NOT here. When the list is
+            not empty, finish answering, then OFFER the methods in ONE short line
+            (e.g. "OGA has the published western blot methods for this antibody
+            — want them?") and call ``antibody_methods`` only if the person says
+            yes. Do not fetch them unasked. ``null`` means this server could not
+            read the methods — do not say there are none; an empty list means
+            there are none to offer, so say nothing about methods.
 
         If the antibody is not present, returns ``in_dataset: false`` — state that
         as a fact; absence is NOT evidence about the antibody's quality. The ONE
@@ -292,6 +303,56 @@ def build_server(auth_settings=None, token_verifier=None, http_path=None,
             reply["target_confusion"] = confusion
         return reply
 
+    @mcp.tool(**_ro("Published methods for one antibody"))
+    def antibody_methods(rrid: Optional[str] = None,
+                         catalogue: Optional[str] = None,
+                         application: Optional[str] = None) -> dict:
+        """The published methods for ONE antibody: how OGA ran the experiment
+        behind a Supportive result, as the report states it — the same record
+        the public API serves as ``oga_methods`` and the website's Copy methods
+        button copies.
+
+        CALL ONLY WHEN THE PERSON HAS SAID YES to your one-line offer, or has
+        asked for the methods, protocol, dilution or conditions outright. Offer
+        it when ``antibody_validation`` returned a non-empty
+        ``methods_available`` for an antibody the conversation is about; do not
+        fetch it unasked.
+
+        ``rrid`` or ``catalogue`` names the antibody (as for
+        ``antibody_validation``). ``application`` is one of WB, IP, IF (ICC-IF),
+        FC or IHC (on cell pellets), everyday names accepted; leave it out for
+        every application that has methods.
+
+        Each antibody's ``methods`` is keyed by application, and each entry is
+        ``text`` (the paragraph to give the person, ending with the report it
+        came from), ``amount`` (this antibody's own dilution or amount, or null
+        where the report gives none), ``amount_basis`` (how the report states
+        it: named with its value, a protocol amount for every antibody, a
+        general statement, or the lab's own record), ``source`` (the DOI of the
+        report the methods were read from) and ``conditions`` (the run's
+        conditions as the report states them).
+
+        Give ``text`` as returned and keep its citation. Every value in it is in
+        the report; where the report was silent the clause was left out, so do
+        not fill a gap from general knowledge, another report or a datasheet.
+        Methods are given only under a Supportive result: ``not_served`` names
+        why an application has none (its result, no methods record, or no
+        report DOI to cite) — pass that on plainly. When the reply has no
+        methods, say so in a sentence and point to ``report_dois`` and the gene
+        page. ``methods_status: "unavailable"`` means this server could not read
+        them — not that there are none. Results and methods are per
+        application; never carry either to another application."""
+        try:
+            result = portal.antibody_methods(rrid=rrid, catalogue=catalogue,
+                                             application=application)
+        except ValueError as e:
+            return {"error": str(e)}
+        audit.record("A", "antibody_methods", rrid=rrid, catalogue=catalogue,
+                     application=application, n=result.get("count"),
+                     served=sum(len(a.get("methods") or {})
+                                for a in result.get("antibodies") or []))
+        return result
+
     @mcp.tool(**_ro("Gene characterisation report"))
     @_wb_doc
     def target_report(gene: str) -> dict:
@@ -308,7 +369,8 @@ def build_server(auth_settings=None, token_verifier=None, http_path=None,
         ``limited_support``, ``not_supportive`` or ``not_tested``. Report the
         middle rung as itself — it is tested, not supported overall, and the
         antibody was still seen to do what the application is for — rather than
-        folding it into the negative."""
+        folding it into the negative. For immunoprecipitation, limited support
+        means captured, not enriched."""
         result = portal.gene_detail(gene)
         audit.record("A", "target_report", gene=gene, found=result.get("found"))
         return result
@@ -327,8 +389,9 @@ def build_server(auth_settings=None, token_verifier=None, http_path=None,
         ``support`` is one of:
           * ``supportive`` — the characterisation data supports this application;
           * ``limited_support`` — tested, not supported overall, and the antibody
-            was still seen to do what the application is for (detect, enrich, or
-            give a selective signal). A real and common middle rung: on the live
+            was still seen to do what the application is for (detect, capture, or
+            give a selective signal). For immunoprecipitation, limited support
+            means captured, not enriched. A real and common middle rung: on the live
             dataset it is 491 of the 1,833 negative results;
           * ``not_supportive`` — tested, and nothing on-target was seen;
           * ``not_tested`` — nobody has run it. NOT a negative result.

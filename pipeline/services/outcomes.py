@@ -57,8 +57,9 @@ AXES = ("detects", "selective", "enriches", "background")
 #:   measure (signal that survives the knockout is not the target's), and
 #:   ``specific_signal`` is the lab's visual call of that same thing. Nothing
 #:   in the IF schema records "is there any signal at all" separately.
-#: * **IP** has one — ``enrichment``, did it pull the target down: an IP band
-#:   at least as strong as the starting material (owner, 7 Dec 2026; the rule
+#: * **IP** has one — ``enrichment``, did it pull the target down: a distinct
+#:   band of the target in the IP lane, at any strength against the starting
+#:   material (owner, 7 and 13 Dec 2026; the rule
 #:   is beside ``core/recommendations.py::IP_RESULT_MEANINGS``). The
 #:   three-fraction columns (``sm_``/``ub_``/``ip_assessment``) exist on the
 #:   model and are blank in all 1,754 live rows, so there is no second axis to

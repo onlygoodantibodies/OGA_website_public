@@ -45,12 +45,23 @@
   const QUALIFIERS = {
     ns: "detects the target, but is not selective",
     sd: "detects the target",
-    se: "captures the target, but not efficiently",
+    se: "captures the target but does not enrich it",
     si: "some selective signal",
     sl: "selective",
     xs: "strongly selective",
     nb: "with non-specific background",
   };
+
+  /* Immunoprecipitation names what each result means (owner, 13 Dec 2026):
+     Supportive enriches the target, Not supportive does not capture it, and
+     Limited support's "captures the target but does not enrich it" is the
+     `se` clause above. Code
+     2 / 1 as in CODE_LABEL; the same phrases as
+     `core/recommendations.py::IP_PHRASES`. "Does not capture" only where the
+     index marks the record `xc` — recorded as not capturing; a result
+     reviewed unclear, or never judged, says "not supportive" alone
+     (`recommendations.ip_phrase`). */
+  const IP_PHRASE = { 2: "enriches the target", 1: "does not capture the target" };
 
   let host = null;
   let shadow = null;
@@ -337,9 +348,11 @@
       const middle = tempered && (code === 1 || (code === 2 && wbThree && app === "WB"));
       const shade = middle ? " chip-q" : code === 2 && tempered ? " chip-tab" : "";
       const rung = middle ? middleLabel(app) : CODE_LABEL[code];
+      const ipPhrase = app === "IP" && !middle && (code === 2 || record.xc)
+        ? IP_PHRASE[code] : "";
       const words = middle && middleLabel(app) !== LIMITED_LABEL
         ? rung
-        : rung + (clause ? ` — ${clause}` : "");
+        : rung + (ipPhrase ? ` — ${ipPhrase}` : clause ? ` — ${clause}` : "");
       return `<button type="button" class="chip chip-${CODE_CLASS[code]}${shade}${on}${here}"
         data-tab="${app}" aria-pressed="${app === selected}"
         title="${esc(APP_LABEL[app])}: ${esc(words)}${esc(note)}">
@@ -535,7 +548,11 @@
           parts.push(`Limited support for ${esc(rest.join(", "))} — `
             + esc(qualifierClause(status, rest)));
         }
-        return withConditions(parts.join("; "));
+        // "captures the target but does not enrich it, under the consensus
+        // protocols": a two-clause qualifier is set off with a comma, as the
+        // gene page sets it (`core/recommendations.py::cell_caption`).
+        const said = parts.join("; ");
+        return withConditions(/ but /.test(said) ? said + "," : said);
       }
       case "mixed":
         return withConditions(`Supports ${esc(named(status.passed).join(", "))} — `

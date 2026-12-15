@@ -237,8 +237,32 @@ class TheSentenceStatesOnlyWhatWasRecordedTests(SimpleTestCase):
                              _axes(detects="yes", selective="yes"))
         self.assertEqual(said, "detects the target")
 
+    def test_an_immunoprecipitation_says_what_each_result_means(self):
+        """Owner, 13 Dec 2026: enriches / captures / does not capture, each
+        under the consensus protocols, and no IP wording says "efficient"."""
+        q = rec.CONDITIONS_QUALIFIER
+        self.assertEqual(
+            rec.cell_caption("IP", rec.RECOMMENDED, _axes(enriches="yes")),
+            f"Supportive — enriches the target {q}")
+        self.assertEqual(
+            rec.cell_caption("IP", rec.NOT_RECOMMENDED, _axes(enriches="yes")),
+            f"Limited support — captures the target but does not enrich it, {q}")
+        self.assertEqual(
+            rec.cell_caption("IP", rec.NOT_RECOMMENDED, _axes(enriches="no")),
+            f"Not supportive — does not capture the target {q}")
+        self.assertEqual(rec.cell_caption("IP", rec.NOT_TESTED, None), "")
+        # "Does not capture" only where that was recorded: a result reviewed
+        # unclear, or never judged, prints the level alone.
+        for unjudged in (_axes(enriches="unclear"), None):
+            self.assertEqual(
+                rec.cell_caption("IP", rec.NOT_RECOMMENDED, unjudged),
+                f"Not supportive {q}")
+        ip_words = " ".join([rec.APPLICATION_SCOPE["IP"], *rec.IP_PHRASES.values(),
+                             *(m for _, m in rec.IP_RESULT_MEANINGS)])
+        self.assertNotIn("efficien", ip_words.lower())
+
     def test_each_application_names_its_own_question(self):
-        self.assertIn("captures the target, but not efficiently", rec.qualifier(
+        self.assertEqual("captures the target but does not enrich it", rec.qualifier(
             "IP", rec.NOT_RECOMMENDED, _axes(enriches="yes")))
         self.assertIn("some selective signal", rec.qualifier(
             "ICC-IF", rec.NOT_RECOMMENDED, _axes(selective="strongly_selective")))
@@ -359,6 +383,29 @@ class TheIndexCarriesTheQualifiedNegativesTests(TestCase):
         self.assertEqual(records["AB_1"].get("q"), {"WB": "ns"})
         # Sparse: absent entirely where there is nothing to add.
         self.assertNotIn("q", records["AB_3"])
+
+    def test_only_a_recorded_failure_to_capture_is_marked_xc(self):
+        """`xc` (owner, 13 Dec 2026): the card says "does not capture the
+        target" only where that was recorded — never over a result reviewed
+        unclear — and never as a `q` code, which a shipped build reads as
+        yellow."""
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from core.extension_index import build_index
+        from pipeline.models import AntibodyOutcome, PublicationImage
+        self._published("abREC", "AB_1", "TRPA1", True, "yes")
+        for cat, rrid, enriches in (("abNO", "AB_4", "no"),
+                                    ("abUNCLEAR", "AB_5", "unclear")):
+            ab = self._published(cat, rrid, "TRPA1", False, "no")
+            PublicationImage.objects.using(DB).create(
+                antibody=ab, application_type="IP",
+                image=SimpleUploadedFile(f"{cat}_IP.png", b"x"))
+            AntibodyOutcome.objects.using(DB).create(
+                antibody=ab, application_type="IP", enriches=enriches)
+        records = build_index()["antibodies"]
+        self.assertEqual(records["AB_4"].get("xc"), 1)
+        self.assertNotIn("IP", records["AB_4"].get("q", {}))
+        self.assertNotIn("xc", records["AB_5"])
+        self.assertNotIn("xc", records["AB_1"])
 
     def test_the_verdict_codes_are_untouched(self):
         """A build that has never heard of `q` must behave exactly as it does

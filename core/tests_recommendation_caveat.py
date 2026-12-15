@@ -138,6 +138,20 @@ class EverySurfaceThatShowsARecommendationCarriesTheCaveatTests(TestCase):
         self.assertIn(R.APPLICATION_FACT["ICC-IF"], page)
         self.assertNotIn("the gene page says which", page)
 
+    def test_the_gene_page_names_the_three_ip_results_with_a_link(self):
+        """Owner, 13 Dec 2026: under a drawn IP column the page says what each
+        IP result is, so "captures" reads as limited evidence, and links to
+        Using the Data. Not on the extension, whose card names each result."""
+        PublicationImage.objects.create(
+            antibody=self.antibody, application_type="IP", image="pubs/x_ip.png")
+        page = self.client.get(
+            reverse("antibody_table", args=["SNCA"])).content.decode()
+        self.assertIn("Limited support, captures the target but does not "
+                      "enrich it", page)
+        self.assertIn('<a href="/using-the-data/">onlygoodantibodies.co.uk/'
+                      'using-the-data/</a>', page)
+        self.assertNotIn(R.IP_RESULTS_FACT, R.APPLICATION_SCOPE["IP"])
+
     def test_the_caveat_states_both_facts(self):
         """The constant is the one writer, so this is the only place they live.
 

@@ -3,8 +3,8 @@
 core/static/core/Edu-table.png is adapted from Table 3 of the YCharOS reports
 (Ayoubi et al., eLife 2023). Its immunoprecipitation panel was headed
 "Successful antibody / Successful antibody / Unsuccessful antibody"; the site
-prints Supportive / Limited support / Not supportive, and words them by how
-efficiently the target was captured (owner, 7 Dec 2026;
+prints Supportive / Limited support / Not supportive, and words them as the
+target enriched, captured, or not captured (owner, 7 and 13 Dec 2026;
 core/recommendations.py::IP_RESULT_MEANINGS). This rewrites the three headings
 and the three captions and leaves the drawn lanes alone. Running it again
 draws the same picture.
@@ -24,8 +24,8 @@ PANEL = (1512, 3250)                    # inside the panel's two dividers
 HEADINGS = (232, 478)                   # under the blue bar, above SM UB IP
 CAPTIONS = (1308, 1660)                 # under the gels, above the border
 COLUMNS = (
-    (1844, "Supportive", "Target protein\ncaptured\nefficiently"),
-    (2420, "Limited support", "Target protein\ncaptured, not\nefficiently"),
+    (1844, "Supportive", "Target protein\nenriched"),
+    (2420, "Limited support", "Target protein\ncaptured"),
     (2990, "Not supportive", "Target protein\nnot captured"),
 )
 

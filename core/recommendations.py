@@ -467,8 +467,19 @@ if wb_three_results():
     INTERIM_NOTES.pop('WB', None)
     INTERIM_EMPHASIS.pop('WB', None)
 
+#: What the gene page says under its immunoprecipitation column (owner,
+#: 13 Dec 2026), so "captures" is read as limited evidence. The address is
+#: turned into a link by `core/context_processors.py::emphasised_for`.
+IP_RESULTS_FACT = (
+    'An immunoprecipitation result is one of three: Supportive, enriches the '
+    'target; Limited support, captures the target but does not enrich it; or '
+    'Not supportive, does not capture the target. What each means: '
+    'onlygoodantibodies.co.uk/using-the-data/')
+USING_THE_DATA_URL = '/using-the-data/'
+
 APPLICATION_FACT = {
     'WB': INTERIM_NOTES.get('WB', WB_THREE_RESULTS_FACT),
+    'IP': IP_RESULTS_FACT,
     'ICC-IF': ('Immunofluorescence results are fixation and permeabilisation '
                'dependent.'),
     # Drawn only on a gene page that draws an IHC column (`core/views.py`
@@ -509,8 +520,9 @@ APPLICATION_FACT = {
 _APPLICATION_VOCABULARY = {
     'WB': ('A ‘not supportive’ result may still mean the antibody detected '
            'its target but was not selective; the gene page says which.'),
-    'IP': ('A ‘not supportive’ result may still mean the antibody captured '
-           'its target, though not efficiently; the gene page says which.'),
+    'IP': ('A result that is not supportive overall may still mean the '
+           'antibody captured its target without enriching it; the gene page '
+           'says which.'),
     'ICC-IF': ('A ‘not supportive’ result may still mean the antibody gave a '
                'selective signal; the gene page says which.'),
 }
@@ -524,8 +536,15 @@ _APPLICATION_VOCABULARY = {
 #: FC is absent: nothing records a flow cytometry outcome, so there is no
 #: qualified negative for it to warn about and a line here would promise a
 #: nuance the data cannot deliver.
+#: The facts the extension's card carries — all but IP's, whose three-results
+#: sentence is the gene page's (owner, 13 Dec 2026): on a 330px card each IP
+#: chip already names its result, and the sentence would be the longest line
+#: there. The extension page shows the card's set.
+_SCOPE_FACT = {app: fact for app, fact in APPLICATION_FACT.items()
+               if app != 'IP'}
+
 APPLICATION_SCOPE = {
-    app: ' '.join(part for part in (APPLICATION_FACT.get(app), note) if part)
+    app: ' '.join(part for part in (_SCOPE_FACT.get(app), note) if part)
     for app, note in _APPLICATION_VOCABULARY.items()
 }
 
@@ -646,37 +665,73 @@ MEANINGS = {
 # saying out loud wherever the counts are shown.
 
 #: Immunoprecipitation's three results, by what the three lanes show (owner,
-#: 7 Dec 2026). The starting-material (SM) and unbound (UB) lanes each hold a
-#: small, equal fraction of the sample (4–5%); the IP lane holds the whole
-#: eluate. So an IP band equal to SM is about a twentieth of the target
-#: captured, and a strong IP band beside an unchanged UB lane is still a
-#: minority of it — the UB lane is the one that shows efficiency, which is the
+#: 7 Dec 2026; worded by enrichment and capture, 13 Dec 2026). The
+#: starting-material (SM) and unbound (UB) lanes each hold a small, equal
+#: fraction of the sample (4–5%); the IP lane holds the whole eluate. So an IP
+#: band equal to SM is about a twentieth of the target captured, and only a UB
+#: lane lighter than SM shows the target was taken out of the sample — the
 #: published protocol's own test (Ayoubi et al., Nature Protocols 2024, step
 #: 30: "should enrich the target in the IP fraction and deplete it from the
 #: unbound fraction").
 #:
-#: * **Supportive** — IP band clearly stronger than SM **and** UB lighter than
-#:   SM (the flag).
-#: * **Limited support** — IP band at least as strong as SM, UB not lighter
-#:   (flag off, ``enriches`` yes).
-#: * **Not supportive** — IP band clearly fainter than SM, or absent (flag
-#:   off, ``enriches`` no).
+#: * **Supportive** — *enriches the target*: the target is in the IP and UB is
+#:   depleted against SM (the flag).
+#: * **Limited support** — *captures the target*: a distinct band of the
+#:   target is in the IP, at any strength against SM, and UB is not visibly
+#:   depleted (flag off, ``enriches`` yes).
+#: * **Not supportive** — *does not capture the target*: no band of the
+#:   target in the IP, or only a trace (flag off, ``enriches`` no). Bands the
+#:   figure marks HC/LC, or that sit off the target's height, are not it.
 #:
-#: The sentences are what the guide page prints under each result
-#: (`core/views.py`, `using-the-data.html`); the middle one's clause is what
-#: follows the dash on every surface.
-IP_LIMITED_CLAUSE = 'captures the target, but not efficiently'
+#: **Capture is a distinct band at the target, not a band as strong as SM**
+#: (owner, 13 Dec 2026, from his calls on the does-not-capture review: a band
+#: a third or half of SM is a capture). Supportive and Limited support differ
+#: by enrichment — whether UB is depleted — not by the IP band against SM.
+#:
+#: ``IP_PHRASES`` is the phrase each result prints, followed by
+#: ``CONDITIONS_QUALIFIER`` (``cell_caption``); ``IP_RESULT_MEANINGS`` is what
+#: the guide page prints under each result (`core/views.py`,
+#: `using-the-data.html`). No IP wording says "efficient" (owner, 13 Dec 2026).
+#: Limited support says what the antibody did NOT do as well as what it did
+#: (owner, 13 Dec 2026): "captures" alone was read as support.
+IP_LIMITED_CLAUSE = 'captures the target but does not enrich it'
+IP_PHRASES = {
+    SUPPORTIVE: 'enriches the target',
+    LIMITED_SUPPORT: IP_LIMITED_CLAUSE,
+    NOT_SUPPORTIVE: 'does not capture the target',
+}
 IP_RESULT_MEANINGS = (
     ('Supportive',
-     'Captures the target efficiently: the band is much stronger in the IP '
-     'lane than in the starting material, and the unbound lane is lighter.'),
+     'Enriches the target under the consensus protocols: the target is in '
+     'the immunoprecipitate, and the unbound fraction is depleted against '
+     'the starting material.'),
     ('Limited support',
-     'Captures the target, but not efficiently: the IP band is at least as '
-     'strong as the starting material, and the unbound lane is not lighter.'),
+     'Captures the target but does not enrich it, under the consensus '
+     'protocols: a distinct band of '
+     'the target is in the immunoprecipitate, even if weaker than in the '
+     'starting material, but the unbound fraction is not visibly depleted.'),
     ('Not supportive',
-     'Does not capture the target, or only a trace: the IP band is fainter '
-     'than the starting material, or absent.'),
+     'Does not capture the target under the consensus protocols: no band of '
+     'the target in the immunoprecipitate, or only a trace.'),
 )
+
+def ip_phrase(verdict, axes):
+    """The phrase an immunoprecipitation result prints, or ``''``.
+
+    Supportive is the flag, and Limited support is a recorded capture, so both
+    always have theirs. **Not supportive says "does not capture the target"
+    only where that was recorded** — the bench's or a reviewer's *no*. A
+    result reviewed *unclear*, or with nothing recorded, is not supportive
+    because it was not judged to capture, which is not the same as being seen
+    not to; a sample of those (13 Dec 2026) held a distinct band at the
+    target in the immunoprecipitate. They print the level alone.
+    """
+    tempers = qualified('IP', verdict, axes)[1]
+    rung = support(verdict, tempers, 'IP')
+    if rung == NOT_SUPPORTIVE and is_capable(axes, 'IP') is not False:
+        return ''
+    return IP_PHRASES.get(rung, '')
+
 
 #: What "capable" means for each application — the question its whole assay is
 #: for. `pipeline.services.outcomes` owns the axis; this owns the words.
@@ -1020,9 +1075,22 @@ def cell_caption(application, verdict, axes):
     if verdict == NOT_TESTED:
         return ''
     clause, tempers = qualified(application, verdict, axes)
-    if support(verdict, tempers, application) == OTHER_BANDS:
+    rung = support(verdict, tempers, application)
+    if rung == OTHER_BANDS:
         # The words say what was seen; a clause after them would say it twice.
         return f'{OTHER_BANDS_WORDS} {CONDITIONS_QUALIFIER}'
+    phrase = ip_phrase(verdict, axes) if application == 'IP' else ''
+    if phrase:
+        # Immunoprecipitation names what each result means (owner, 13 Dec
+        # 2026): *Supportive — enriches the target under the consensus
+        # protocols*. The phrase is the observation, so it carries the
+        # qualifier, and it replaces the limited clause rather than repeating it.
+        # Limited support's phrase is two clauses, so the qualifier is set
+        # off with a comma: *captures the target but does not enrich it, under
+        # the consensus protocols*.
+        joiner = ', ' if rung == LIMITED_SUPPORT else ' '
+        return (f'{words(verdict, tempers, application)} — '
+                f'{phrase}{joiner}{CONDITIONS_QUALIFIER}')
     # The rung leads and the observation follows, so a reader who stops after
     # two words has still read how much weight the evidence carries.
     lead = f'{words(verdict, tempers)} {CONDITIONS_QUALIFIER}'

@@ -1197,12 +1197,20 @@
       html += `<p class="text-xs font-medium text-gray-500 uppercase mt-2">Expression across ${total} cell lines (${expressing} above threshold)</p>`;
       html += '<div class="space-y-1 mt-1">';
       const maxTpm = data.cell_lines[0]?.tpm || 12;
-      data.cell_lines.slice(0, 10).forEach(cl => {
+      const bar = cl => {
         const w = Math.min((cl.tpm / Math.max(maxTpm, 1)) * 100, 100);
         const isAbove = cl.above_threshold;
-        html += `<div class="flex items-center gap-2 text-xs"><span class="w-24 text-right text-gray-600 truncate">${escHtml(cl.name)}</span><div class="flex-1 h-2 bg-gray-100 rounded-full overflow-hidden"><div class="${isAbove ? 'bg-green-400' : 'bg-gray-300'} h-full rounded-full" style="width:${w}%"></div></div><span class="w-10 text-right ${isAbove ? 'text-green-700 font-medium' : 'text-gray-400'}">${cl.tpm}</span></div>`;
-      });
-      if (data.cell_lines.length > 10) html += `<p class="text-xs text-gray-400 mt-1">+ ${data.cell_lines.length - 10} more lines</p>`;
+        return `<div class="flex items-center gap-2 text-xs"><span class="w-24 text-right text-gray-600 truncate" title="${escHtml(cl.name)}">${escHtml(cl.name)}</span><div class="flex-1 h-2 bg-gray-100 rounded-full overflow-hidden"><div class="${isAbove ? 'bg-green-400' : 'bg-gray-300'} h-full rounded-full" style="width:${w}%"></div></div><span class="w-10 text-right ${isAbove ? 'text-green-700 font-medium' : 'text-gray-400'}">${cl.tpm}</span></div>`;
+      };
+      // The ten highest first; every other line is one click away, never
+      // only counted — "+ 14 more lines" read as HepG2 not being there.
+      data.cell_lines.slice(0, 10).forEach(cl => { html += bar(cl); });
+      const rest = data.cell_lines.slice(10);
+      if (rest.length) {
+        html += `<details id="depmap-more" class="mt-1"><summary class="text-xs text-indigo-600 cursor-pointer select-none">Show the other ${rest.length} line${rest.length === 1 ? '' : 's'}: ${escHtml(rest.map(cl => cl.name).join(', '))}</summary><div class="space-y-1 mt-1">`;
+        rest.forEach(cl => { html += bar(cl); });
+        html += '</div></details>';
+      }
       html += '</div>';
     }
     html += '<p class="text-xs text-gray-400 mt-1">Source: DepMap (cached locally)</p></div>';

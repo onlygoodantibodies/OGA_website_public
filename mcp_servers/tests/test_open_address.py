@@ -137,7 +137,10 @@ def test_the_open_address_is_off_unless_switched_on():
 def test_switched_on_it_lists_the_tools_with_no_token_and_the_other_still_asks():
     with _serve({"MCP_READONLY_TOKEN": "ro", "MCP_OPEN_ENABLED": "1"}) as base:
         names = asyncio.run(_list_tools(f"{base}/open/mcp"))
-        assert {"antibody_validation", "target_report"} <= set(names)
+        # `antibody_methods` too (owner, 15 Dec 2026: openly available, no
+        # sign-in) — the methods are already public on every gene page.
+        assert {"antibody_validation", "target_report",
+                "antibody_methods"} <= set(names)
         assert httpx.post(f"{base}/readonly/mcp").status_code == 401
         assert httpx.get(f"{base}/healthz").json()["endpoints"]["open"] == "/open/mcp"
 

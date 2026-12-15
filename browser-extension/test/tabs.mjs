@@ -207,14 +207,17 @@ try {
   // second was reading as a product fault in the very check the first one
   // broke. Every assertion below is about the bundled fixture, so it is the
   // bundled fixture that has to be what answers.
+  //
+  // **From the package, never from storage** (13 Dec 2026). This read
+  // `chrome.storage.local`'s index and pinned that — which is the bundled
+  // fixture only if the live refresh has not landed yet. On a fast runner it
+  // had, so the "bundled" copy pinned here WAS the live index and ab109535
+  // came out yellow (commit 70e5305, green on a re-run). The packaged
+  // `data/index.json` is the fixture whatever the network did and whenever.
   await worker.evaluate(async () => {
-    const { index } = await chrome.storage.local.get("index");
-    const bundled = index && index.schema === 1 ? index : null;
-    globalThis.getIndex = async () => {
-      if (bundled) return bundled;
-      const resp = await fetch(chrome.runtime.getURL("data/index.json"));
-      return resp.json();
-    };
+    const resp = await fetch(chrome.runtime.getURL("data/index.json"));
+    const bundled = await resp.json();
+    globalThis.getIndex = async () => bundled;
   });
 
   // Record what the content script actually asks for. All three lookup-dependent

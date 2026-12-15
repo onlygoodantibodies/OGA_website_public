@@ -14,6 +14,13 @@ Usage:
     python manage.py import_depmap_expression path/to/depmap_subset.csv --dry-run
 
 Re-runnable: wipes all existing DepMapExpression rows before importing.
+
+Adding one cell line to the cache (HepG2, 14 Dec 2026) is ``--add-lines``:
+the CSV holds only the new line's rows, nothing already cached is deleted or
+changed, and a line the cache already holds is refused by name rather than
+merged — two releases' values for one line would draw as one series.
+
+    python manage.py import_depmap_expression hepg2.csv --add-lines --dry-run
 """
 
 import csv
@@ -40,6 +47,12 @@ class Command(BaseCommand):
             help='DepMap release version, e.g. "25Q2" (stored as metadata)'
         )
         parser.add_argument(
+            '--add-lines',
+            action='store_true',
+            help=('Add the CSV\'s cell lines to the cache without deleting '
+                  'anything. Refuses a line the cache already holds.')
+        )
+        parser.add_argument(
             '--dry-run',
             action='store_true',
             help='Parse and validate without writing to database'
@@ -49,6 +62,7 @@ class Command(BaseCommand):
         csv_path = options['csv_path']
         release = options['release']
         dry_run = options['dry_run']
+        add_lines = options['add_lines']
 
         try:
             with open(csv_path, 'r', encoding='utf-8-sig') as f:
@@ -79,6 +93,27 @@ class Command(BaseCommand):
         self.stdout.write(f"  Unique genes: {len(genes):,}")
         self.stdout.write(f"  Cell lines: {sorted(cell_lines)}")
 
+        if add_lines:
+            cached = set(DepMapExpression.objects.using(DB)
+                         .values_list('cell_line', flat=True).distinct())
+            clash = sorted(l.strip() for l in cell_lines if l.strip() in cached)
+            if clash:
+                raise CommandError(
+                    f"Already in the cache, so not added: {', '.join(clash)}. "
+                    f"--add-lines only adds new cell lines; to refresh one, "
+                    f"run a full import without --add-lines.")
+            self.stdout.write(
+                f"  Adding {len(cell_lines)} new line(s) beside the "
+                f"{len(cached)} already cached; nothing will be deleted.")
+            releases = set(DepMapExpression.objects.using(DB)
+                           .values_list('depmap_release', flat=True).distinct())
+            releases.discard('')
+            if releases and release not in releases:
+                self.stdout.write(self.style.WARNING(
+                    f"  The cache is release {', '.join(sorted(releases))}; "
+                    f"this file says {release or '(no --release given)'}. "
+                    f"Values from two releases are not strictly comparable."))
+
         if dry_run:
             self.stdout.write(self.style.SUCCESS("DRY RUN — no database changes"))
 
@@ -93,9 +128,9 @@ class Command(BaseCommand):
                 )
             return
 
-        # Wipe existing data
+        # Wipe existing data (never in --add-lines, which only adds)
         old_count = DepMapExpression.objects.using(DB).count()
-        if old_count > 0:
+        if old_count > 0 and not add_lines:
             self.stdout.write(f"Deleting {old_count:,} existing records...")
             DepMapExpression.objects.using(DB).all().delete()
 
@@ -142,10 +177,12 @@ class Command(BaseCommand):
         ))
 
         # Quick sanity check
-        self.stdout.write("\nSanity check — HAP1 expression for a few genes:")
+        check_line = (sorted(cell_lines)[0].strip() if add_lines and cell_lines
+                      else 'HAP1')
+        self.stdout.write(f"\nSanity check — {check_line} expression for a few genes:")
         for gene in ['SYT1', 'LRRK2', 'CD44', 'GAPDH', 'TP53']:
             expr = (DepMapExpression.objects.using(DB)
-                    .filter(gene_name=gene, cell_line='HAP1')
+                    .filter(gene_name=gene, cell_line=check_line)
                     .first())
             if expr:
                 marker = '✓' if expr.above_threshold else '✗'

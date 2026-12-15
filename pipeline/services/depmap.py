@@ -34,6 +34,9 @@ CELL_LINE_RENAME = {
     'SH-SY5Y': 'SHSY5Y',
     'K-562': 'K562',
     'THP-1': 'THP1',
+    # DepMap spells it 'Hep G2'; the lab, Abcam's KO list and the cell lines
+    # board write 'HepG2'. `supplier_ko._line_key` folds the space either way.
+    'Hep G2': 'HepG2',
 }
 
 # Subclones to exclude — these clutter the display

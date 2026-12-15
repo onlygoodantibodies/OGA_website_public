@@ -87,6 +87,9 @@ _PUBLIC_KEYS = {"antibody_name", "gene", "gene_is_characterised",
 # results for the gene, which it can have with no supportive result.
 #: What this connector adds on top, all derived from public fields only.
 _ADDED_KEYS = {"assessment", "summary", "provenance", "reports"}
+#: `antibody_validation` alone also says which applications `antibody_methods`
+#: can serve — the names, never the text (`test_antibody_methods.py`).
+_VALIDATION_KEYS = {"methods_available"}
 #: Keys that must never reach a reply: the API removed them in 3.0.0, and a
 #: model repeats the words its reply hands it.
 _DROPPED_KEYS = {"recommendations", "oga_recommendations", "verdicts",
@@ -111,8 +114,11 @@ def test_no_pipeline_session_results_are_surfaced():
 
 def test_payload_carries_nothing_beyond_public_data_plus_our_layer():
     rows, _ = portal.antibody_validation(catalogue="2642")
-    extra = set(rows[0]) - _PUBLIC_KEYS - _ADDED_KEYS
+    extra = set(rows[0]) - _PUBLIC_KEYS - _ADDED_KEYS - _VALIDATION_KEYS
     assert extra == set(), f"non-public keys surfaced: {sorted(extra)}"
+    # `oga_methods` is a public key on the API and deliberately not on this
+    # row: the text is `antibody_methods`'s, fetched on a yes.
+    assert "oga_methods" not in rows[0]
 
 
 def test_assessment_states_which_public_signals_it_rests_on():

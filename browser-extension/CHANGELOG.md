@@ -3,6 +3,23 @@
 Starts at 0.1.7. Earlier releases predate this file; 0.1.5 and 0.1.6 exist as
 signed builds in `signed/` and the repository history is the record for them.
 
+## 0.4.8
+
+**An immunoprecipitation's result says what it means.** On the IP chip, a
+supportive result reads *supportive — enriches the target*, a not supportive
+one *not supportive — does not capture the target* where the index marks it
+recorded as not capturing (`xc`, a new sparse key older builds ignore), and
+limited support
+*limited support — captures the target but does not enrich it* where it read
+*captures the target, but not efficiently* (owner, 13 Dec 2026), so a capture
+is read as limited evidence; the headline sets it off with a comma before
+*under the consensus protocols*. The same words as the gene page.
+No result changes level. The limited-support words also arrive with the
+site's index (`qualifier_words`), so installed builds show them from their
+next daily refresh; the other two phrases need this build. The yellow
+tile's tooltip says *captured* where it said *enriched*, since an
+immunoprecipitation that enriches its target is supportive.
+
 ## 0.4.7
 
 **An immunoprecipitation's limited support is worded by efficiency.** Under

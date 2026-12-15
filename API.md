@@ -373,7 +373,7 @@ curl -s -H "X-API-Key: YOUR_API_KEY_HERE" \
       "added_at": "2026-08-05T14:52:14.964314+00:00",
       "oga_support": "limited_support",
       "oga_display": "Limited support",
-      "oga_qualifier": "captures the target, but not efficiently",
+      "oga_qualifier": "captures the target but does not enrich it",
       "filename": "ACE_ab254222_IP.png"
     }
   ],
@@ -510,7 +510,7 @@ rather than mapping the value yourself, and your file and our pages cannot come
 to two different words for one row.
 
 `oga_qualifier` is the clause behind the rung — *detects the target, but is not
-selective*, *captures the target, but not efficiently*, *strongly selective*.
+selective*, *captures the target but does not enrich it*, *strongly selective*.
 It is empty where that axis was not judged, and it qualifies a supportive result
 as readily as a negative one: 36% of supportive western blots carry one. Support
 is an overall judgement rather than a sum of the parts — an antibody can detect
@@ -629,8 +629,8 @@ curl -s -H "X-API-Key: YOUR_API_KEY_HERE" \
         "IP": {
           "support": "limited_support",
           "words": "Limited support",
-          "qualifier": "captures the target, but not efficiently",
-          "sentence": "Limited support — captures the target, but not efficiently",
+          "qualifier": "captures the target but does not enrich it",
+          "sentence": "Limited support — captures the target but does not enrich it, under the consensus protocols",
           "tone": "qualified",
           "tab": false
         },
@@ -639,7 +639,7 @@ curl -s -H "X-API-Key: YOUR_API_KEY_HERE" \
         "IHC": { "support": "not_tested", "words": "Not tested", "qualifier": "", "sentence": "Not tested", "tone": "", "tab": false }
       },
       "oga_qualifiers": {
-        "IP": "captures the target, but not efficiently"
+        "IP": "captures the target but does not enrich it"
       },
       "oga_methods": {
         "WB": {
@@ -1095,7 +1095,7 @@ is reported, which is the same rule `oga_support` follows everywhere else.
 **Two findings, and they are not the same.** `Not supportive` means nothing
 on-target was seen. `Limited support` means the antibody was still seen to do
 what the application is for — it detected the target but was not selective, or
-captured it but not efficiently. `oga_support` tells them apart
+captured it without enriching it. `oga_support` tells them apart
 (`not_supportive`, `limited_support`) in the same values the rest of this API
 uses, and `finding` is the word the gene page prints for it. (Until 3.0.0 both
 also carried `oga_recommendation: "not_recommended"`, which could not tell
@@ -1388,6 +1388,62 @@ until something actually changes.
 
 The version in `openapi.json` (`info.version`) is this API's, not the site's.
 It is **not** the `v1` in the URL — that is the path and has not moved.
+
+### 3.1.4 — 13 December 2026
+
+**Changed: the words for an immunoprecipitation's *Limited support*.** They
+say what the antibody did not do as well as what it did, so a capture is not
+read as support: `oga_qualifier` and `oga_display[IP].qualifier` read
+*captures the target but does not enrich it* where they read *captures the
+target*, and `oga_display[IP].sentence` reads *Limited support — captures the
+target but does not enrich it, under the consensus protocols* (the manifest's
+qualifier column too). No value in `oga_support` changes and no result changes
+level. Nothing needs doing unless you matched on the old words.
+
+### 3.1.3 — 13 December 2026
+
+**Changed: what an immunoprecipitation's *captures the target* means.** A
+capture is a distinct band of the target in the immunoprecipitate, at any
+strength against the starting material; it no longer has to be at least as
+strong. Supportive and Limited support now differ by enrichment alone —
+whether the unbound fraction is depleted against the starting material:
+
+- `supportive` — *enriches the target*: the target is in the
+  immunoprecipitate and the unbound fraction is depleted;
+- `limited_support` — *captures the target*: a distinct band of the target
+  is in the immunoprecipitate, even if weaker than in the starting
+  material, and the unbound fraction is not visibly depleted;
+- `not_supportive` — *does not capture the target*: no band of the target
+  in the immunoprecipitate, or only a trace.
+
+No field, value or wording changes. Some immunoprecipitation results recorded
+as not capturing will move to `limited_support` as they are re-read against
+this; each one is a change in `oga_support`.
+
+### 3.1.2 — 13 December 2026
+
+**Changed: the words for every immunoprecipitation result.** No value in
+`oga_support` changes and no result changes level. Each result now names
+what it means, followed by *under the consensus protocols*:
+
+- `supportive` — *enriches the target*: the target is in the
+  immunoprecipitate and the unbound fraction is depleted against the
+  starting material;
+- `limited_support` — *captures the target*: the target is in the
+  immunoprecipitate at least as strongly as in the starting material, and
+  the unbound fraction is not visibly depleted;
+- `not_supportive` — *does not capture the target*: the band in the
+  immunoprecipitate is fainter than the starting material, or absent. Only
+  where that was recorded: a not supportive result reviewed *unclear*, or
+  never judged, reads *Not supportive under the consensus protocols* alone.
+
+So `oga_display[IP].sentence` reads, for example, *Supportive — enriches
+the target under the consensus protocols*, and `oga_qualifier` /
+`oga_display[IP].qualifier` for limited support reads *captures the target*
+where it read *captures the target, but not efficiently* (the manifest's
+qualifier column too). A supportive or not supportive immunoprecipitation
+still carries no qualifier. Nothing needs doing unless you matched on the
+old sentence.
 
 ### 3.1.1 — 7 December 2026
 

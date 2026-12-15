@@ -28,8 +28,8 @@ figure *and* a curated gene before it will say so.
 
 **"Not supportive" is two rungs and a manufacturer needs both.** A negative
 where the antibody was still seen to do the thing the application is for —
-a western blot that detects and is not selective, an IP that enriches but not
-significantly — reads as *Limited support*, and the site draws it amber rather
+a western blot that detects and is not selective, an IP that captures its
+target without enriching it — reads as *Limited support*, and the site draws it amber rather
 than red. Both are ``NOT_RECOMMENDED``, so both belong in this list; printing
 them under one word would flatten a real distinction on the one screen whose
 whole purpose is a supplier judging their own products. Every row carries the

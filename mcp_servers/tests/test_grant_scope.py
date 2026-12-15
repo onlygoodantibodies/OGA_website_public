@@ -41,6 +41,9 @@ MCP_PATH_MODULES = (
     "pipeline/services/outcomes.py",
     "core/recommendations.py",
     "core/api_views.py",
+    # `antibody_methods` reads the methods through the one writer, which
+    # imports the two methods tables (granted 15 Dec 2026).
+    "pipeline/services/methods_text.py",
 )
 
 
@@ -62,7 +65,8 @@ def _models_imported(relpath):
 _PRESENT = ["pipeline_antibody", "pipeline_target", "pipeline_company",
             "pipeline_publicationimage", "pipeline_report",
             "pipeline_antibodyoutcome", "pipeline_wbresult", "pipeline_ifresult",
-            "pipeline_ipresult", "pipeline_member", "pipeline_manufacturercontact",
+            "pipeline_ipresult", "pipeline_methodsrecord",
+            "pipeline_antibodymethod", "pipeline_member", "pipeline_manufacturercontact",
             "pipeline_experimentsession"]
 
 

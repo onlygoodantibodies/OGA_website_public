@@ -20,7 +20,8 @@ keeps it clear of ``tests_outcomes.py``'s guard that no surface outside
 any table; it says which ones the role may.
 
 **Why an allow-list and not "every ``pipeline_*`` table".** That was the previous
-rule, and it granted 39 tables to answer questions that need 9. Among the 30 it
+rule, and it granted 39 tables to answer questions that needed 9 (11 since the
+methods tables joined on 15 Dec 2026). Among the 30 it
 did not need are ``pipeline_member`` and ``pipeline_manufacturercontact``, the
 latter holding real people's names and email addresses at supplier companies. No
 tool has ever exposed them; the grant simply reached further than any tool did.
@@ -64,6 +65,15 @@ ALLOWED = {
     "pipeline_wbresult": "session axes behind the WB verdict (never serialised)",
     "pipeline_ifresult": "session axes behind the ICC-IF verdict (never serialised)",
     "pipeline_ipresult": "session axes behind the IP verdict (never serialised)",
+    # The published methods (owner, 15 Dec 2026): `antibody_methods` serves
+    # what the API's `oga_methods` and the site's Copy methods button serve,
+    # through `methods_text.for_antibodies` — only for a published antibody
+    # and only under a Supportive result. These two hold one row per gene and
+    # application and one per antibody, so the ORM boundary is what keeps an
+    # unpublished gene's record out of reach (`tests/test_antibody_methods.py`).
+    # Their `report_file`, `where` and `source_ref` columns are never served.
+    "pipeline_methodsrecord": "a gene's run conditions, as its report states them",
+    "pipeline_antibodymethod": "each antibody's own dilution or amount, and its basis",
 }
 
 #: Read-only convenience view from roles.sql. A plain view runs with its OWNER's

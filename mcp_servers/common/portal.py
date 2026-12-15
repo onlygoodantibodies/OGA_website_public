@@ -201,7 +201,7 @@ def _assessment(ab, image_types, gene_is_characterised,
             status, basis = "not_tested", []
         # The clause after the result, on either side of it: a supportive
         # western blot that is not selective, or a negative that did detect,
-        # enrich or give a selective signal. `core/recommendations.py` is the
+        # capture or give a selective signal. `core/recommendations.py` is the
         # one reader — a model asked "is this antibody any good" is exactly the
         # caller that should not be handed a bare yes/no when the bench
         # recorded more.
@@ -345,6 +345,16 @@ def _factual_summary(ab, assessment, dois):
         parts.append("Other bands present, interpret data with care, for "
                      + ", ".join(other_bands) + " — a band is lost in the "
                        "knockout and other clear bands stay.")
+    # Immunoprecipitation's limited support has its own sentence (owner,
+    # 13 Dec 2026): "did what the application is for" read as support, and
+    # for an IP it means captured, not enriched.
+    if "IP" in limited:
+        parts.append("Limited support for IP — the target was captured in the "
+                     "immunoprecipitate but the unbound fraction was not "
+                     "depleted. This is limited evidence that the antibody "
+                     "binds its target under the consensus protocols; it does "
+                     "not show enrichment.")
+        limited = [a for a in limited if a != "IP"]
     if limited:
         parts.append("Limited support for " + ", ".join(limited)
                      + " — tested, not supported overall, and the antibody was "
@@ -354,11 +364,14 @@ def _factual_summary(ab, assessment, dois):
     if nottested:
         parts.append("Not tested for " + ", ".join(nottested) + ".")
     # What the bench recorded beyond the rung, where it says more: a supportive
-    # blot that is not selective, or a negative that did detect, enrich or give
+    # blot that is not selective, or a negative that did detect, capture or give
     # a selective signal. A model asked "is this any good" is exactly the caller
     # that should not get a bare yes/no when there is more.
+    # An IP at limited support has already said it in its own sentence above.
     qualified = [f"{_app_label(a)} — {assessment[a]['qualifier']}"
-                 for a in _APPS if assessment[a].get("qualifier")]
+                 for a in _APPS if assessment[a].get("qualifier")
+                 and not (a == "IP"
+                          and assessment[a].get("support") == "limited_support")]
     if qualified:
         parts.append("With qualifications: " + "; ".join(qualified) + ".")
     # Interim notices (`core/recommendations.py::INTERIM_NOTES`), only for an
@@ -408,15 +421,17 @@ def _enrich(ab, axes=None):
     """
     A = _api()
     rec = A._target_has_recommendations(ab.target)
-    # `methods={}`: the API's `oga_methods` reads two tables the read-only
-    # role is not granted (`grants.py`), so the connector does not ask for
-    # them. Granting them is a decision for when a tool needs the methods.
+    # `methods={}`: the methods text is served by its own tool,
+    # `antibody_methods`, and only when the person has said yes to it — a
+    # paragraph per supportive application on every lookup would spend the
+    # reader's tokens on something they did not ask for. `antibody_validation`
+    # says which applications have methods (`methods_available`), nothing more.
     d = A._serialise_antibody(ab, rec, include_results=True,
                               axes={k: v for k, v in (axes or {}).items()
                                     if k[0] == ab.pk} or None,
                               methods={})
-    # And the key itself stays off the connector's payload until then:
-    # `tests/test_published_scope.py` makes adding a key a decision.
+    # The key stays off every row: `tests/test_published_scope.py` makes
+    # adding a key a decision, and the text belongs to `antibody_methods`.
     d.pop("oga_methods", None)
     reports = _reports(ab.target)
     dois = _report_dois(reports)
@@ -544,8 +559,193 @@ def antibody_validation(rrid=None, catalogue=None, gene=None, cap=500):
     rows = list(qs.order_by("target__gene_name", "catalogue_number")[:cap + 1])
     axes = _axes_for(rows)
     out = [_enrich(ab, axes) for ab in rows]
+    # Which applications `antibody_methods` would serve, never the text: the
+    # assistant offers the methods in one line and fetches them on a yes.
+    readable, methods = _methods_bulk(rows[:cap], axes)
+    for ab, row in zip(rows[:cap], out):
+        row["methods_available"] = (
+            _served_methods(row, methods.get(ab.pk, {})) if readable else None)
     truncated = len(out) > cap
     return out[:cap], truncated
+
+
+# ---------------------------------------------------------------------------
+# The published methods — `antibody_methods`
+#
+# The same record the API serves as `oga_methods` and the website's Copy
+# methods button copies, from the one writer
+# (`pipeline/services/methods_text.py::for_antibodies`). Three things are held
+# here and not left to the writer alone:
+#
+#   * **Only published antibodies reach it.** The rows come from
+#     `_published_antibodies`, and the writer itself also asks for a published
+#     figure for that application, so an unpublished gene's methods record —
+#     the role may read the table, not choose its rows — is never served.
+#   * **Only under a Supportive result**, asked twice: by the writer, through
+#     `core.recommendations.describe`, and against this row's own
+#     `assessment`, so the connector can never serve methods beside a reply
+#     that says something else.
+#   * **Never without its citation.** A paragraph with no report DOI to cite
+#     is held back and the reason named, because this text is pasted into
+#     somebody else's paper.
+# ---------------------------------------------------------------------------
+
+#: The writer's application spelling → the connector's (`assessment` keys).
+_DB_TO_APP = {db: app for app, db in _APP_FIELD_TO_DB.items()}
+
+METHODS_NOTE = (
+    "`text` is the paragraph the OGA website's Copy methods button copies. Give it "
+    "as returned, without rewording or adding to it: every value in it is stated "
+    "in the report, and where the report was silent the clause was left out on "
+    "purpose — never fill a gap from general knowledge, another report or a "
+    "supplier datasheet. Its last line cites the report the methods were read "
+    "from (`source`); keep that citation whenever you give the text, and cite "
+    "`report_dois` for the result itself. Methods are served only where OGA's "
+    "result for that application is Supportive. They say how OGA ran the "
+    "experiment under the consensus protocols, not how the person must run "
+    "theirs: performance in their own samples and conditions needs its own "
+    "controls.")
+
+_METHODS_UNREADABLE = (
+    "The methods could not be read by this server just now. That says nothing "
+    "about whether this antibody has a methods record: do not tell the person "
+    "there are none. The gene page's Copy methods button has the same text: {url}")
+
+
+def _methods_bulk(rows, axes):
+    """``(readable, {antibody_id: {app: payload}})`` for ``rows``, keyed by the
+    connector's application names, from the one writer.
+
+    ``readable`` is False when this process cannot read the two tables — not
+    granted, not migrated, or the site's module not importable — which is a
+    fact about this server, never about the antibody. Asked of the catalogue
+    by ``methods_text.available``, never by catching a failed query.
+    """
+    if not rows:
+        return True, {}
+    try:
+        from pipeline.services import methods_text
+        if not methods_text.available():
+            return False, {}
+        raw = methods_text.for_antibodies(rows, axes=axes or None)
+    except Exception:
+        return False, {}
+    return True, {ab_id: {_DB_TO_APP.get(db, db): m for db, m in per.items()}
+                  for ab_id, per in raw.items()}
+
+
+def _why_not_served(row, app, payload):
+    """The reason one application's methods are not served, or ``None`` when
+    they are. The order is the order a reader needs it in."""
+    a = (row.get("assessment") or {}).get(app) or {}
+    if a.get("support") != "supportive":
+        return (f"No methods are offered for {_app_label(app)}: OGA's result there "
+                f"is {a.get('verdict') or 'Not tested'}, and methods are given only "
+                "under a Supportive result.")
+    if payload is None:
+        return (f"OGA's result for {_app_label(app)} is Supportive, but there is no "
+                "methods record for it. Point the person to the report instead.")
+    if not payload.get("source"):
+        return (f"There is a methods record for {_app_label(app)}, but no report "
+                "DOI on file to cite with it, so it is not served here.")
+    return None
+
+
+def _served_methods(row, payloads):
+    """The applications ``antibody_methods`` would serve for this row."""
+    return [app for app in _APPS
+            if app in payloads and _why_not_served(row, app, payloads[app]) is None]
+
+
+def _methods_application(application):
+    """The connector's name for a typed application, or ``None``."""
+    from core.recommendations import application_code
+    code = application_code(application)
+    return _DB_TO_APP.get(code) if code else None
+
+
+def antibody_methods(rrid=None, catalogue=None, application=None, cap=20):
+    """The published methods for one antibody — the API's ``oga_methods`` —
+    for one application or for every one that has them."""
+    if not (rrid or catalogue):
+        raise ValueError("Provide rrid or catalogue — methods are looked up for "
+                         "one antibody.")
+    app = None
+    if application:
+        app = _methods_application(application)
+        if app is None:
+            return {"error": (
+                f"Unknown application {application!r}. Use one of WB, IP, IF "
+                "(ICC-IF), FC or IHC, or leave it out for every application "
+                "that has methods — e.g. application=\"WB\".")}
+    qs = _typeset_tolerant(_published_antibodies())
+    if rrid:
+        qs = qs.filter(_identifier_q(rrid, "rrid"))
+    if catalogue:
+        qs = qs.filter(_identifier_q(catalogue, "catalogue_number"))
+    rows = list(qs.order_by("target__gene_name", "catalogue_number")[:cap + 1])
+    if not rows:
+        return {"in_dataset": False, "count": 0, "antibodies": [],
+                "message": "This antibody is not in the published dataset, so "
+                           "OGA has no methods for it. Absence is not a judgement "
+                           "about the antibody — it simply has not been "
+                           "independently characterised."}
+    truncated = len(rows) > cap
+    rows = rows[:cap]
+    axes = _axes_for(rows)
+    readable, methods = _methods_bulk(rows, axes)
+    out = []
+    for ab in rows:
+        row = _enrich(ab, axes)
+        entry = {
+            "antibody_name": row["antibody_name"],
+            "gene": row["gene"],
+            "supplier": (row.get("metadata") or {}).get("supplier"),
+            "rrid": row["provenance"]["rrid"],
+            "gene_page_url": row["gene_page_url"],
+            "report_dois": row["provenance"]["report_dois"],
+            "supportive_applications": [
+                a for a in _APPS
+                if row["assessment"].get(a, {}).get("support") == "supportive"],
+        }
+        if not readable:
+            entry["methods_status"] = "unavailable"
+            entry["message"] = _METHODS_UNREADABLE.format(url=row["gene_page_url"])
+            out.append(entry)
+            continue
+        payloads = methods.get(ab.pk, {})
+        asked = (app,) if app else _APPS
+        served, not_served = {}, {}
+        for a in asked:
+            why = _why_not_served(row, a, payloads.get(a))
+            if why is None:
+                m = payloads[a]
+                served[a] = {"text": m["text"], "amount": m["amount"],
+                             "amount_basis": m["basis"], "source": m["source"],
+                             "conditions": m["conditions"]}
+            elif app or a in payloads:
+                # Every reason for the application asked about. With none
+                # asked, only a Supportive record held back for want of a DOI
+                # (the writer returns nothing under any other result) — a list
+                # of every application without methods would bury the answer.
+                not_served[a] = why
+        entry["methods"] = served
+        if not_served:
+            entry["not_served"] = not_served
+        entry["methods_status"] = "served" if served else "none"
+        if not served and not not_served:
+            entry["message"] = (
+                "No published methods for this antibody. Methods are given only "
+                "where OGA's result is Supportive and the report's methods are "
+                "on record; " + (
+                    "its Supportive results are for "
+                    + ", ".join(_app_label(a) for a in entry["supportive_applications"])
+                    + ", with no methods record." if entry["supportive_applications"]
+                    else "it has no Supportive result.")
+                + " Point the person to the report DOI and the gene page.")
+        out.append(entry)
+    return {"in_dataset": True, "count": len(out), "antibodies": out,
+            "application": app, "truncated": truncated, "note": METHODS_NOTE}
 
 
 def confusion_lookup(rrid=None, catalogue=None, doi=None):

@@ -41,7 +41,12 @@ supportive, limited support, not supportive or not tested — with the supportin
 evidence), `antibody_validation` (look one up
 by RRID / catalogue / gene → verdict per app + KO-controlled evidence +
 published-image apps + F1000/Zenodo report DOIs — the "how robust independently?"
-lookup), and `search_antibodies` (locate one antibody by catalogue/RRID/gene).
+lookup; it also names the applications that have published methods, in
+`methods_available`), `antibody_methods` (the published methods for one antibody
+— the API's `oga_methods`, the website's Copy methods text — only under a
+Supportive result and always with its report DOI; the assistant offers it in one
+line and fetches it on a yes), and `search_antibodies` (locate one antibody by
+catalogue/RRID/gene).
 
 **Two things a caller now declares, both added 18 Aug 2026.**
 
@@ -193,13 +198,15 @@ Prove the servers work over the protocol, then connect them as tools.
    python mcp_servers/seed_scratch.py
    python mcp_servers/smoke_client.py
    ```
-   You should see the Server A connector respond with **9 tools** — the
-   per-antibody / per-gene data tools (`antibody_validation`, `target_report`,
+   You should see the Server A connector respond with **10 tools** — the
+   per-antibody / per-gene data tools (`antibody_validation`, `antibody_methods`,
+   `target_report`,
    `antibodies_by_support`, `list_targets`, `search_antibodies`) plus
    `check_manuscript`, `scan_controls`, `controls_rubric` and
    `how_to_read_a_paper`. (It read **7** until 14 Sep 2026, which was already
    two short before `antibodies_by_recommendation` was replaced — counted off
-   the registrations rather than carried forward.)
+   the registrations rather than carried forward; 9 until `antibody_methods`
+   joined on 15 Dec 2026.)
 
 2. **Register the servers with your client.** Copy `mcp.example.json`, replace
    `ABSOLUTE_REPO_PATH` with your checkout path, and drop it in:
@@ -338,6 +345,10 @@ restore.
    pipeline_db as the DB owner, after replacing `CHANGE_ME_readonly` with a
    freshly generated strong password. This creates the one least-privilege
    `mcp_readonly` role (`GRANT SELECT` on the lab tables; `auth_user` revoked).
+   **Re-run it whenever `grants.ALLOWED` changes** — last on adding the two
+   methods tables (15 Dec 2026). Until it is re-run, `antibody_methods` answers
+   `methods_status: "unavailable"` and `methods_available` is `null`: nothing
+   fails, and nothing is said to be missing.
 3. **Set `MCP_READONLY_DATABASE_URL`** in the `oga-mcp` service environment (with
    the role's password). Keep it out of git.
 4. **Keep the full app deps installed on `oga-mcp`** — Server A boots Django to

@@ -63,6 +63,78 @@ WB_THREE_RESULTS_RELEASE = {
 
 _RELEASED = [
     {
+        "version": "3.1.4",
+        "date": "2026-12-13",
+        "summary": "Immunoprecipitation: Limited support says the antibody "
+                   "captures the target but does not enrich it. No field, "
+                   "value or level changed.",
+        "changes": [
+            {"kind": "changed", "where": "oga_qualifier, oga_display[IP]"
+                                         ".qualifier and .sentence, the "
+                                         "manifest's qualifier column",
+             "what": "An immunoprecipitation's Limited support reads "
+                     "\"captures the target but does not enrich it\" where "
+                     "it read \"captures the target\"; the sentence is "
+                     "\"Limited support - captures the target but does not "
+                     "enrich it, under the consensus protocols\".",
+             "action": "None, unless you matched on the old words."},
+        ],
+    },
+    {
+        "version": "3.1.3",
+        "date": "2026-12-13",
+        "summary": "Immunoprecipitation: a capture is any distinct band of "
+                   "the target in the immunoprecipitate. No field, value or "
+                   "wording changed.",
+        "changes": [
+            {"kind": "changed", "where": "oga_support[IP] (meaning of "
+                                         "limited_support and "
+                                         "not_supportive)",
+             "what": "limited_support (\"captures the target\") is a "
+                     "distinct band of the target in the immunoprecipitate, "
+                     "even if weaker than the starting material, with the "
+                     "unbound fraction not visibly depleted; it no longer "
+                     "needs to be at least as strong as the starting "
+                     "material. not_supportive (\"does not capture the "
+                     "target\") is no band of the target, or only a trace. "
+                     "supportive (\"enriches the target\") is unchanged: the "
+                     "unbound fraction is depleted. Some results recorded as "
+                     "not capturing will move to limited_support as they are "
+                     "re-read.",
+             "action": "None, unless you cache oga_support: re-read it."},
+        ],
+    },
+    {
+        "version": "3.1.2",
+        "date": "2026-12-13",
+        "summary": "Immunoprecipitation: every result is worded by what it "
+                   "means. No field, value or level changed.",
+        "changes": [
+            {"kind": "changed", "where": "oga_display[IP].sentence; "
+                                         "oga_qualifier, oga_display[IP]"
+                                         ".qualifier and the manifest's "
+                                         "qualifier column for limited "
+                                         "support",
+             "what": "The sentence names what each result means, followed "
+                     "by \"under the consensus protocols\": supportive "
+                     "\"enriches the target\" (the target is in the "
+                     "immunoprecipitate and the unbound fraction is depleted "
+                     "against the starting material), limited_support "
+                     "\"captures the target\" (at least as strong as the "
+                     "starting material, unbound fraction not visibly "
+                     "depleted), not_supportive \"does not capture the "
+                     "target\" (fainter than the starting material, or "
+                     "absent; only where that was recorded - a not "
+                     "supportive result reviewed unclear, or never judged, "
+                     "reads \"Not supportive under the consensus "
+                     "protocols\" alone). The limited-support qualifier "
+                     "reads "
+                     "\"captures the target\" where it read \"captures the "
+                     "target, but not efficiently\".",
+             "action": "None, unless you matched on the old sentence."},
+        ],
+    },
+    {
         "version": "3.1.1",
         "date": "2026-12-07",
         "summary": "Immunoprecipitation: the words after Limited support "

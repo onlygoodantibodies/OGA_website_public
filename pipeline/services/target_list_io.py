@@ -34,6 +34,7 @@ from django.db import transaction
 from pipeline.models import (GrantingAgency, Project, Report, Site, Target,
                              TargetNomination)
 from pipeline.services import ownership
+from pipeline.services import sites
 from pipeline.services import bulk_targets
 from pipeline.services import doi as doi_svc
 from pipeline.services import example_row
@@ -591,7 +592,10 @@ def _resolve_site(name: str, index=None):
     site = cache.get(name.lower())
     if site:
         return site
-    site = Site.objects.using(DB).filter(name__iexact=name).first()
+    # `sites.resolve` before creating, so a site's former name (a workbook still
+    # saying "Ontario") or its short code lands on the site on file rather
+    # than minting a second one for the same bench.
+    site = sites.resolve(name, db=DB)
     if site is None:
         code = re.sub(r"[^A-Za-z]", "", name).upper()[:3] or "SIT"
         base, n = code, 1

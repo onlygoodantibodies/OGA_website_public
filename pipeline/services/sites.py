@@ -41,6 +41,16 @@ SITE_COLUMN = "site"
 NONE = "none"
 
 
+# A site's old name, mapped to the name it carries now. A rename leaves the old
+# spelling in places nothing here can edit: a bookmarked `?site=Ontario`, and
+# the site column of a targets workbook on somebody's disk, which
+# `target_list_io._resolve_site` would otherwise turn into a second site for
+# the same bench (CLAUDE.md, the uOttawa note). Keys are lower case.
+FORMER_NAMES = {
+    "ontario": "uOttawa",  # renamed by the owner, 12 Dec 2026
+}
+
+
 class UnknownSite(ValueError):
     """A typed site name that is not on file. Carries the names that are."""
 
@@ -51,7 +61,8 @@ def known_names(db: str = DB) -> list:
 
 
 def resolve(value, db: str = DB):
-    """The Site called `value`, matched on name then short code. None if blank.
+    """The Site called `value`, matched on name, then short code, then a name it
+    used to carry (`FORMER_NAMES`). None if blank.
 
     Never creates. An identity fix, a pasted spreadsheet and a cell edit are all
     places where a typo must fail rather than mint a site.
@@ -59,8 +70,12 @@ def resolve(value, db: str = DB):
     name = (value or "").strip()
     if not name:
         return None
-    return (Site.objects.using(db).filter(name__iexact=name).first()
+    site = (Site.objects.using(db).filter(name__iexact=name).first()
             or Site.objects.using(db).filter(short_code__iexact=name).first())
+    if site is None and name.lower() in FORMER_NAMES:
+        site = Site.objects.using(db).filter(
+            name__iexact=FORMER_NAMES[name.lower()]).first()
+    return site
 
 
 def refusal(name: str, db: str = DB) -> str:

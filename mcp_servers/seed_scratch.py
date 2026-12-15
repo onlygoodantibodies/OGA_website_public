@@ -295,6 +295,52 @@ def run():
                   "f1000_doi": "https://doi.org/10.12688/f1000research.snca",
                   "zenodo_doi": "https://doi.org/10.5281/zenodo.snca"})
 
+    # --- Published methods (`antibody_methods`) ----------------------------
+    # One record per gene and application, as the reports state them. Chosen so
+    # every state the tool must tell apart is reachable:
+    #   * SNCA WB/IP: ab212184 is Supportive there and SNCA has report DOIs —
+    #     methods are SERVED; 2642 and ab27766 share the WB record but are not
+    #     Supportive — NOT served, whatever the record holds;
+    #   * SNCA ICC-IF: ab212184 is Supportive with no record — "no methods record";
+    #   * SYT1 ICC-IF: NB120-1234 is Supportive, but SYT1 has no report DOI —
+    #     held back, because methods are never served without their citation;
+    #   * MAPT WB: a record for an UNPUBLISHED gene, which must stay unreachable;
+    #   * the WB record carries `report_file`/`where`/`source_ref`, which are
+    #     provenance for the lab and must never reach a reply.
+    from pipeline.models import AntibodyMethod, MethodsRecord
+
+    def methods(target_obj, app, conditions, amounts):
+        rec, _ = MethodsRecord.objects.using(DB).get_or_create(
+            target=target_obj, application=app,
+            defaults={"conditions": conditions,
+                      "report_file": "INTERNAL_report_v5.docx",
+                      "source_ref": "RUN-INTERNAL"})
+        for ab, amount in amounts:
+            AntibodyMethod.objects.using(DB).get_or_create(
+                record=rec, antibody=ab,
+                defaults={"amount": amount, "basis": "report_named",
+                          "where": "INTERNAL p.4", "source_ref": "AB-INTERNAL"})
+
+    methods(snca, "WB",
+            {"cell_lines": "HAP1 WT and SNCA KO",
+             "lysis_buffer": "RIPA buffer supplemented with protease inhibitor",
+             "protein_loading_ug": "40", "membrane": "nitrocellulose",
+             "blocking": "5% milk, 1 hr",
+             "primary_incubation": "O/N at 4°C with 5% milk in TBST",
+             "secondary_antibody": "Peroxidase-conjugated goat anti-rabbit (65-6120)",
+             "secondary_dilution": "~0.2 µg/ml"},
+            [(snca_good, "1/1000"), (snca_bad, "1/500"), (snca_qualified, "1/500")])
+    methods(snca, "IP",
+            {"cell_lines": "HAP1 WT", "bead_type": "Dynabeads protein A"},
+            [(snca_good, "2.0 µg")])
+    methods(syt1, "ICC-IF",
+            {"cell_lines": "HCT 116 WT and SYT1 KO",
+             "fixation": "4% PFA in PBS for 15 min at room temperature"},
+            [(syt1_ab, "1/500")])
+    methods(mapt, "WB",
+            {"cell_lines": "HAP1 WT and MAPT KO", "membrane": "PVDF"},
+            [(mapt_ab, "1/1000")])
+
     counts = {
         "sites": Site.objects.using(DB).count(),
         "members": Member.objects.using(DB).count(),

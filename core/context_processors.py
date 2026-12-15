@@ -43,6 +43,11 @@ def _emphasised(note, fragment):
 
 
 _WB_RESULTS_ADDRESS = 'onlygoodantibodies.co.uk' + R.WB_RESULTS_URL
+#: Every address a fact may print, and the page it links to.
+_LINKED_ADDRESSES = {
+    _WB_RESULTS_ADDRESS: R.WB_RESULTS_URL,
+    'onlygoodantibodies.co.uk' + R.USING_THE_DATA_URL: R.USING_THE_DATA_URL,
+}
 
 
 def emphasised_for(app, text):
@@ -50,10 +55,11 @@ def emphasised_for(app, text):
     notice phrase in bold, escaped — or just escaped when it has none. The
     western blot results page's address, where a sentence prints it, is a
     link (``R.WB_THREE_RESULTS_FACT``)."""
-    if _WB_RESULTS_ADDRESS in text:
-        before, _, after = text.partition(_WB_RESULTS_ADDRESS)
-        return format_html('{}<a href="{}">{}</a>{}', before, R.WB_RESULTS_URL,
-                           _WB_RESULTS_ADDRESS, after)
+    for address, url in _LINKED_ADDRESSES.items():
+        if address in text:
+            before, _, after = text.partition(address)
+            return format_html('{}<a href="{}">{}</a>{}', before, url,
+                               address, after)
     fragment = R.INTERIM_EMPHASIS.get(app, '')
     return _emphasised(text, fragment) if fragment else escape(text)
 

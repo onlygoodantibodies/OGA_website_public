@@ -140,7 +140,7 @@ class TheQualifiedNegativeIsDrawnAsACaptionTests(StaticLiveServerTestCase):
         """`td` carries no padding, so the caption's own margins are the only
         thing holding it off the figure above and the card below. At 6px a
         two-line caption touched both, which is what the rungs made common —
-        "Limited support under the consensus protocols — enriches the target, but not significantly" wraps
+        "Not supportive — does not capture the target under the consensus protocols" wraps
         where "Supportive" does not (owner, 29 Aug 2026).
         """
         self._open()

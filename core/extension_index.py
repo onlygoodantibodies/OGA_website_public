@@ -56,6 +56,9 @@ from .recommendations import (APPLICATION_SCOPE as _R_APPLICATION_SCOPE,
                               RECOMMENDED as _R_RECOMMENDED,
                               SCOPE_NOTE as _R_SCOPE_NOTE,
                               SCOPE_SHORT as _R_SCOPE_SHORT,
+                              IP_PHRASES as _R_IP_PHRASES,
+                              NOT_SUPPORTIVE as _R_NOT_SUPPORTIVE,
+                              ip_phrase as _R_ip_phrase,
                               curated_gene_ids, recommendation)
 
 BASE_URL = 'https://onlygoodantibodies.co.uk'
@@ -362,6 +365,16 @@ def build_index(aliases=None):
             {app: axes.get((antibody.pk, app)) for app in _KEY_TO_APPLICATION.values()})
         if qualified:
             record['q'] = qualified
+        # An immunoprecipitation recorded as not capturing its target
+        # (`recommendations.ip_phrase`), so the card can say so. Its own key and
+        # not a `q` code: a shipped build colours any record whose failures
+        # all carry a code yellow, and this one is red. Sparse, as `q` is.
+        ip_axes = axes.get((antibody.pk, 'IP'))
+        ip_value = _R_verdict(antibody, 'IP', tested_types,
+                              antibody.target_id in curated_targets, ip_axes)
+        if (_R_ip_phrase(ip_value, ip_axes)
+                == _R_IP_PHRASES[_R_NOT_SUPPORTIVE]):
+            record['xc'] = 1
         if antibody.supplier_url:
             record['p'] = antibody.supplier_url
         if antibody.clonality:

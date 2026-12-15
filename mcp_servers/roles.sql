@@ -15,7 +15,7 @@
 -- environment (MCP_READONLY_DATABASE_URL). Rotate any password that ever lands
 -- in a shell history or a file.
 --
--- The table grants are an ALLOW-LIST of the NINE tables the connector actually
+-- The table grants are an ALLOW-LIST of the ELEVEN tables the connector actually
 -- reads, defined in ONE place: mcp_servers/common/grants.py. They are applied by
 -- `manage.py apply_mcp_roles`, not by this file — see section 1.
 --
