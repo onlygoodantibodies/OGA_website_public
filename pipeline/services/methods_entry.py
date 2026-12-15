@@ -167,7 +167,8 @@ def stamp(target, app) -> str:
     record = _record(target, app)
     if record is None:
         return "none"
-    rows = sorted((m.antibody_id, m.amount, m.basis, m.where)
+    rows = sorted((m.antibody_id, m.amount, m.basis, m.where,
+                   json.dumps(m.conditions or {}, sort_keys=True))
                   for m in _stored_values(record).values())
     raw = json.dumps([record.conditions, record.report_file, rows], sort_keys=True,
                      default=str)
@@ -203,6 +204,8 @@ def state(target, app) -> dict:
             "amount": values[ab.pk].amount if ab.pk in values else "",
             "basis": values[ab.pk].basis if ab.pk in values else "",
             "where": values[ab.pk].where if ab.pk in values else "",
+            # Where this antibody's run differed from the run above.
+            "own": dict(values[ab.pk].conditions or {}) if ab.pk in values else {},
         } for ab in abs_],
         "source": _source(target),
         "stamp": stamp(target, app),
@@ -214,7 +217,9 @@ def plan(target, app, payload: dict) -> dict:
     """What a save of ``payload`` would store, and the paragraph it prints.
 
     ``payload``: ``{"conditions": {key: text}, "report_file": text,
-    "antibodies": [{"id", "amount", "basis", "where"}]}``.
+    "antibodies": [{"id", "amount", "basis", "where", "own": {key: text}}]}``.
+    ``own`` is where that antibody's run differed from the run above — each
+    key stated there replaces the record's for its paragraph only.
     """
     if app not in APPLICATIONS:
         raise MethodsRefusal(f"“{app}” is not an application — use one of "
@@ -254,35 +259,52 @@ def plan(target, app, payload: dict) -> dict:
             continue
         if amount and not basis:
             basis = "report_named"
+        own_typed = {str(k): str(v or "").strip()
+                     for k, v in (item.get("own") or {}).items()}
+        bad = sorted(k for k, v in own_typed.items() if v and k not in M.CONDITION_KEYS[app])
+        if bad:
+            refusals.append(f"{ab.catalogue_number}: “{', '.join(bad)}” is not a {app} "
+                            "condition — pick one from the list.")
+            continue
+        own = M.clean_conditions(app, own_typed)
         rows.append({"antibody": ab, "amount": amount, "basis": basis if amount else "",
-                     "where": str(item.get("where") or "").strip()[:255]})
+                     "where": str(item.get("where") or "").strip()[:255], "own": own})
     # Only an antibody the form sent can lose its value: one it left out is
     # not a blank somebody typed, and is kept.
     sent = {r["antibody"].pk: r["amount"] for r in rows}
     ab_removed = [{"catalogue": by_id[i].catalogue_number, "was": m.amount}
                   for i, m in stored_values.items()
                   if m.amount and i in sent and not sent[i]]
+    sent_own = {r["antibody"].pk: r["own"] for r in rows}
+    own_removed = [{"catalogue": by_id[i].catalogue_number,
+                    "label": LABELS.get(k, (k,))[0], "was": v}
+                   for i, m in stored_values.items() if i in sent_own
+                   for k, v in (m.conditions or {}).items()
+                   if v and not sent_own[i].get(k)]
 
     source = _source(target)
     previews = []
     for r in rows:
         ab = r["antibody"]
-        if not r["amount"] and not figures.get(ab.pk):
+        if not r["amount"] and not figures.get(ab.pk) and not r["own"]:
             continue
         previews.append({
             "id": ab.pk, "catalogue": ab.catalogue_number,
             "figure": figures.get(ab.pk, ""),
-            "text": M.text(app, conditions, M.antibody_label(ab), r["amount"], source,
-                           ab.host_species),
+            "own": [{"label": LABELS.get(k, (k,))[0], "value": v} for k, v in r["own"].items()],
+            "text": M.text(app, {**conditions, **r["own"]}, M.antibody_label(ab),
+                           r["amount"], source, ab.host_species),
         })
     return {
         "gene": target.gene_name, "application": app,
         "conditions": conditions, "report_file": str(payload.get("report_file") or "").strip()[:255],
         "dropped": dropped, "changed": changed, "removed": removed, "unknown": unknown,
         "antibodies": [{"id": r["antibody"].pk, "catalogue": r["antibody"].catalogue_number,
-                        "amount": r["amount"], "basis": r["basis"], "where": r["where"]}
+                        "amount": r["amount"], "basis": r["basis"], "where": r["where"],
+                        "own": r["own"]}
                        for r in rows],
         "antibodies_removed": ab_removed,
+        "own_removed": own_removed,
         "refusals": refusals,
         "previews": previews,
         "source": source,
@@ -298,7 +320,7 @@ def apply(target, app, payload: dict, *, based_on: str, by: str) -> dict:
     p = plan(target, app, payload)
     if p["refusals"]:
         raise MethodsRefusal(" ".join(p["refusals"]))
-    if not p["conditions"] and not any(r["amount"] for r in p["antibodies"]):
+    if not p["conditions"] and not any(r["amount"] or r["own"] for r in p["antibodies"]):
         raise MethodsRefusal("Nothing to save: every box is empty. Type the report's "
                              "methods into the boxes above, then Preview.")
     with transaction.atomic(using=DB):
@@ -316,11 +338,12 @@ def apply(target, app, payload: dict, *, based_on: str, by: str) -> dict:
         AntibodyMethod.objects.using(DB).filter(record=record, antibody_id__in=ids).delete()
         abs_ = {a.pk: a for a in Antibody.objects.using(DB).filter(pk__in=ids)}
         for r in p["antibodies"]:
-            if not r["amount"]:
+            if not r["amount"] and not r["own"]:
                 continue
             AntibodyMethod.objects.using(DB).create(
                 record=record, antibody=abs_[r["id"]], amount=r["amount"],
-                basis=r["basis"], where=r["where"], source_ref=f"web:{by}"[:32])
+                basis=r["basis"], where=r["where"], conditions=r["own"] or None,
+                source_ref=f"web:{by}"[:32])
             written += 1
     return {**p, "saved": True, "antibody_values": written,
             "stamp": stamp(target, app)}

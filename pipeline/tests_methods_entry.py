@@ -91,3 +91,56 @@ class MethodsEntryTests(_Figures):
         rows = {a["id"]: a for a in E.state(self.target, "IP")["antibodies"]}
         self.assertEqual(rows[self.ab3.pk]["amount"], "2 µg")
         self.assertEqual(M.for_antibodies([self.ab3]), {})
+
+
+class OneAntibodysOwnConditionTests(_Figures):
+    """NR3C1's western blots were blocked in milk, 12041's in BSA (15 Dec 2026).
+    With one value per gene the exception lived as a note inside the shared
+    value, so 12041's copied text said milk, and every other antibody's text
+    carried a note about 12041. Its own value replaces the run's in its own
+    paragraph and nowhere else."""
+
+    def setUp(self):
+        site = Site.objects.create(name="McGill", short_code="MCG")
+        self.client = _member_client(self, site)
+
+    def _post(self, url, body):
+        return self.client.post(url, json.dumps(body), content_type="application/json")
+
+    def test_its_own_blocking_is_in_its_paragraph_and_nobody_elses(self):
+        body = {"gene": "TGM2", "application": "WB", "report_file": "",
+                "conditions": self.record.conditions,
+                "antibodies": [
+                    {"id": self.ab1.pk, "amount": "1/500", "basis": "report_named", "where": "",
+                     "own": {"blocking": "5% BSA in TBST, 1 hr"}},
+                    {"id": self.ab2.pk, "amount": "1/2000", "basis": "", "where": ""}]}
+        preview = self._post("/pipeline/methods/preview/", body).json()
+        saved = self._post("/pipeline/methods/save/", {**body, "based_on": preview["stamp"]}).json()
+        self.assertTrue(saved["ok"], saved)
+
+        button = M.for_antibodies([self.ab1, self.ab2])
+        mine, theirs = button[self.ab1.pk]["WB"], button[self.ab2.pk]["WB"]
+        self.assertIn("blocked with 5% BSA in TBST, 1 hr", mine["text"])
+        self.assertNotIn("milk", mine["text"].split("The primary")[0])
+        self.assertEqual(mine["conditions"]["blocking"], "5% BSA in TBST, 1 hr")
+        self.assertIn("blocked with 5% milk, 1 hr", theirs["text"])
+        self.assertNotIn("BSA", theirs["text"])
+        # What the preview showed is what the button copies.
+        shown = {p["id"]: p["text"] for p in preview["previews"]}
+        self.assertEqual(shown[self.ab1.pk], mine["text"])
+        self.assertEqual(shown[self.ab2.pk], theirs["text"])
+        # The page opens holding it, and emptying it is named and removes it.
+        rows = {a["id"]: a for a in E.state(self.target, "WB")["antibodies"]}
+        self.assertEqual(rows[self.ab1.pk]["own"], {"blocking": "5% BSA in TBST, 1 hr"})
+        body["antibodies"][0]["own"] = {}
+        again = self._post("/pipeline/methods/preview/", body).json()
+        self.assertEqual([(x["catalogue"], x["was"]) for x in again["own_removed"]],
+                         [("ab111", "5% BSA in TBST, 1 hr")])
+
+    def test_a_condition_the_application_does_not_print_is_refused_by_name(self):
+        body = {"gene": "TGM2", "application": "WB", "report_file": "",
+                "conditions": self.record.conditions,
+                "antibodies": [{"id": self.ab1.pk, "amount": "1/500", "basis": "", "where": "",
+                                "own": {"bead_type": "Dynabeads"}}]}
+        preview = self._post("/pipeline/methods/preview/", body).json()
+        self.assertIn("bead_type", " ".join(preview["refusals"]))

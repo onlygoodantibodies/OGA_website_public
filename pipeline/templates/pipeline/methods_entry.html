@@ -71,7 +71,10 @@ has been made, and a save refuses if somebody else saved in between
 
   <section class="bg-white rounded-lg shadow-sm border border-gray-200 p-4 mb-5">
     <h2 class="font-semibold text-gray-900 mb-1">Each antibody</h2>
-    <p class="text-xs text-gray-500 mb-3">Antibodies with a figure in this application are listed first. Emptying a value that is stored removes it.</p>
+    <p class="text-xs text-gray-500 mb-3">Antibodies with a figure in this application are listed first. Emptying a value that is stored removes it.
+      Where one antibody's run differed from the run above — blocked in BSA where the rest were blocked in milk, say — press
+      <em>A condition that differs</em> under it and type that antibody's own value: it replaces the run's value in that antibody's paragraph only,
+      so leave the run's box holding what every other antibody had, without the exception.</p>
     <div class="overflow-x-auto">
       <table class="min-w-full text-sm">
         <thead><tr class="text-left text-xs uppercase text-gray-500">
@@ -133,16 +136,51 @@ has been made, and a save refuses if somebody else saved in between
         <td class="py-1.5 pr-3"><input id="m-where-${a.id}" data-f="where" value="${esc(a.where)}" placeholder="e.g. Table 4"
              class="w-44 border border-gray-300 rounded px-2 py-1 text-sm"></td>
         <td class="py-1.5 pr-3"><select id="m-basis-${a.id}" data-f="basis" class="border border-gray-300 rounded px-2 py-1 text-sm">${opts(a.basis)}</select></td>
-      </tr>`).join('');
+      </tr>
+      <tr data-own-for="${a.id}"><td colspan="5" class="pb-2 pl-4">
+        <div class="m-own space-y-1" id="m-own-${a.id}">${Object.entries(a.own || {}).map(([k, v]) => ownRow(k, v)).join('')}</div>
+        <button type="button" class="m-own-add text-xs text-ycharos-700 underline" data-for="${a.id}">+ A condition that differs for ${esc(a.catalogue)}</button>
+      </td></tr>`).join('');
     prov();
   }
+
+  // One condition where this antibody's run differed: the run's own keys,
+  // so a value can only replace something the paragraph prints.
+  function ownRow(key, value) {
+    const options = state.fields.map((f) =>
+      `<option value="${esc(f.key)}" ${f.key === key ? 'selected' : ''}>${esc(f.label)}</option>`).join('');
+    return `<div class="m-own-row flex flex-wrap items-center gap-2 text-sm">
+        <span class="text-xs text-gray-500">Differs:</span>
+        <select data-own="key" class="border border-gray-300 rounded px-2 py-1 text-sm">${options}</select>
+        <input data-own="value" value="${esc(value || '')}" placeholder="this antibody's own value, e.g. 5% BSA in TBST, 1 hour"
+          class="flex-1 min-w-[16rem] border border-gray-300 rounded px-2 py-1 text-sm">
+        <button type="button" class="m-own-remove text-xs text-gray-500 underline">remove</button>
+      </div>`;
+  }
+
+  document.addEventListener('click', (e) => {
+    const add = e.target.closest('.m-own-add');
+    if (add) {
+      $('m-own-' + add.dataset.for).insertAdjacentHTML('beforeend', ownRow('', ''));
+      document.dispatchEvent(new Event('change'));
+      return;
+    }
+    const rm = e.target.closest('.m-own-remove');
+    if (rm) { rm.closest('.m-own-row').remove(); document.dispatchEvent(new Event('change')); }
+  });
 
   function body() {
     const conditions = {};
     document.querySelectorAll('#m-fields textarea').forEach((t) => { conditions[t.dataset.key] = t.value; });
-    const antibodies = [...document.querySelectorAll('#m-abs tr')].map((tr) => {
+    const antibodies = [...document.querySelectorAll('#m-abs tr[data-id]')].map((tr) => {
       const v = (f) => tr.querySelector(`[data-f="${f}"]`).value;
-      return {id: Number(tr.dataset.id), amount: v('amount'), basis: v('basis'), where: v('where')};
+      const own = {};
+      document.querySelectorAll(`#m-own-${tr.dataset.id} .m-own-row`).forEach((row) => {
+        const key = row.querySelector('[data-own="key"]').value;
+        const value = row.querySelector('[data-own="value"]').value;
+        if (key && value.trim()) own[key] = value;
+      });
+      return {id: Number(tr.dataset.id), amount: v('amount'), basis: v('basis'), where: v('where'), own};
     });
     return {gene: state.gene, application: state.application, report_file: $('m-report').value,
             conditions, antibodies};
@@ -182,7 +220,7 @@ has been made, and a save refuses if somebody else saved in between
     const out = $('m-result');
     out.classList.remove('hidden');
     const paras = d.previews.length
-      ? d.previews.map((p) => `<div class="mt-3"><p class="text-xs text-gray-500">${esc(p.catalogue)} · ${esc(p.figure || 'no figure')}</p>
+      ? d.previews.map((p) => `<div class="mt-3"><p class="text-xs text-gray-500">${esc(p.catalogue)} · ${esc(p.figure || 'no figure')}${(p.own || []).length ? ' · its own: ' + p.own.map((o) => esc(o.label) + ' “' + esc(o.value) + '”').join('; ') : ''}</p>
           <pre class="whitespace-pre-wrap text-sm text-gray-800 bg-gray-50 border border-gray-200 rounded p-3 font-sans">${esc(p.text || '(nothing to print — every box is empty)')}</pre></div>`).join('')
       : '<p class="text-sm text-gray-600 mt-2">No antibody has a value or a figure yet, so there is no paragraph to show.</p>';
     out.innerHTML = `<h2 class="font-semibold text-gray-900">${saved ? 'Saved — this is what is stored' : 'Preview — this is what Save will store'}</h2>
@@ -191,6 +229,7 @@ has been made, and a save refuses if somebody else saved in between
       + list('Tidied — stored as:', d.changed, (x) => `${esc(x.label)}: “${esc(x.stored)}”`)
       + list(saved ? 'Removed:' : 'Will be removed (the box is now empty):', d.removed, (x) => `${esc(x.label)} (was “${esc(x.was)}”)`)
       + list(saved ? 'Antibody values removed:' : 'Antibody values that will be removed:', d.antibodies_removed, (x) => `${esc(x.catalogue)} (was “${esc(x.was)}”)`)
+      + list(saved ? 'Conditions no longer different for one antibody:' : 'Conditions that will no longer differ for one antibody:', d.own_removed, (x) => `${esc(x.catalogue)} — ${esc(x.label)} (was “${esc(x.was)}”)`)
       + paras;
     return out;
   }
@@ -234,7 +273,8 @@ has been made, and a save refuses if somebody else saved in between
     const n = d.antibody_values;
     banner('ok', `Saved ${esc(state.gene)} ${esc(state.application)} methods: ${Object.keys(d.conditions).length} run `
       + `${Object.keys(d.conditions).length === 1 ? 'detail' : 'details'} and ${n} antibody ${n === 1 ? 'value' : 'values'}`
-      + (d.removed.length + d.antibodies_removed.length ? `, ${d.removed.length + d.antibodies_removed.length} removed` : '') + '.');
+      + (d.removed.length + d.antibodies_removed.length + (d.own_removed || []).length
+         ? `, ${d.removed.length + d.antibodies_removed.length + (d.own_removed || []).length} removed` : '') + '.');
     arm(false, 'Saved. Change a box and preview again to make another change.');
   });
 

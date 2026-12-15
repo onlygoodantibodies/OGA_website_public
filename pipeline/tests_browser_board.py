@@ -5089,3 +5089,46 @@ class TheWbCheckSaysWhyAndStoresTheNotesInARealBrowserTests(_RealBrowserHarness)
                 "description", "thin_beside")),
             [("thin 16 kDa line stays", "thin"), ("thin line under 18", "thin")])
         self.assertEqual(self.errors, [])
+
+
+class MethodsPageOwnConditionInARealBrowserTests(_RealBrowserHarness):
+    """One antibody's own blocking, typed on /pipeline/methods/ (15 Dec 2026):
+    the control is drawn by the page's script and read back by it, which no
+    response test can see."""
+
+    def test_a_condition_typed_for_one_antibody_is_previewed_and_stored_on_it(self):
+        from datetime import date
+
+        from pipeline.models import (AntibodyMethod, Company, MethodsRecord,
+                                     PublicationImage, Report)
+        company = Company.objects.using(DB).create(name="Cell Signaling Technology")
+        ab = Antibody.objects.using(DB).create(
+            target=self.target, company=company, catalogue_number="12041",
+            wb_recommended=True, site=self.site)
+        PublicationImage.objects.using(DB).create(
+            antibody=ab, application_type="WB", image="publication_images/2026/x_WB.png")
+        Report.objects.using(DB).create(target=self.target, zenodo_doi="https://doi.org/10.5281/zenodo.1",
+                                        zenodo_date=date(2024, 1, 1))
+        MethodsRecord.objects.using(DB).create(
+            target=self.target, application="WB",
+            conditions={"membrane": "nitrocellulose", "blocking": "5% milk, 1 hour"})
+
+        page = self.page
+        page.goto(f"{self.live_server_url}/pipeline/methods/?gene=SNCA&app=WB")
+        page.click(f"#m-own-{ab.pk} ~ .m-own-add")
+        row = page.locator(f"#m-own-{ab.pk} .m-own-row")
+        row.locator('[data-own="key"]').select_option("blocking")
+        row.locator('[data-own="value"]').fill("5% BSA in TBST")
+        page.fill(f"#m-amount-{ab.pk}", "1/1000")
+        page.click("#m-preview")
+        page.wait_for_selector("#m-result pre")
+        shown = page.locator("#m-result pre").first.text_content()
+        self.assertIn("blocked with 5% BSA in TBST", shown)
+        self.assertNotIn("milk", shown)
+        page.click("#m-save")
+        page.wait_for_function("document.querySelector('#m-banner').textContent.includes('Saved')")
+        stored = AntibodyMethod.objects.using(DB).get(antibody=ab)
+        self.assertEqual(stored.conditions, {"blocking": "5% BSA in TBST"})
+        self.assertEqual(MethodsRecord.objects.using(DB).get(target=self.target).conditions["blocking"],
+                         "5% milk, 1 hour")
+        self.assertEqual(self.errors, [])

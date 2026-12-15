@@ -836,6 +836,19 @@ def conditions_of(record) -> dict:
 _CLEANED: dict = {}
 
 
+def conditions_for(record, value=None) -> dict:
+    """The run as one antibody had it: the record's conditions, with any this
+    antibody's own row states in their place (`AntibodyMethod.conditions`).
+    One merge for every surface, so the paragraph, the API's `conditions` and
+    the methods page's preview cannot disagree about which blocking a
+    particular antibody had."""
+    merged = dict(conditions_of(record))
+    own = getattr(value, "conditions", None) or {}
+    if own:
+        merged.update(clean_conditions(record.application, own))
+    return merged
+
+
 def stamp() -> str:
     """A fingerprint of everything the paragraphs are made from — the count
     and newest change of both tables — for a caller holding an ETag
@@ -899,7 +912,7 @@ def for_staged(items) -> dict:
         if record is None:
             continue
         value = values.get((ab.pk, app))
-        body = text(app, conditions_of(record), antibody_label(ab),
+        body = text(app, conditions_for(record, value), antibody_label(ab),
                     value.amount if value else "",
                     source_for(reports.get(ab.target_id, [])), ab.host_species)
         if body:
@@ -974,7 +987,8 @@ def for_antibodies(antibodies, axes=None, curated=None) -> dict:
             value = values.get((ab.pk, app))
             amount = value.amount if value else ""
             source = sources.get(ab.target_id, "")
-            body = text(app, conditions_of(record), antibody_label(ab), amount, source,
+            conditions = conditions_for(record, value)
+            body = text(app, conditions, antibody_label(ab), amount, source,
                         ab.host_species)
             if not body:
                 continue
@@ -983,7 +997,7 @@ def for_antibodies(antibodies, axes=None, curated=None) -> dict:
                 "amount": amount or None,
                 "basis": (value.basis or None) if value else None,
                 "source": source or None,
-                "conditions": conditions_of(record),
+                "conditions": conditions,
             }
     return out
 

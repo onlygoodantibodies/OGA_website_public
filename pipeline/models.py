@@ -2128,6 +2128,14 @@ class AntibodyMethod(models.Model):
         Antibody, on_delete=models.CASCADE, related_name='methods')
     amount = models.CharField(max_length=120, blank=True)
     basis = models.CharField(max_length=20, choices=Basis.choices, blank=True)
+    # Where this antibody's run differed from the record's (15 Dec 2026): the
+    # same keys as `MethodsRecord.conditions`, and each one stated here
+    # replaces the record's for this antibody's paragraph only. NR3C1's
+    # western blots were blocked in milk except 12041's, in BSA; with one
+    # value per gene the exception could only be a note inside the shared
+    # value, so every NR3C1 paragraph said milk with 12041's BSA in brackets.
+    # Nullable, never defaulted, so a rollback's INSERT still succeeds.
+    conditions = models.JSONField(null=True, blank=True)
     # Page and figure in the report, for a person checking the value.
     where = models.CharField(max_length=255, blank=True)
     source_ref = models.CharField(max_length=32, blank=True)

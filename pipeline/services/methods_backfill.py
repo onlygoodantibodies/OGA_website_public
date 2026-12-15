@@ -335,10 +335,16 @@ def apply(p: Plan) -> dict:
         counts["records"] += rec["status"] != "same"
     for m in p.antibody_methods:
         record = records[(m["target"].pk, m["application"])]
+        # The file has no per-antibody conditions; ones typed on the methods
+        # page (`AntibodyMethod.conditions`) ride over the re-created row.
+        kept = (AntibodyMethod.objects.filter(record=record, antibody=m["antibody"])
+                .exclude(conditions__isnull=True).order_by("-updated_at", "-id")
+                .values_list("conditions", flat=True).first())
         AntibodyMethod.objects.filter(record=record, antibody=m["antibody"]).delete()
         AntibodyMethod.objects.create(record=record, antibody=m["antibody"],
                                       amount=m["amount"][:120], basis=m["basis"],
-                                      where=m["where"], source_ref=m["source_ref"])
+                                      where=m["where"], source_ref=m["source_ref"],
+                                      conditions=kept or None)
         counts["antibody_methods"] += m["status"] != "same"
     # Fresh copies: the plan's promise is about what was blank when it was
     # read, and a session edited on the board since keeps its edit.
