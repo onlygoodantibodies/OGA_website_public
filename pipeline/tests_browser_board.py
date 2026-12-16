@@ -5132,3 +5132,34 @@ class MethodsPageOwnConditionInARealBrowserTests(_RealBrowserHarness):
         self.assertEqual(MethodsRecord.objects.using(DB).get(target=self.target).conditions["blocking"],
                          "5% milk, 1 hour")
         self.assertEqual(self.errors, [])
+
+
+class TakingASiteOffTheGeneInARealBrowserTests(_RealBrowserHarness):
+    """The gene page's *Take … off this gene* asks on the page, then saves and
+    redraws the card through the funding board, and the import's site goes by
+    its own button (UBC, 16 Dec 2026). A reveal that reached no listener, or a
+    save whose receipt the redraw wiped, would look exactly like no control."""
+
+    def test_a_superuser_takes_both_kinds_of_site_off(self):
+        from pipeline.models import TargetNomination
+        User.objects.using("academy_db").update(is_superuser=True)
+        mcgill = Site.objects.using(DB).create(name="McGill", short_code="MCG")
+        Target.objects.using(DB).filter(pk=self.target.pk).update(site=mcgill)
+        TargetNomination.objects.using(DB).create(target=self.target, site=mcgill)
+        TargetNomination.objects.using(DB).create(target=self.target, site=self.site)
+        self.page.goto(f"{self.live_server_url}/pipeline/target/{self.target.pk}/")
+        self.page.click("text=Take McGill off this gene…")
+        self.page.click("text=Yes, take McGill off")
+        self.page.wait_for_selector("#funding-receipt:not(.hidden)")
+        self.assertIn("McGill is no longer on this gene",
+                      self.page.text_content("#funding-receipt"))
+        self.assertEqual(self.page.locator("text=Take McGill off this gene…").count(), 0)
+        self.page.click("text=Take McGill off this gene")
+        self.page.wait_for_function(
+            "!document.body.innerText.includes('Take McGill off this gene')")
+        self.target.refresh_from_db(using=DB)
+        self.assertIsNone(self.target.site_id)
+        self.assertEqual(list(TargetNomination.objects.using(DB)
+                              .filter(target=self.target).values_list("site__name", flat=True)),
+                         ["Leicester"])
+        self.assertEqual(self.errors, [])

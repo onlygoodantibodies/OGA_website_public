@@ -54,7 +54,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_safe
 
 from pipeline.models import PublicationImage
-from pipeline.services import availability, methods_text
+from pipeline.services import availability, judgement_log, methods_text
 
 from . import api_throttle, recommendations as R
 from .api_views import (
@@ -96,7 +96,11 @@ from .api_views import (
 #
 # 8 since 6 Dec 2026 (API 3.1.0): `never_released` on every row and as the
 # last CSV column.
-MANIFEST_VERSION = 8
+#
+# 9 since 16 Dec 2026 (API 3.2.0): `result_changed_at` on every row with
+# results, and as the last CSV column — when the result last changed after
+# the figure went public, blank where no change is recorded.
+MANIFEST_VERSION = 9
 
 # Default filename pattern, matching the portal's Settings panel default so a
 # consumer who set one there gets the same names from both routes.
@@ -249,6 +253,9 @@ def _fingerprint(qs, curated_ids):
     # A methods record loaded or corrected changes `oga_methods_text` with no
     # figure moving, so it breaks the ETag the way a verdict does.
     digest.update((f'methods:{methods_text.stamp()}\n').encode())
+    # `result_changed_at` is read from the judgement log, so a new entry
+    # breaks the ETag — a client syncing on it must not 304 past a date.
+    digest.update((f'changes:{judgement_log.stamp()}\n').encode())
     # Every recommendation flag, from the one list — an IHC verdict moves the
     # ETag like any other.
     rows = qs.values_list(
@@ -348,6 +355,9 @@ def _rows(qs, consumer, curated_ids, include_results, attach_images=False):
     methods = (methods_text.for_antibodies({i.antibody for i in images},
                                            curated=set(curated_ids))
                if include_results else {})
+    # When each result last changed after going public (3.2.0), one query.
+    changes = (judgement_log.last_changed({i.antibody_id for i in images})
+               if include_results else {})
 
     rows = []
     seen_names = {}
@@ -396,6 +406,13 @@ def _rows(qs, consumer, curated_ids, include_results, attach_images=False):
             # (2.5.0); blank where there is no button.
             row['oga_methods_text'] = (methods.get(image.antibody_id, {})
                                        .get(image.application_type, {}).get('text', ''))
+            # When this result last changed after the figure went public;
+            # `None` where no change is recorded (recording began 30 Sep
+            # 2026, `judgement_log.RECORDED_SINCE`), never a guessed date.
+            changed = judgement_log.since_published(
+                changes, image.antibody_id, image.application_type,
+                image.created_at)
+            row['result_changed_at'] = changed.isoformat() if changed else None
 
         filename = _filename(pattern, row, _extension_of(url))
         if filename in seen_names:
@@ -442,7 +459,7 @@ CSV_COLUMNS = [
     'application', 'application_display',
     'oga_display', 'oga_qualifier',
     'product_link', 'discontinued', 'gene_page_url', 'image_id', 'added_at',
-    'oga_support', 'oga_methods_text', 'never_released',
+    'oga_support', 'oga_methods_text', 'never_released', 'result_changed_at',
 ]
 
 

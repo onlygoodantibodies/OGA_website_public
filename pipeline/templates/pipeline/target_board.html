@@ -21,7 +21,10 @@
       <p class="text-gray-600 mt-1 max-w-3xl text-sm">
         Every target, every site. Click a cell to edit it — changes save straight away.
         Rows flagged <span class="font-semibold text-amber-700">duplicate</span> are the
-        same gene on more than one site's list.
+        same gene on more than one site's list. To settle which site keeps one, open
+        the gene (click its name or the flag): each site has its own entry there with
+        <b>Take … off this gene</b>. A site can take itself off; only a superuser can
+        take another site off.
       </p>
       {% comment %}The subtitle above promised a state the page never said how to
       reach, and the sixth field test went looking: the SITES cell takes one value
@@ -463,7 +466,8 @@
       return `<tr data-row="${r.id}" class="hover:bg-gray-50 align-top">
         <td class="px-3 py-2 sticky left-0 bg-white font-semibold text-gray-900">
           <a href="/pipeline/target/${r.id}/" class="hover:text-ycharos-700">${esc(r.gene)}</a>
-          ${dupSites ? `<span class="block mt-1">${pill('duplicate: ' + dupSites.join(', '), 'warn')}</span>` : ''}
+          ${dupSites ? `<a href="/pipeline/target/${r.id}/#funding-card" class="block mt-1"
+              title="Open the gene to take a site off">${pill('duplicate: ' + dupSites.join(', '), 'warn')}</a>` : ''}
           ${r.family ? `<span class="block text-xs text-gray-400 mt-0.5">${esc(r.family)} family</span>` : ''}
         </td>
         ${/* The other names, under the protein rather than in a column of their

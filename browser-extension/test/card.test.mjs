@@ -338,3 +338,30 @@ test("an unscoped headline still states the whole record", () => {
   assert.match(out.verdict, /IP/,
     "a proximity guess shrank the headline to its own application");
 });
+
+test("a product that cannot be bought says so in the header, beside its supplier", () => {
+  // Owner, 16 Dec 2026: "discontinued" sat at the end of the details line,
+  // under the figure and the caveats, where a reader deciding whether to order
+  // the antibody had already stopped reading. Two facts, worded apart — a
+  // product never released was not withdrawn.
+  const { index, doc } = load();
+  const base = Object.values(index.antibodies)[0];
+  const header = (card) => card.querySelector(".hd-t .sup").textContent;
+  const meta = (card) => (card.querySelector(".meta") || { textContent: "" }).textContent;
+
+  const onSale = { ...base, d: undefined, nr: undefined };
+  let { card } = draw(index, doc, onSale, { ...baseStatus(onSale), level: "green" });
+  assert.equal(header(card), onSale.s);
+  assert.equal(card.querySelector(".hd-t .disc"), null);
+
+  const withdrawn = { ...base, d: true, nr: undefined };
+  ({ card } = draw(index, doc, withdrawn, { ...baseStatus(withdrawn), level: "green" }));
+  assert.equal(header(card), `${base.s} · discontinued`);
+  assert.equal(card.querySelector(".hd-t .disc").textContent, "discontinued");
+  assert.ok(!meta(card).includes("discontinued"), "said twice: still on the details line");
+
+  const neverSold = { ...base, d: undefined, nr: true };
+  ({ card } = draw(index, doc, neverSold, { ...baseStatus(neverSold), level: "green" }));
+  assert.equal(header(card), `${base.s} · not released by the supplier`);
+  assert.ok(!header(card).includes("discontinued"));
+});

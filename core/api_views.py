@@ -59,14 +59,14 @@ from pipeline.models import (
 from .models import APIConsumer, ReviewedAntibody
 
 from . import api_throttle, api_usage
-from pipeline.public import (control_word, is_verdict_application,
+from pipeline.public import (KNOCKOUT, control_word, is_verdict_application,
                              public_targets, published_antibodies,
                              published_figures, uniprot_mapping)
 # Clonality from the enum and `is_recombinant` together — see
 # pipeline/services/clonality.py.
 from pipeline.services import availability
 from pipeline.services import clonality as clonality_svc
-from pipeline.services import methods_text
+from pipeline.services import judgement_log, methods_text
 
 from . import recommendations as R
 from .recommendations import (INTERIM_NOTES, SCOPE_NOTE, curated_gene_ids,
@@ -405,7 +405,7 @@ def _get_report_link(target):
 # ─────────────────────────────────────────────────────────
 
 def _serialise_antibody(antibody, gene_rec_status, include_results=True,
-                        axes=None, methods=None):
+                        axes=None, methods=None, changes=None):
     """
     Build the JSON representation of a pipeline antibody.
 
@@ -457,9 +457,14 @@ def _serialise_antibody(antibody, gene_rec_status, include_results=True,
             'experiment_type': img.application_type,
             'experiment_type_display': img.get_application_type_display(),
             # `knockout` or `knockdown` — what the figure's legend names as the
-            # genetic control. Additive (CLAUDE.md: nothing is ever removed);
-            # `null` on a figure released before the column existed.
-            'control': control_word(img.control_genotype) or None,
+            # genetic control. A figure released before the column existed
+            # (18 Sep 2026) is blank, and since 3.2.0 reads `knockout` here as
+            # it always has on the gene page (`public.control_kinds`): every
+            # knockdown among those figures was marked from the lab records
+            # when the column arrived, so a blank is a knockout, and `null`
+            # told a consumer "unknown" about something known (a manufacturer asked,
+            # 16 Dec 2026).
+            'control': control_word(img.control_genotype or KNOCKOUT),
             # Derive from storage so it stays correct after the R2 flip:
             # local storage → '/media/…' (prefix BASE_URL); R2 → absolute URL already.
             'image_url': (
@@ -560,6 +565,23 @@ def _serialise_antibody(antibody, gene_rec_status, include_results=True,
         }
         for app, m in (methods.get(antibody.pk) or {}).items()
     }
+
+    # When each published result last changed (3.2.0), keyed by application
+    # like `oga_support` and present only where a change is recorded after the
+    # figure went public — `judgement_log.RECORDED_SINCE` is when recording
+    # began, so an absent key is "no recorded change", never "unchanged".
+    # Only where the caller resolved `changes`: the MCP connector's database
+    # role is not granted the log, so it passes nothing and gets no key.
+    if changes is not None and include_results:
+        changed_at = {}
+        for img in antibody.publication_images.all():
+            if not is_verdict_application(img.application_type):
+                continue
+            when = judgement_log.since_published(
+                changes, antibody.pk, img.application_type, img.created_at)
+            if when is not None:
+                changed_at[img.application_type] = when.isoformat()
+        result['oga_result_changed_at'] = changed_at
 
     # Embed card URLs
     if antibody.rrid:
@@ -763,10 +785,12 @@ def antibodies_feed(request):
     # And the methods behind each figure, in four queries for the page.
     feed_methods = methods_text.for_antibodies(rows, axes=feed_axes,
                                                 curated=curated)
+    # And when each result last changed, in one query (3.2.0).
+    feed_changes = judgement_log.last_changed([ab.pk for ab in rows])
 
     results = [
         _serialise_antibody(ab, ab.target_id in curated, axes=feed_axes,
-                            methods=feed_methods)
+                            methods=feed_methods, changes=feed_changes)
         for ab in rows
     ]
 
@@ -1090,9 +1114,11 @@ def gene_detail(request):
 
     rows = list(qs)
     detail_methods = methods_text.for_antibodies(rows)
+    detail_changes = judgement_log.last_changed([ab.pk for ab in rows])
     for ab in rows:
         serialised = _serialise_antibody(ab, target_rec_status,
-                                         methods=detail_methods)
+                                         methods=detail_methods,
+                                         changes=detail_changes)
         results.append(serialised)
 
         supplier = serialised['metadata'].get('supplier') or 'Unknown'

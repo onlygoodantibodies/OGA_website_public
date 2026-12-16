@@ -315,9 +315,13 @@ _APP_FIELD_TO_DB = {"WB": "WB", "IP": "IP", "IF": "ICC-IF", "FC": "FC",
                     "IHC": "IHC"}
 
 
-def _factual_summary(ab, assessment, dois):
+def _factual_summary(ab, assessment, dois, metadata=None):
     """A plain-fact sentence: what was tested, the verdict per application, and the
-    consensus-protocol DOI it was assessed under. No adjectives, no marketing."""
+    consensus-protocol DOI it was assessed under. No adjectives, no marketing.
+
+    ``metadata`` is the serialised row's own (``_serialise_antibody``), so the
+    availability sentence reads the flags the reply already carries rather than
+    asking ``services/availability.py`` a second time."""
     gene = ab.target.gene_name
     ident = ab.catalogue_number + (f" (RRID {ab.rrid})" if ab.rrid else "")
     # Grouped by the FOUR rungs, not the three legacy statuses. Grouping on
@@ -335,6 +339,17 @@ def _factual_summary(ab, assessment, dois):
     notsup = _of("not_supportive")
     nottested = _of("not_tested")
     parts = [f"{ident} against {gene} is in the dataset."]
+    # Whether a reader can still buy it, second, so it is in the part a model
+    # quotes (owner, 16 Dec 2026). The flags were on every reply already, in
+    # `metadata`, and a model working through a paper's antibodies did not
+    # read them: the gene page hides these products and the extension card
+    # says so, while this sentence was silent. Two facts, never one word —
+    # a product never released was not withdrawn (owner, 6 Dec 2026).
+    metadata = metadata or {}
+    if metadata.get("never_released"):
+        parts.append("The supplier never released this product for sale.")
+    elif metadata.get("discontinued"):
+        parts.append("The supplier lists this product as discontinued.")
     # The site's frame, not the connector's own: OGA characterises antibodies
     # and a gene page is headed "characterisation data", so the sentence
     # describes evidence rather than issuing advice.
@@ -440,7 +455,7 @@ def _enrich(ab, axes=None):
                for app in _APP_FIELD_TO_DB.values()}
     assessment = _assessment(ab, image_types, rec, per_app)
     d["assessment"] = assessment
-    d["summary"] = _factual_summary(ab, assessment, dois)
+    d["summary"] = _factual_summary(ab, assessment, dois, d.get("metadata"))
     d["provenance"] = {
         "rrid": ab.rrid or None,
         "rrid_registry": ab.rrid_link or None,

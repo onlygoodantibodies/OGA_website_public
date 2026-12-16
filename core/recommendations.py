@@ -484,69 +484,32 @@ APPLICATION_FACT = {
                'dependent.'),
     # Drawn only on a gene page that draws an IHC column (`core/views.py`
     # filters by the columns), and never in `APPLICATION_SCOPE` below, which
-    # iterates `_APPLICATION_VOCABULARY` and so never reaches `index.json`.
+    # lists WB and ICC-IF alone and so never reaches `index.json`.
     'IHC': 'Immunohistochemistry results are on cell pellets, not tissue.',
 }
 
-#: What ‘not supportive’ leaves open, per application — the half that defers to
-#: the gene page, and so is never drawn on it.
+#: What the extension's card says under one application's tab, and what the
+#: extension page prints beside its colour key: each application's fact, and
+#: nothing more. Shipped inside ``index.json``, so a change here reaches every
+#: installed build at its next daily refresh with no store review.
 #:
-#: Added 29 Aug 2026 as the **interim** half of the capability layer, and it is
-#: here rather than anywhere else for a mechanical reason: this string is
-#: shipped inside ``index.json`` and drawn by the extension's card, so rewording
-#: it reaches every installed build at the next daily refresh with no store
-#: review. The per-antibody caveat cannot — ``q`` is data the shipped build does
-#: not read, and colours live in its JavaScript — so until a release lands, this
-#: is the only thing that stops 491 qualified negatives being read as outright
-#: failures.
+#: **It used to say what ‘not supportive’ leaves open, and that was retired
+#: on 16 Dec 2026** (owner). From 29 Aug 2026 each sentence went on with
+#: "A ‘not supportive’ result may still mean the antibody detected its target
+#: but was not selective; the gene page says which" (IP: captured without
+#: enriching; IF: gave a selective signal), written for builds that drew a
+#: qualified negative as plain *not supportive*. Since 0.3.1 the card gives
+#: those their own chip — *limited support*, and on a western blot *other bands
+#: present* — and under the three western blot results a WB *not supportive*
+#: means no band is clearly lost (``pipeline/services/wb_levels.py``), so the
+#: WB sentence had become false, drawn under a blot whose lanes matched. A
+#: sentence about what a verdict "may still mean" goes stale whenever the
+#: verdicts move; say what each result is (``APPLICATION_FACT``) instead.
 #:
-#: Phrased as a fact about the **vocabulary** rather than about the antibody in
-#: front of the reader, because the card draws this under whichever application
-#: is open and cannot tell a supportive verdict from a negative one. "A 'not
-#: supportive' result may still mean…" is true beside either; "this antibody
-#: detected its target" would not be.
-#:
-#: The quoted word moved from ‘not recommended’ to ‘not supportive’ on 30 Aug
-#: 2026, because it QUOTES the verdict the reader is looking at and that verdict
-#: changed: extension 0.3.0 made the chips *supportive* / *not supportive*, and
-#: the gene page says “Characterisation data supports”. A sentence quoting a word
-#: no surface prints any more reads as being about something else — which is the
-#: opposite of what it is for. Only the quoted verdict changed; the shape, the
-#: “may still mean” hinge and the per-application capability words are as they
-#: were, and the controlled values in ``oga_recommendations`` are untouched
-#: (they are API surface, not words a reader sees).
-#:
-#: Private: every surface draws it through ``APPLICATION_SCOPE``.
-_APPLICATION_VOCABULARY = {
-    'WB': ('A ‘not supportive’ result may still mean the antibody detected '
-           'its target but was not selective; the gene page says which.'),
-    'IP': ('A result that is not supportive overall may still mean the '
-           'antibody captured its target without enriching it; the gene page '
-           'says which.'),
-    'ICC-IF': ('A ‘not supportive’ result may still mean the antibody gave a '
-               'selective signal; the gene page says which.'),
-}
-
-#: The fact and the vocabulary note, in that order, for the surfaces that draw
-#: both — the extension page and every installed extension build, which reads it
-#: out of ``index.json``. Composed rather than typed out, so the split above
-#: cannot let the two halves drift; the strings are byte-identical to what this
-#: dict held before it.
-#:
-#: FC is absent: nothing records a flow cytometry outcome, so there is no
-#: qualified negative for it to warn about and a line here would promise a
-#: nuance the data cannot deliver.
-#: The facts the extension's card carries — all but IP's, whose three-results
-#: sentence is the gene page's (owner, 13 Dec 2026): on a 330px card each IP
-#: chip already names its result, and the sentence would be the longest line
-#: there. The extension page shows the card's set.
-_SCOPE_FACT = {app: fact for app, fact in APPLICATION_FACT.items()
-               if app != 'IP'}
-
-APPLICATION_SCOPE = {
-    app: ' '.join(part for part in (_SCOPE_FACT.get(app), note) if part)
-    for app, note in _APPLICATION_VOCABULARY.items()
-}
+#: IP and IHC are absent on purpose: IP's three-results sentence is the gene
+#: page's (owner, 13 Dec 2026 — on a 330px card each IP chip already names its
+#: result), and IHC's figures are not in ``index.json``. FC has no fact.
+APPLICATION_SCOPE = {app: APPLICATION_FACT[app] for app in ('WB', 'ICC-IF')}
 
 #: ``SCOPE_NOTE`` compressed for a surface that cannot hold the whole sentence.
 #:

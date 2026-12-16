@@ -150,6 +150,30 @@ def test_summary_is_factual_and_cites_doi():
     assert rows[0]["provenance"]["report_dois"]        # consensus-protocol DOI(s)
 
 
+def test_the_summary_says_when_a_product_cannot_be_bought():
+    """Owner, 16 Dec 2026: the flags were in `metadata` and nowhere a model
+    quotes, so a reply about a withdrawn product read like one on sale. Two
+    facts, worded apart — a product never released was not withdrawn — and a
+    product on sale gets no sentence at all."""
+    from pipeline.models import Antibody
+    rows = Antibody.objects.using("pipeline_db").filter(catalogue_number="ab212184")
+    s = portal.antibody_validation(catalogue="ab212184")[0][0]["summary"]
+    assert "discontinued" not in s and "never released" not in s
+    try:
+        rows.update(out_of_market=True)
+        s = portal.antibody_validation(catalogue="ab212184")[0][0]["summary"]
+        assert "The supplier lists this product as discontinued." in s
+        assert s.index("in the dataset.") < s.index("discontinued")
+        assert s.index("discontinued") < s.index("Characterisation data supports")
+
+        rows.update(never_released=True)
+        s = portal.antibody_validation(catalogue="ab212184")[0][0]["summary"]
+        assert "The supplier never released this product for sale." in s
+        assert "discontinued" not in s
+    finally:
+        rows.update(out_of_market=False, never_released=False)
+
+
 def test_the_controlled_vocabulary_is_not_the_prose():
     """`support` is the machine value and does not move when the wording
     does; `verdict` is the words beside it."""

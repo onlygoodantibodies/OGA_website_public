@@ -750,3 +750,75 @@ class TheReferenceHeaderTests(SimpleTestCase):
         literal = ''.join(re.findall(r"'([^']*)'", block))
 
         self.assertEqual(literal, ','.join(CSV_COLUMNS))
+
+
+class AResultSaysWhenItLastChangedTests(ManifestCase):
+    """3.2.0 (a manufacturer asked, 16 Dec 2026): when a result last changed after its
+    figure was published, from the judgement log — and nothing where no change
+    is recorded, since "unchanged" is not something the log can say."""
+
+    def _log(self, antibody, application, field, *, queued=False, at=None):
+        from pipeline.models import JudgementChange
+        row = JudgementChange.objects.using('pipeline_db').create(
+            antibody_id=antibody.pk, catalogue_number=antibody.catalogue_number,
+            application_type=application, field=field, queued=queued,
+            old_value='yes', new_value='no')
+        if at is not None:
+            JudgementChange.objects.using('pipeline_db').filter(
+                pk=row.pk).update(changed_at=at)
+        return row
+
+    def _rows(self):
+        response = self._manifest(self.consumer)
+        self.assertEqual(response.status_code, 200)
+        return {(r['catalogue_number'], r['application']): r
+                for r in response.json()['files']}
+
+    def test_a_change_after_publication_is_dated_and_nothing_else_is(self):
+        self._log(self.ab_abcam, 'IP', 'enriches')
+        self._log(self.ab_abcam, 'WB', 'note')               # moves no result
+        self._log(self.ab_pt_snca, 'FC', 'recommended', queued=True)
+        self._log(self.ab_pt_mapt, 'ICC-IF', 'selective',    # before publication
+                  at=self.icc.created_at - timedelta(days=1))
+        rows = self._rows()
+        self.assertIsNotNone(rows[('ab12345', 'IP')]['result_changed_at'])
+        self.assertIsNone(rows[('ab12345', 'WB')]['result_changed_at'])
+        self.assertIsNone(rows[('10842-1-AP', 'FC')]['result_changed_at'])
+        self.assertIsNone(rows[('66172-1-Ig', 'ICC-IF')]['result_changed_at'])
+
+    def test_the_feed_carries_the_same_date_keyed_by_application(self):
+        self._log(self.ab_abcam, 'IP', 'enriches')
+        expected = self._rows()[('ab12345', 'IP')]['result_changed_at']
+        feed = self.client.get(reverse('api:antibodies_feed'), {'preview': 'true'},
+                               HTTP_X_API_KEY=str(self.consumer.api_key))
+        self.assertEqual(feed.status_code, 200)
+        by_name = {a['antibody_name']: a for a in feed.json()['antibodies']}
+        self.assertEqual(by_name['ab12345']['oga_result_changed_at'],
+                         {'IP': expected})
+        self.assertEqual(by_name['10842-1-AP']['oga_result_changed_at'], {})
+
+    def test_a_new_log_entry_breaks_the_etag(self):
+        """A client syncing on the ETag must not be told 304 past a date."""
+        before = self._etag()
+        self._log(self.ab_abcam, 'IP', 'enriches')
+        self.assertNotEqual(self._etag(), before)
+
+    def test_the_csv_carries_it_as_the_last_column(self):
+        self.assertEqual(CSV_COLUMNS[-1], 'result_changed_at')
+
+
+class ABlankControlReadsKnockoutTests(ManifestCase):
+    """3.2.0: a figure released before the control column existed is a
+    knockout (its knockdowns were marked from the lab records), and the gene
+    page has always said so — `null` told the API's readers "unknown"."""
+
+    def test_every_experiment_names_its_control(self):
+        self.wb.control_genotype = 'KD'
+        self.wb.save(update_fields=['control_genotype'])
+        feed = self.client.get(reverse('api:antibodies_feed'), {'preview': 'true'},
+                               HTTP_X_API_KEY=str(self.consumer.api_key))
+        controls = {(a['antibody_name'], e['experiment_type']): e['control']
+                    for a in feed.json()['antibodies'] for e in a['experiments']}
+        self.assertEqual(controls[('ab12345', 'WB')], 'knockdown')
+        self.assertEqual(controls[('ab12345', 'IP')], 'knockout')
+        self.assertNotIn(None, controls.values())

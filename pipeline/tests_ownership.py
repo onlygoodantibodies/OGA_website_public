@@ -195,3 +195,58 @@ class OnlyASuperuserWritesAnotherSitesRecordsTests(TestCase):
         self.assertEqual(resp.status_code, 200)
         self.assertTrue(TargetNomination.objects.using(DB)
                         .filter(target=mine, funded=True).exists())
+
+
+class TakingASiteOffAGeneTests(TestCase):
+    """Two sites agreeing who keeps a gene had no way to record it — no control
+    on the board, the gene page or Django admin (UBC, 16 Dec 2026). A site takes
+    its own off; only a superuser takes another site's off; nothing else moves."""
+    databases = {DB, "academy_db"}
+
+    def setUp(self):
+        self.mcgill = Site.objects.using(DB).create(name="McGill", short_code="MCG")
+        self.ubc = Site.objects.using(DB).create(name="UBC", short_code="UBC")
+        self.client = _member_client(self, self.ubc)
+        self.gene = Target.objects.using(DB).create(gene_name="HIF1A", site=self.mcgill)
+        self.theirs = TargetNomination.objects.using(DB).create(
+            target=self.gene, site=self.mcgill)
+        self.mine = TargetNomination.objects.using(DB).create(
+            target=self.gene, site=self.ubc)
+
+    def _off(self, field, nom=None):
+        data = {"target_id": self.gene.pk, "field": field, "value": "yes"}
+        if nom:
+            data["nomination_id"] = nom.pk
+        return self.client.post("/pipeline/targets/board/patch/", data)
+
+    def test_a_site_takes_its_own_nomination_off(self):
+        resp = self._off("remove_nomination", self.mine)
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.json()["removed"], "UBC")
+        self.assertEqual(resp.json()["row"]["sites"], ["McGill"])
+        self.assertFalse(TargetNomination.objects.using(DB).filter(pk=self.mine.pk).exists())
+
+    def test_another_sites_nomination_and_import_site_are_refused_and_kept(self):
+        for field, nom in (("remove_nomination", self.theirs), ("remove_import_site", None)):
+            resp = self._off(field, nom)
+            self.assertEqual(resp.status_code, 403, field)
+            self.assertIn("McGill", resp.json()["error"])
+        self.assertTrue(TargetNomination.objects.using(DB).filter(pk=self.theirs.pk).exists())
+        self.gene.refresh_from_db(using=DB)
+        self.assertEqual(self.gene.site_id, self.mcgill.pk)
+
+    def test_a_superuser_takes_another_site_off_entirely(self):
+        User.objects.using("academy_db").update(is_superuser=True)
+        self.assertEqual(self._off("remove_nomination", self.theirs).status_code, 200)
+        resp = self._off("remove_import_site")
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.json()["row"]["sites"], ["UBC"])
+        self.assertEqual(resp.json()["row"]["import_site_also"], "")
+        self.gene.refresh_from_db(using=DB)
+        self.assertIsNone(self.gene.site_id)
+
+    def test_a_nomination_already_gone_says_so(self):
+        TargetNomination.objects.using(DB).filter(pk=self.mine.pk).delete()
+        resp = self._off("remove_nomination", self.mine)
+        self.assertEqual(resp.status_code, 404)
+        self.assertIn("no longer on this gene", resp.json()["error"])

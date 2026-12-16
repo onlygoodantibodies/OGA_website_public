@@ -150,7 +150,7 @@ class EverySurfaceThatShowsARecommendationCarriesTheCaveatTests(TestCase):
                       "enrich it", page)
         self.assertIn('<a href="/using-the-data/">onlygoodantibodies.co.uk/'
                       'using-the-data/</a>', page)
-        self.assertNotIn(R.IP_RESULTS_FACT, R.APPLICATION_SCOPE["IP"])
+        self.assertNotIn("IP", R.APPLICATION_SCOPE)
 
     def test_the_caveat_states_both_facts(self):
         """The constant is the one writer, so this is the only place they live.

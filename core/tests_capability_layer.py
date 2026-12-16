@@ -257,7 +257,7 @@ class TheSentenceStatesOnlyWhatWasRecordedTests(SimpleTestCase):
             self.assertEqual(
                 rec.cell_caption("IP", rec.NOT_RECOMMENDED, unjudged),
                 f"Not supportive {q}")
-        ip_words = " ".join([rec.APPLICATION_SCOPE["IP"], *rec.IP_PHRASES.values(),
+        ip_words = " ".join([rec.APPLICATION_SCOPE.get("IP", ""), *rec.IP_PHRASES.values(),
                              *(m for _, m in rec.IP_RESULT_MEANINGS)])
         self.assertNotIn("efficien", ip_words.lower())
 
@@ -281,47 +281,35 @@ class TheSentenceStatesOnlyWhatWasRecordedTests(SimpleTestCase):
         self.assertEqual(rec.qualifier("FC", rec.RECOMMENDED, _axes()), "")
 
 
-class TheInterimWordingReachesInstalledBuildsTests(SimpleTestCase):
-    """The one lever that moves before a store release.
+class TheCardSaysWhatEachResultIsNotWhatItMayStillMeanTests(SimpleTestCase):
+    """``APPLICATION_SCOPE`` ships inside ``index.json`` and is drawn under the
+    open tab of every installed extension, so it reaches readers with no store
+    review — and a wrong sentence there reaches them the same way.
 
-    ``APPLICATION_SCOPE`` ships inside ``index.json`` and is drawn by the
-    extension's card, so rewording it reaches every installed build at the next
-    daily refresh with no review. The per-antibody caveat cannot: ``q`` is data
-    the shipped build does not read, and its colours live in its JavaScript.
-
-    What is pinned is the property that makes the interim safe — the card draws
-    this under whichever application is open and **cannot tell a supportive
-    verdict from a negative one**, so the sentence has to be true beside either.
-
-    The quoted verdict tracks what the surfaces print: ‘not supportive’ since
-    30 Aug 2026. The assertion is on the quoted word for that reason — a
-    sentence quoting a verdict nobody shows any more is the failure this pins.
+    From 29 Aug to 16 Dec 2026 each entry ended "A ‘not supportive’ result may
+    still mean…", written for builds that drew a qualified negative as plain
+    *not supportive*. Since 0.3.1 those have their own chip, and under the three
+    western blot results a WB *not supportive* means no band is clearly lost,
+    so the WB sentence had become false (owner, 16 Dec 2026). What is pinned is
+    that no entry says what a verdict "may still mean" again.
     """
 
-    def test_every_application_with_a_capability_warns_about_its_negatives(self):
-        for app in rec.CAPABILITY_WORDS:
-            self.assertIn(app, rec.APPLICATION_SCOPE, app)
-            self.assertIn('not supportive', rec.APPLICATION_SCOPE[app], app)
+    def test_no_entry_says_what_a_verdict_may_still_mean(self):
+        for app, text in rec.APPLICATION_SCOPE.items():
+            self.assertNotIn('may still mean', text, app)
+            self.assertNotIn('the gene page says which', text, app)
+
+    def test_each_entry_is_that_applications_fact(self):
+        self.assertEqual(set(rec.APPLICATION_SCOPE), {'WB', 'ICC-IF'})
+        for app, text in rec.APPLICATION_SCOPE.items():
+            self.assertEqual(text, rec.APPLICATION_FACT[app], app)
 
     def test_flow_cytometry_promises_no_nuance_it_cannot_deliver(self):
-        """Nothing records an FC outcome, so there is no qualified negative to
-        warn about."""
+        """Nothing records an FC outcome, so there is nothing to say."""
         self.assertNotIn('FC', rec.APPLICATION_SCOPE)
 
-    def test_the_wording_is_about_the_vocabulary_not_this_antibody(self):
-        """It is drawn under supportive verdicts too. "This antibody detected
-        its target" would be a claim; "a 'not supportive' result may still
-        mean" is a fact about what the word covers, and is true beside either."""
-        for app, text in rec.APPLICATION_SCOPE.items():
-            self.assertIn('may still mean', text, app)
-
-    def test_each_application_names_its_own_capability(self):
-        self.assertIn('detected', rec.APPLICATION_SCOPE['WB'])
-        self.assertIn('captured', rec.APPLICATION_SCOPE['IP'])
-        self.assertIn('selective signal', rec.APPLICATION_SCOPE['ICC-IF'])
-
     def test_immunofluorescence_keeps_the_fixation_caveat_it_already_had(self):
-        """Owner's instruction, 27 Aug 2026. Appended to, not replaced."""
+        """Owner's instruction, 27 Aug 2026."""
         self.assertIn('fixation and permeabilisation',
                       rec.APPLICATION_SCOPE['ICC-IF'])
 

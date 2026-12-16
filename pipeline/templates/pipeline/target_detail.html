@@ -369,12 +369,14 @@
         below files a proper one.
       </p>
     {% elif import_site_also %}
-      <p class="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 mb-4">
+      <div id="import-site-note" class="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 mb-4">
         This gene is also <b>{{ import_site_also }}</b>’s, <b>from the original
         import</b>, beside the nominations below. Each site adds its own; only a
-        superuser can take another site’s off.
-      </p>
+        superuser can take another site’s off — the button for it is under the
+        entries below.
+      </div>
     {% endif %}
+    <p id="funding-receipt" role="status" class="hidden text-sm text-green-800 bg-green-50 border border-green-200 rounded-lg px-3 py-2 mb-4"></p>
     <table class="w-full">
       <tbody id="funding-grid"></tbody>
     </table>
@@ -2036,6 +2038,36 @@ by the same renderer at load and again after every save.{% endcomment %}
         nom.id
           ? 'Changing the site moves this gene onto another bench’s list — it does not add a second one.'
           : 'Nothing has been recorded yet. Filling any of these in files a nomination for this gene.'}</p>`}
+      ${nom.id ? removeControl(r, nom, only) : ''}
+    </div>`;
+  }
+
+  /* Taking a site off the gene (16 Dec 2026). Nothing could until then, so two
+   * sites agreeing who keeps a gene had no way to record it. Two presses: the
+   * first asks, on the page, and names what goes and what stays; the second is
+   * a `.toggle`, so it saves through the same patch endpoint and redraws the
+   * same row as every other cell here. Drawn for everybody — the save says by
+   * name why a member may not take another site's off. */
+  function removeControl(r, nom, only) {
+    const who = nom.site || 'this nomination (no site recorded)';
+    const last = only
+      ? ' It is the only site on this gene, so the gene will be on nobody’s list.'
+      : '';
+    return `<div class="remove-wrap mt-3 pt-3 border-t border-gray-100 text-xs">
+      <button type="button" class="ask-remove text-red-700 hover:underline font-semibold"
+              aria-expanded="false">Take ${esc(who)} off this gene…</button>
+      <div class="remove-confirm hidden mt-2 p-2 rounded bg-red-50 border border-red-200 text-red-900">
+        <p>This takes ${esc(who)}’s entry — its funder, project, funded flag and
+           notes — off ${esc(r.gene || 'this gene')}.${last} The gene’s antibodies,
+           cell lines and sessions stay where they are filed. You can take your
+           own site off; only a superuser can take another site off.</p>
+        <p class="mt-2">
+          <button type="button" class="toggle px-2 py-1 rounded bg-red-700 text-white font-semibold"
+                  data-target="${r.id}" data-field="remove_nomination"
+                  data-nomination-id="${nom.id}" data-value="yes">Yes, take ${esc(who)} off</button>
+          <button type="button" class="keep-site ml-2 underline">Keep it</button>
+        </p>
+      </div>
     </div>`;
   }
 
@@ -2097,6 +2129,14 @@ by the same renderer at load and again after every save.{% endcomment %}
              the same gene at two sites is a real state, not a duplicate record.</p>`
         : ''}
       ${blocks}
+      ${/* The import's site, drawn from the row so it appears the moment the
+            last nomination at that site is taken off (HIF1A: McGill was on it
+            both ways), rather than only after a reload. */''}
+      ${r.import_site_also ? `<p class="text-xs mb-3">${esc(r.import_site_also)} is also on
+           this gene from the original import.
+           <button type="button" class="toggle ml-1 font-semibold text-red-700 underline hover:no-underline"
+                   data-target="${r.id}" data-field="remove_import_site"
+                   data-value="yes">Take ${esc(r.import_site_also)} off this gene</button></p>` : ''}
       ${classBlock(r)}
     </td></tr>`;
   }
@@ -2110,6 +2150,29 @@ by the same renderer at load and again after every save.{% endcomment %}
     grid: fundingGrid, errors, csrf, cellChoices,
     urls: {patch: patchUrl},
     rowHtml: fundingRow,
+    /* A removal says what it did. Drawn after the redraw, outside the row, so
+     * the redraw cannot wipe it. */
+    afterPatch: data => {
+      if (!data || !data.removed) return;
+      if (data.removed_field === 'remove_import_site') {
+        const note = document.getElementById('import-site-note');
+        if (note) note.remove();
+      }
+      const receipt = document.getElementById('funding-receipt');
+      receipt.textContent = `${data.removed} is no longer on this gene.`;
+      receipt.classList.remove('hidden');
+      receipt.scrollIntoView({block: 'nearest'});
+    },
+  });
+  document.getElementById('funding-card').addEventListener('click', e => {
+    const ask = e.target.closest('.ask-remove, .keep-site');
+    if (!ask) return;
+    const wrap = ask.closest('.remove-wrap');
+    const box = wrap.querySelector('.remove-confirm');
+    const opener = wrap.querySelector('.ask-remove');
+    const open = ask.classList.contains('ask-remove');
+    box.classList.toggle('hidden', !open);
+    opener.setAttribute('aria-expanded', open ? 'true' : 'false');
   });
 
   /* ── The published record ────────────────────────────────────────── */

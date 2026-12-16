@@ -303,6 +303,65 @@ def _save_report_field(target, field, value):
     report.save(using=DB)
 
 
+#: Taking a site off a gene. Until 16 Dec 2026 nothing could: a site went on a
+#: gene by a nomination, the board flagged the gene "duplicate" when two sites
+#: had one, and there was no control anywhere — board, gene page or Django admin
+#: — to take either off, so UBC's PI was left asking whether it had to be done
+#: "on the backend". `remove_nomination` deletes one site's nomination;
+#: `remove_import_site` clears the Access import's `Target.site`, the other half
+#: of `targets.sites_of`, which would otherwise keep the site on the gene.
+_REMOVALS = {"remove_nomination", "remove_import_site"}
+
+
+def _remove_site(request, target, field, nomination_id):
+    """Take one site off ``target``. Same rule as every other write here: a
+    site may take its own off, and only a superuser may take another site's off
+    (owner, 29 Sep 2026 — *each adds, neither removes*). Nothing else on the gene
+    moves: its antibodies, cell lines and sessions stay where they are filed."""
+    from pipeline.services import ownership
+    if field == "remove_nomination":
+        nom = (TargetNomination.objects.using(DB).select_related("site")
+               .filter(pk=nomination_id, target_id=target.pk).first()
+               if nomination_id else None)
+        if nom is None:
+            return JsonResponse(
+                {"ok": False, "error": "That site is no longer on this gene — "
+                 "somebody may have taken it off already. Bring the page up to "
+                 "date to see who it is on now."}, status=404)
+        site_ids = {nom.site_id or target.site_id}
+        name = nom.site.name if nom.site_id else "the nomination with no site"
+    else:
+        if not target.site_id:
+            return JsonResponse(
+                {"ok": False, "error": "This gene has no site from the original "
+                 "import to take off."}, status=404)
+        site_ids = {target.site_id}
+        name = target.site.name
+    refused = ownership.refusal_now(site_ids, action="take off")
+    if refused:
+        return JsonResponse({"ok": False, "error": refused}, status=403)
+    if field == "remove_nomination":
+        nom.delete(using=DB)
+    else:
+        target.site = None
+        target.save(using=DB, update_fields=["site"])
+    logger.info("site %s taken off %s by %s", name, target.gene_name,
+                getattr(request.user, "username", "?"))
+    fresh = (board.apply_filters(board.board_queryset(), **_filters(request))
+             .filter(pk=target.pk).first())
+    if fresh is None:
+        return JsonResponse({"ok": True, "matches": False, "row": None,
+                             "removed": name, "removed_field": field})
+    return JsonResponse({
+        "ok": True,
+        "matches": True,
+        "removed": name,
+        "removed_field": field,
+        "row": board.row_for(fresh, board.application_coverage([target.pk])),
+        "duplicate_sites": board.duplicate_sites_for(fresh.gene_name or ""),
+    })
+
+
 @pipeline_member_required
 @require_POST
 def target_board_patch(request):
@@ -341,6 +400,8 @@ def target_board_patch(request):
     # (field test, 29 Sep 2026); filed at the editor's own site it is that
     # bench's data, beside the other's rather than over it.
     new_nomination_site = None
+    if field in _REMOVALS:
+        return _remove_site(request, target, field, nomination_id)
     if field in _NOMINATION_FIELDS:
         noms = TargetNomination.objects.using(DB).filter(target_id=target.pk)
         noms = noms.filter(pk=nomination_id) if nomination_id else noms.order_by("pk")

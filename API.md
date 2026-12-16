@@ -45,7 +45,7 @@ another.
 
 The API tells you itself, so you do not have to watch this page:
 
-- **Every `/api/` reply carries an `OGA-API-Version` header** — `3.0.0` today.
+- **Every `/api/` reply carries an `OGA-API-Version` header** — the current version, such as `3.2.0`.
   Keep the last value you saw; when it moves, something changed.
 - **`GET /changelog/?since=<that version>`** answers what changed since, as
   JSON, newest first, with no key. Each change has a `kind` — `added`,
@@ -339,7 +339,7 @@ curl -s -H "X-API-Key: YOUR_API_KEY_HERE" \
 
 ```json
 {
-  "manifest_version": 8,
+  "manifest_version": 9,
   "generated_at": "2026-08-05T14:52:15.005985+00:00",
   "dataset_version": "e91d64dd2bff512cf0ede397aa40c0c58d4554451126641eec504ce0a18bf248",
   "consumer": "Abcam",
@@ -374,6 +374,7 @@ curl -s -H "X-API-Key: YOUR_API_KEY_HERE" \
       "oga_support": "limited_support",
       "oga_display": "Limited support",
       "oga_qualifier": "captures the target but does not enrich it",
+      "result_changed_at": "2026-12-13T11:02:41.118204+00:00",
       "filename": "ACE_ab254222_IP.png"
     }
   ],
@@ -491,8 +492,8 @@ curl -s -H "X-API-Key: YOUR_API_KEY_HERE" \
 ```
 
 ```csv
-url,filename,gene,catalogue_number,rrid,supplier,application,application_display,oga_display,oga_qualifier,product_link,discontinued,gene_page_url,image_id,added_at,oga_support,oga_methods_text,never_released
-https://onlygoodantibodies.co.uk/media/publication_images/2026/ab254222_WB.png,ACE_ab254222_WB.png,ACE,ab254222,AB_3073965,Abcam,WB,Western Blot,Supportive,selective,https://www.abcam.com/ab254222,False,https://onlygoodantibodies.co.uk/antibodies/ACE/,1,2026-08-05T14:52:33.547850+00:00,supportive,,False
+url,filename,gene,catalogue_number,rrid,supplier,application,application_display,oga_display,oga_qualifier,product_link,discontinued,gene_page_url,image_id,added_at,oga_support,oga_methods_text,never_released,result_changed_at
+https://onlygoodantibodies.co.uk/media/publication_images/2026/ab254222_WB.png,ACE_ab254222_WB.png,ACE,ab254222,AB_3073965,Abcam,WB,Western Blot,Supportive,selective,https://www.abcam.com/ab254222,False,https://onlygoodantibodies.co.uk/antibodies/ACE/,1,2026-08-05T14:52:33.547850+00:00,supportive,,False,
 ```
 
 ### What a result says, in three columns
@@ -677,6 +678,27 @@ curl -s -H "X-API-Key: YOUR_API_KEY_HERE" \
 figure with no supportive result reads as tested and not supported, rather than
 not yet judged. It says nothing about this antibody, and it does not mean the
 gene has a supportive result. Called `gene_has_recommendations` until 3.0.0.
+
+### When a result last changed — `oga_result_changed_at`
+
+Since 3.2.0, keyed by application like `oga_support`: when that result last
+changed **after its figure was published** — a re-read, a change of
+judgement, or a re-grade under revised criteria. The manifest carries the same
+date per row as `result_changed_at`, beside `added_at`, which is when the
+figure was published.
+
+```json
+{ "oga_result_changed_at": { "IP": "2026-12-13T11:02:41.118204+00:00" } }
+```
+
+- **An application is present only where a change is recorded.** Recording
+  began on **30 September 2026**, so an absent application means no recorded
+  change since then — not that the result has never changed.
+- **A change made before the figure was published does not count**: the
+  result a reader first saw already carried it.
+- **It says when, not what.** The result itself is `oga_support`; keep your
+  own snapshot if you need the previous value.
+- Not on the MCP connector.
 
 ### How each figure was made — `oga_methods`
 
@@ -1388,6 +1410,24 @@ until something actually changes.
 
 The version in `openapi.json` (`info.version`) is this API's, not the site's.
 It is **not** the `v1` in the URL — that is the path and has not moved.
+
+### 3.2.0 — 16 December 2026
+
+**Added: when each result last changed.** `oga_result_changed_at` on every
+antibody in `/antibodies/` and `/gene-detail/`, keyed by application, and
+`result_changed_at` on every `/manifest/` row with results (the last CSV
+column, so no other column moves; `manifest_version` is 9). It is the date the
+result last changed after its figure was published, present only where a
+change is recorded. Recording began on 30 September 2026, so an absent date
+means no recorded change since then, not that the result never changed. See
+[When a result last changed](#when-a-result-last-changed--oga_result_changed_at).
+The manifest's ETag changes when a date does.
+
+**Changed: `experiments[].control` is never null.** A figure released before
+September 2026 reads `knockout` where it read `null`. Every knockdown among
+those figures was marked from the lab records when the field arrived, so a
+null was a knockout, and the gene page has always shown it as one. Nothing
+needs doing unless you treated null as unknown.
 
 ### 3.1.4 — 13 December 2026
 

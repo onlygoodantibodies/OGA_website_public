@@ -765,11 +765,19 @@
     // `AB986` is a Millipore number and an Abcam-shaped one, which is the whole
     // reason the matcher gates that code on the supplier at all.
     const supplier = (rec && rec.s) || (s.confusion && s.confusion.supplier) || "";
+    // Whether it can still be bought, beside the supplier who would sell it
+    // (owner, 16 Dec 2026). It sat at the end of the details line, under the
+    // figure and the caveats, where a reader deciding whether to order it had
+    // already stopped reading. Two facts, worded apart: `nr` was never put on
+    // sale, which is not a withdrawal (owner, 6 Dec 2026).
+    const avail = rec && (rec.nr ? "not released by the supplier"
+      : rec.d ? "discontinued" : "");
     parts.push(`<div class="hd hd-${s.level}">
       <span class="dot"></span>
       <div class="hd-t">
         <strong>${esc(rec ? rec.n : (hit.matched || "").trim())}</strong>
-        ${supplier ? `<span class="sup">${esc(supplier)}</span>` : ""}
+        ${supplier || avail ? `<span class="sup">${esc(supplier)}${supplier && avail ? " · " : ""}${
+          avail ? `<span class="disc">${esc(avail)}</span>` : ""}</span>` : ""}
       </div>
     </div>`);
 
@@ -891,8 +899,6 @@
       if (rec.h) meta.push(esc(rec.h));
       if (rec.c) meta.push(esc(rec.c));
       if (hit.rrid) meta.push(`RRID ${esc(hit.rrid)}`);
-      if (rec.d) meta.push(`<span class="disc">discontinued</span>`);
-      else if (rec.nr) meta.push(`<span class="disc">not released by the supplier</span>`);
       if (meta.length) parts.push(`<div class="meta">${meta.join(" · ")}</div>`);
 
       parts.push(`<div class="prov">${rec.ind === false
@@ -1007,6 +1013,7 @@
   .hd-grey   .dot { background: #9aa6b2; }
   .hd-t strong { font-size: 14px; font-weight: 650; }
   .hd-t .sup { display: block; color: #5d6b7a; font-size: 11.5px; }
+  .hd-t .disc { color: #a82525; font-weight: 600; }
   .verdict { font-weight: 600; margin-bottom: 5px; }
   /* Never its own colour: .verdict is green/amber/red by level, and a blue
      link inside it reads as a second signal about the antibody. It says it
@@ -1063,7 +1070,6 @@
   .fig img { width: 100%; border-radius: 6px; border: 1px solid #e2e8ee; display: block; background: #fafcfe; }
   .fig figcaption { color: #5d6b7a; font-size: 11px; margin-top: 3px; }
   .meta { color: #5d6b7a; font-size: 11.5px; margin-bottom: 6px; }
-  .meta .disc { color: #a82525; }
   .handoff { margin: 8px 0 0; color: #4b5866; font-size: 11.5px; line-height: 1.45; }
   .handoff a { white-space: nowrap; }
   .prov { color: #45525f; font-size: 11.5px; border-top: 1px solid #eef2f6; padding-top: 7px; margin-bottom: 7px; }
@@ -1075,6 +1081,7 @@
     .hd-t .sup, .why, .scope, .appscope, .meta, .prov, .fig figcaption { color: #9fadbb; }
     .chip-r { background: #123020; color: #7ddba3; border-color: #1e5335; }
     .chip-n { background: #3a1a1a; color: #f2a3a3; border-color: #5c2a2a; }
+    .hd-t .disc { color: #f2a3a3; }
     .chip-u { background: #262d36; color: #94a2b0; border-color: #333d48; }
     .chip-n.chip-q { background: #3a2f10; color: #f0cc72; border-color: #6a5416; }
     .chip-on { outline-color: #e7edf3; }

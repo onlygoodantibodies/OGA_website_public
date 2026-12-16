@@ -101,22 +101,17 @@ class TheIndexCarriesTheCaveatTests(TestCase):
         self.assertEqual(scope["IF"], R.APPLICATION_SCOPE["ICC-IF"])
         self.assertNotIn("ICC-IF", scope)
 
-    def test_every_application_with_a_capability_ships_its_interim_warning(self):
-        """The one thing that reaches an installed build before a store
-        release. `q` is data the shipped code does not read and the colours are
-        in its JavaScript, so until a release lands this sentence is all that
-        stops 491 qualified negatives being read as outright failures.
-
-        Keyed the way the card keys its tabs — a warning under a key no tab uses
-        never draws, and nothing on the card would say so.
+    def test_the_index_ships_no_sentence_about_what_a_verdict_may_still_mean(self):
+        """Retired 16 Dec 2026 (owner): the card gives a qualified negative its
+        own chip, and a WB *not supportive* now means no band is clearly lost,
+        so "may still mean the antibody detected its target" was false under
+        the blot it was drawn beside. The facts stay; IP has none on the card.
         """
         scope = build_index()["application_scope"]
-        for key in ("WB", "IP", "IF"):
-            self.assertIn(key, scope, key)
-            self.assertIn("not supportive", scope[key], key)
-            self.assertIn("may still mean", scope[key], key)
-        # Nothing records a flow cytometry outcome, so a line there would
-        # promise a nuance the data cannot deliver.
+        self.assertEqual(set(scope), {"WB", "IF"})
+        for key, text in scope.items():
+            self.assertNotIn("may still mean", text, key)
+        # Nothing records a flow cytometry outcome.
         self.assertNotIn("FC", scope)
 
     def test_the_client_can_read_every_code_the_index_ships(self):

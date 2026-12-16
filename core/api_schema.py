@@ -320,9 +320,12 @@ def _schemas():
                     'enum': ['knockout', 'knockdown', None],
                     'description': 'The genetic control the figure\'s legend '
                                    'names: a knockout line, or a knockdown '
-                                   '(siRNA/shRNA) of the gene. null on a figure '
-                                   'released before September 2026, which is '
-                                   'read as knockout on the gene page.'},
+                                   '(siRNA/shRNA) of the gene. Never null '
+                                   'since 3.2.0: a figure released before '
+                                   'September 2026 reads knockout, as it does '
+                                   'on the gene page (its knockdowns were '
+                                   'marked from the lab records). Null stays '
+                                   'in the type for clients built earlier.'},
                 'image_url': {
                     'type': ['string', 'null'], 'format': 'uri',
                     'description': 'Public, permanent, no key required. Send a '
@@ -370,6 +373,19 @@ def _schemas():
                     'items': {'$ref': '#/components/schemas/Experiment'}},
                 'embed_urls': {'type': ['object', 'null'],
                                'additionalProperties': {'type': 'string'}},
+                'oga_result_changed_at': {
+                    'type': 'object',
+                    'additionalProperties': {'type': 'string',
+                                             'format': 'date-time'},
+                    'description': (
+                        'When each result last changed after its figure was '
+                        'published, keyed by application like `oga_support` '
+                        '(3.2.0). An application is present only where a '
+                        'change is recorded: recording began on 30 September '
+                        '2026, so an absent application means no recorded '
+                        'change, not that the result never changed. A '
+                        'figure\'s publication date is `added_at` on the '
+                        'manifest. Not on the MCP connector.')},
             },
         },
 
@@ -428,7 +444,16 @@ def _schemas():
                                    'description': 'Since 3.1.0; see the '
                                                   'antibody description.'},
                 'gene_page_url': {'type': 'string', 'format': 'uri'},
-                'added_at': {'type': ['string', 'null'], 'format': 'date-time'},
+                'added_at': {'type': ['string', 'null'], 'format': 'date-time',
+                             'description': 'When the figure was published.'},
+                'result_changed_at': {
+                    'type': ['string', 'null'], 'format': 'date-time',
+                    'description': (
+                        'When this result last changed after the figure was '
+                        'published (3.2.0); null where no change is recorded. '
+                        'Recording began on 30 September 2026, so null means '
+                        'no recorded change, not that the result never '
+                        'changed. Absent when results are not in scope.')},
             },
         },
 

@@ -98,3 +98,60 @@ def for_gene(gene):
     if gene:
         qs = qs.filter(gene__iexact=gene)
     return qs
+
+
+# ── When a published result last changed (API 3.2.0) ───────────────────────
+
+#: The day this table began recording (owner's request, 30 Sep 2026). A
+#: result changed before it has no row, so "no recorded change" is all an
+#: absent entry can mean — never "unchanged since publication".
+RECORDED_SINCE = "2026-09-30"
+
+
+def last_changed(antibody_ids):
+    """``{(antibody_id, application): datetime}`` — the latest recorded change
+    to each result's judgement, for the API's ``oga_result_changed_at``.
+
+    Counts a change to the recommendation or to an axis it is read from; not a
+    note, which moves no result, and not a change to a figure still in the
+    review queue (``queued``), which reaches readers only at release — and a
+    release is the figure's own ``added_at``. One query for the whole set.
+
+    Still a record, not a source of the verdict: it says *when*, and the
+    result itself is read where it always was.
+    """
+    from django.db.models import Max
+    from pipeline.models import JudgementChange
+
+    ids = [i for i in set(antibody_ids) if i is not None]
+    if not ids:
+        return {}
+    rows = (JudgementChange.objects.using(DB)
+            .filter(antibody_id__in=ids, queued=False)
+            .exclude(field="note")
+            .values("antibody_id", "application_type")
+            .annotate(last=Max("changed_at")))
+    return {(r["antibody_id"], r["application_type"]): r["last"] for r in rows}
+
+
+def since_published(changes, antibody_id, application, published_at):
+    """The change from ``last_changed`` that readers saw, or ``None``.
+
+    A change at or before the figure's publication was made before anybody
+    outside the lab could see the result — the result they first saw already
+    carried it — so it is not a change to report.
+    """
+    when = changes.get((antibody_id, application))
+    if when is None or (published_at is not None and when <= published_at):
+        return None
+    return when
+
+
+def stamp():
+    """A cheap fingerprint of the table, for an ETag: rows are only ever
+    added, so the newest id and the count move with every change."""
+    from django.db.models import Count, Max
+    from pipeline.models import JudgementChange
+
+    agg = JudgementChange.objects.using(DB).aggregate(n=Count("id"), top=Max("id"))
+    return f"{agg['n']}:{agg['top'] or 0}"

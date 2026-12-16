@@ -63,6 +63,38 @@ WB_THREE_RESULTS_RELEASE = {
 
 _RELEASED = [
     {
+        "version": "3.2.0",
+        "date": "2026-12-16",
+        "summary": "When each result last changed: oga_result_changed_at on "
+                   "/antibodies/ and /gene-detail/, result_changed_at on the "
+                   "manifest. experiments[].control is never null.",
+        "changes": [
+            {"kind": "added", "where": "oga_result_changed_at",
+             "what": "On every antibody in /antibodies/ and /gene-detail/: "
+                     "when each result last changed after its figure was "
+                     "published, keyed by application. An application is "
+                     "present only where a change is recorded. Recording "
+                     "began on 30 September 2026, so an absent application "
+                     "means no recorded change, not that the result never "
+                     "changed.",
+             "action": "None. A client that keeps snapshots can compare "
+                       "these dates instead of diffing every result."},
+            {"kind": "added", "where": "result_changed_at (manifest)",
+             "what": "The same date on every /manifest/ row with results, "
+                     "null where no change is recorded; the last CSV column, "
+                     "so no other column moves. manifest_version is 9. The "
+                     "ETag changes when a date does.",
+             "action": "None."},
+            {"kind": "changed", "where": "experiments[].control",
+             "what": "A figure released before September 2026 reads "
+                     "\"knockout\" where it read null. Every knockdown among "
+                     "those figures was marked from the lab records when the "
+                     "field arrived, so a null was a knockout; the gene page "
+                     "has always shown it as one.",
+             "action": "None, unless you treated null as unknown."},
+        ],
+    },
+    {
         "version": "3.1.4",
         "date": "2026-12-13",
         "summary": "Immunoprecipitation: Limited support says the antibody "

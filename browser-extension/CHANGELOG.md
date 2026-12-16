@@ -3,6 +3,16 @@
 Starts at 0.1.7. Earlier releases predate this file; 0.1.5 and 0.1.6 exist as
 signed builds in `signed/` and the repository history is the record for them.
 
+## 0.4.9
+
+**A product that cannot be bought says so at the top of the card.**
+*discontinued*, or *not released by the supplier*, now sits in red beside the
+supplier under the catalogue number (owner, 16 Dec 2026). It was the last
+word of the details line, below the figure and the caveats, where a reader
+deciding whether to order the antibody had usually stopped reading. Same two
+facts, from the same `d` and `nr` keys, said once; the colour mark on the
+page is unchanged.
+
 ## 0.4.8
 
 **An immunoprecipitation's result says what it means.** On the IP chip, a
