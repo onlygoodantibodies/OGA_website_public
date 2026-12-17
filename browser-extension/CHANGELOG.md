@@ -3,6 +3,59 @@
 Starts at 0.1.7. Earlier releases predate this file; 0.1.5 and 0.1.6 exist as
 signed builds in `signed/` and the repository history is the record for them.
 
+## 0.4.10
+
+**The toolbar panel counts a western blot's *Other bands present* as itself.**
+It was counted under LIMITED SUPPORT, because both are yellow on the page and
+the tally counted colours — so a paper whose two RAB10 antibodies are *Other
+bands present* drew `2 LIMITED SUPPORT`, while the card over each said
+otherwise and the paper itself says the two results differ. A yellow mark
+whose only failed application is WB now has its own tile, *other bands (WB)*,
+shown once the index says the three western blot results are live, and
+clicking it walks only those marks (marks carry `data-oga-tile`). *Worth a
+look* names the middle results apart too: *other bands present for WB* and
+*limited support for IP* where it printed *not supportive for* both.
+
+**The tiles say what they count.** *split*, *alts* and *app untested* are
+*mixed results*, *target tested* and *not tested for this use*; the panel is
+four tiles wide so the words fit. The two settings and the install page's
+colour key use the same names.
+
+**The blue card claims only what the page lets it.** Its headline is *Tested
+antibodies for GENE*, where it read *Characterised antibodies available*, and
+the body no longer says *antibodies you can use instead* (which read as a
+recommendation) or *This exact antibody has not been tested* — the extension
+cannot know that. With no catalogue number it says the page does not say
+which antibody was used; with one it says we hold no result under that
+identifier. Same change to the mark's screen-reader label.
+
+**A paper that names itself late is still recognised.** Europe PMC writes
+`citation_pmid` into the page after its app renders, after the extension had
+read the page once. `/article/MED/34272384` worked only because its PubMed id
+is in the address; `/article/PMC/PMC8285479`, the same paper, was read as
+unnamed, so the citation record was never asked and 12041 drew *"This page
+doesn't say which application"* — with D6H2L, its clone, guessed as IP from
+the ChIP-seq paragraph. A page whose first reading names nothing is now read
+again on each rescan and at 1, 3, 6 and 12 s; the first reading that names it
+asks the record (`oga:find-paper`) and redraws every mark. A page that named
+itself the first time is never re-read.
+
+**A mixed result with no negative in it is not drawn red.** sc-126 —
+supportive for IP, *Other bands present* for WB, *Limited support* for IF —
+was split green and red and its hidden label said *not supportive for WB,
+IF*. Its mark and the card's dot are green and yellow now, and every label
+that is not the card words each failed application as what it is, from one
+clause in `matcher.js` (`splitFailed`, `failedClause`): the mixed, red and
+grey labels and *Worth a look*. The yellow label no longer hangs a western
+blot's qualifier under the limited-support applications.
+
+Not in this build but reaching it: a clone stored with a bracket, such as
+ab133474's `MJFF2 (c41-2)`, is now also indexed under each part
+(`core/extension_index.py::clone_keys`), so a paper naming LRRK2 clone
+*c41-2* finds the tested antibody instead of drawing a blue card. That
+arrives with the site's index, so installed builds get it at their next
+daily refresh.
+
 ## 0.4.9
 
 **A product that cannot be bought says so at the top of the card.**

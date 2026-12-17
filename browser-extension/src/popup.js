@@ -28,16 +28,19 @@ function concernLine(c) {
     return `<li>${name} — an antibody to ${c.declared}, not to `
       + `${c.mistakenFor}. Not an OGA result; open the mark for the review.</li>`;
   }
-  const failed = (c.failed || []).join(", ");
-  const passed = (c.passed || []).join(", ");
-  // Both halves on a split verdict, in the card's own order. Printing only the
-  // failures turns "supports IP, not supportive for WB" into a flat negative.
-  if (passed && failed) {
-    return `<li>${name}${c.gene ? ` (${c.gene})` : ""} — supports ${passed}, `
-      + `not supportive for ${failed}</li>`;
+  // The failed side in the card's own words (`card.js::failedSide`): a
+  // western blot's middle result and limited support are named apart from a
+  // plain negative, so this line cannot say "not supportive for WB" over a
+  // card reading "other bands present for WB".
+  const halves = [];
+  if ((c.passed || []).length) halves.push(`supports ${c.passed.join(", ")}`);
+  if ((c.otherBands || []).length) {
+    halves.push(`other bands present for ${c.otherBands.join(", ")}, interpret with care`);
   }
-  return `<li>${name}${c.gene ? ` (${c.gene})` : ""} — not supportive`
-    + `${failed ? ` for ${failed}` : ""}</li>`;
+  if ((c.limited || []).length) halves.push(`limited support for ${c.limited.join(", ")}`);
+  if ((c.failed || []).length) halves.push(`not supportive for ${c.failed.join(", ")}`);
+  if (!halves.length) halves.push("not supportive");
+  return `<li>${name}${c.gene ? ` (${c.gene})` : ""} — ${halves.join(", ")}</li>`;
 }
 
 function renderConcerns(concerns) {
@@ -74,9 +77,14 @@ function renderNotices(count) {
 
 function render(summary) {
   const counts = summary.counts || {};
-  for (const level of ["green", "yellow", "red", "mixed", "blue", "grey"]) {
+  for (const level of ["green", "bands", "yellow", "red", "mixed", "blue", "grey"]) {
     text("c-" + level, counts[level] || 0);
   }
+  // The western blot's middle result has its own tile once the index says the
+  // three results are live; before that a WB middle result IS limited support.
+  // Shown whenever it has a count too, so a mark is never counted and hidden.
+  document.getElementById("t-bands").hidden =
+    !(summary.wbThreeResults || counts.bands);
   renderConcerns(summary.concerns);
   renderNotices(summary.notices || 0);
   renderHandoff(summary);

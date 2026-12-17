@@ -495,11 +495,19 @@
     const mark = document.createElement("mark");
     mark.className = `oga-hl ${LEVEL_CLASS[hit.status.level]}`;
     if (settings.patterns) mark.classList.add("oga-patterned");
+    // A mixed mark whose failures are all middle results is not half red:
+    // sc-126 (supportive IP, other bands WB, limited support IF) was drawn
+    // green and red, the colour of a negative it does not have.
+    if (hit.status.level === "mixed" && hit.record
+        && !M.splitFailed(decidedFailed(hit.status), hit.status.qualifiers, wbThree()).failed.length) {
+      mark.classList.add("oga-mixed-middle");
+    }
     // One id per mention, reused across every slice of it. Without this an
     // identifier split by inline markup gets two ids and reads as two
     // antibodies when stepping through the page.
     if (hit._id === undefined) hit._id = hits.push(hit) - 1;
     mark.dataset.oga = String(hit._id);
+    mark.dataset.ogaTile = tileOf(hit.status);
     mark.setAttribute("tabindex", "0");
     mark.setAttribute("role", "button");
     mark.setAttribute("aria-label", ariaLabel(hit));
@@ -589,11 +597,16 @@
         const rest = list.filter((a) => !(wb && a === "WB"));
         const parts = [];
         if (wb) parts.push(`other bands present for WB, interpret with care`);
-        if (rest.length) parts.push(`limited support for ${rest.join(", ")} — ${yellowClause(hit.status)}`);
+        // The clause is the limited applications' own: WB's qualifier belongs
+        // to the other-bands half and read as part of IF's.
+        if (rest.length) parts.push(`limited support for ${rest.join(", ")} — ${yellowClause({ ...hit.status, failed: rest })}`);
         return `${name}: ${parts.join("; ")} ${conditions()}.${page}`;
       }
-      case "red": return `${name}: tested, data not supportive for ${failed} ${conditions()}.${page}`;
-      case "mixed": return `${name}: supports ${passed}, not supportive for ${failed} ${conditions()}.${page}`;
+      // Red needs one application that showed nothing, and may carry a middle
+      // result beside it; mixed may carry only middle results. Both are worded
+      // per result, never as a flat "not supportive for" the lot.
+      case "red": return `${name}: tested; ${M.failedClause(hit.status.failed, hit.status.qualifiers, wbThree()) || `not supportive for ${failed}`} ${conditions()}.${page}`;
+      case "mixed": return `${name}: supports ${passed}; ${M.failedClause(hit.status.failed, hit.status.qualifiers, wbThree())} ${conditions()}.${page}`;
       case "blue": return blueLabel(name, hit);
       default: return greyLabel(name, hit.status);
     }
@@ -619,14 +632,17 @@
     } else if (hit.targetVia === "nearby") {
       source = `taken from "${raw}", the closest target name in this block`;
     } else if (hit.via === "target") {
-      source = `taken from the name in this mention, "${raw}"; no catalogue number is given for it`;
+      source = `taken from the name in this mention, "${raw}"`;
     } else {
       source = `taken from "${raw}" next to this catalogue number`;
     }
 
-    return `${name}: ${gene} has knockout-controlled antibodies you can use instead. `
-      + `Target ${source}. This exact antibody is not in the dataset, and `
-      + `absence is not a verdict on quality.`;
+    // The same two claims as card.js::blueExplain, and no stronger one.
+    const reagent = hit.via === "target"
+      ? "No catalogue number is given, so the page does not say which antibody was used."
+      : "We hold no result under the identifier named here, and absence is not a verdict on quality.";
+    return `${name}: OGA holds knockout-controlled characterisation data for `
+      + `antibodies to ${gene}. Target ${source}. ${reagent}`;
   }
 
   /**
@@ -647,7 +663,7 @@
   }
 
   function greyLabel(name, status) {
-    const clause = M.verdictClause(status.record);
+    const clause = M.verdictClause(status.record, wbThree());
     if (!clause) return `${name}: no independent data. Untested, not a verdict on quality.`;
 
     const used = (status.mentioned || []).join(", ");
@@ -703,9 +719,41 @@
     return null;
   }
 
+  /**
+   * Which toolbar tile a mark is counted under. The level, except that a
+   * western blot's middle result is not limited support.
+   *
+   * Both are yellow on the page and on the card, and the card names them apart
+   * (`card.js::middleLabel`). The tally did not: two RAB10 antibodies whose
+   * blots are "Other bands present" were counted under LIMITED SUPPORT, on a
+   * paper that says the two are different findings. So a yellow mark whose
+   * only failed application is WB, once the index says the three western blot
+   * results are live, is its own tile. A mark that is other bands for WB AND
+   * limited support for another application stays under limited support,
+   * which is true of the half it names; the card says both.
+   */
+  function tileOf(status) {
+    if (!status || status.level !== "yellow") return status ? status.level : "grey";
+    if (!wbThree()) return "yellow";
+    const failed = decidedFailed(status);
+    return failed.length === 1 && failed[0] === "WB" ? "bands" : "yellow";
+  }
+
+  function wbThree() { return Boolean(index && index.wbThreeResults); }
+
+  /** The applications a mark's colour was decided on: the looked-up ones when
+   *  the paper narrowed it, else the whole record. */
+  function decidedFailed(status) {
+    const failed = status.failed || [];
+    return status.scopedTo ? failed.filter((a) => status.scopedTo.includes(a)) : failed;
+  }
+
   function notifySummary(found) {
-    const counts = { green: 0, red: 0, mixed: 0, blue: 0, grey: 0 };
-    for (const h of found) counts[h.status.level] = (counts[h.status.level] || 0) + 1;
+    const counts = { green: 0, yellow: 0, bands: 0, red: 0, mixed: 0, blue: 0, grey: 0 };
+    for (const h of found) {
+      const tile = tileOf(h.status);
+      counts[tile] = (counts[tile] || 0) + 1;
+    }
     /* How many of the red ones are NOT a test result.
      *
      * The red tile's own face reads "not supportive", and a declared-target
@@ -753,7 +801,8 @@
           const key = `${name}|${gene || ""}|${confusion ? "c" : "v"}`;
           if (seen.has(key)) continue;
           seen.add(key);
-          const entry = { name, gene, failed: h.status.failed || [],
+          const entry = { name, gene,
+                          ...M.splitFailed(h.status.failed, h.status.qualifiers, wbThree()),
                           passed: h.status.passed || [] };
           if (confusion) {
             entry.kind = "wrong-target";
@@ -770,6 +819,9 @@
       doi: pageDoi(),
       url: location.href,
       indexGenerated: index ? index.generated : null,
+      // Whether the western blot's middle result is live, so the panel can
+      // hide its tile on an index from before the switch.
+      wbThreeResults: Boolean(index && index.wbThreeResults),
       // Sent up so the popup can carry the same caveat as the card without a
       // second copy of the wording (core/recommendations.py::SCOPE_SHORT).
       scope: index ? index.scopeShort : null,
@@ -791,7 +843,9 @@
   const focusCursor = {};
 
   function focusNext(level) {
-    const selector = "mark." + LEVEL_CLASS[level];
+    // By tile, not by colour: the two yellow tiles share a colour, and a click
+    // on one must walk only the marks it counted.
+    const selector = `mark.oga-hl[data-oga-tile="${String(level).replace(/[^a-z]/g, "")}"]`;
     // One entry per mention, not per <mark>: an identifier split by inline
     // markup is several abutting marks but one antibody, and stepping through
     // it twice would feel broken.
@@ -878,6 +932,7 @@
       clearTimeout(ceiling);
       pending = null;
       ceiling = null;
+      if (reidentify()) return;
       scheduleScan(document.body);
     };
     observer = new MutationObserver((records) => {
@@ -896,31 +951,22 @@
     observer.observe(document.body, { childList: true, subtree: true });
   }
 
-  // Read ONCE. It was computed twice -- for the message and again to confirm the
-  // answer -- and the declared-target notices need a third reading, of the DOI.
-  // Three calls parsing the same <meta> tags is how two of them come to disagree
-  // after somebody widens the list of tags one of them reads.
-  const pageKeys = P ? P.pageKeys(document) : null;
+  // Read ONCE, and once more only if that found nothing. It was computed twice
+  // -- for the message and again to confirm the answer -- and the
+  // declared-target notices need a third reading, of the DOI. Three calls
+  // parsing the same <meta> tags is how two of them come to disagree after
+  // somebody widens the list of tags one of them reads.
+  let pageKeys = P ? P.pageKeys(document) : null;
 
-  chrome.runtime.sendMessage({
-    type: "oga:get-index",
-    // Computed here because only the content script can see the page, and
-    // because src/paper.js -- the single copy of the title rules -- is loaded
-    // here and deliberately not in the worker. What crosses this boundary is
-    // three resolved keys out and at most one paper's record back, never the
-    // table.
-    keys: pageKeys,
-  }, (resp) => {
-    if (chrome.runtime.lastError || !resp || !resp.index) return;
-    index = M.prepareIndex(resp.index);
-    // The caveat travels with the data (core/recommendations.py::SCOPE_SHORT),
-    // so the card is told once here rather than being handed it per hit.
-    if (Card.setScope) Card.setScope(index);
-    settings = resp.settings || { enabled: true };
-    // A response with no `paper` key is an older worker, which is "could not be
-    // checked" and NOT "this paper is not in the record".
+  /** Whether a reading of the page named the paper at all. */
+  function identified(keys) {
+    return Boolean(keys && (keys.pmid || keys.doi || keys.titleKey));
+  }
+
+  /** The citation answer, confirmed, with the page's own names beside it. */
+  function setPaper(answer) {
     paper = P
-      ? P.confirmPaper(resp.paper, pageKeys)
+      ? P.confirmPaper(answer, pageKeys)
       : { status: "unavailable", reason: "no-paper-module" };
     // THE THREE WAYS THIS PAGE NAMES ITSELF, carried alongside the citation
     // answer because the declared-target lists are keyed in the index itself and
@@ -942,8 +988,87 @@
       paper.pageTitleKey = pageKeys.titleKey || null;
       paper.pageYear = pageKeys.year || null;
     }
+  }
+
+  /**
+   * THE PAGE MAY NAME ITSELF AFTER WE HAVE READ IT.
+   *
+   * Europe PMC is an app: its `citation_pmid`, `citation_doi` and
+   * `citation_title` are written into <head> once the article has rendered,
+   * after this script's first reading. `/article/MED/34272384` survived that
+   * because its PubMed id is in the address; `/article/PMC/PMC8285479`, the
+   * same paper, carries none, so it was read as a paper with no name, the
+   * citation record was never asked, and 12041 drew "this page doesn't say
+   * which application" and a proximity guess of IP where the abstract
+   * address drew western blot (Prekovic et al. 2021, owner's review,
+   * 17 Dec 2026). So a page whose first reading named nothing is read again
+   * on each rescan and on a short clock, and the first reading that names it
+   * asks the record and redraws every mark with the answer. A page that
+   * named itself the first time is never re-read: the identity of a page is
+   * not something a later mutation gets to change.
+   *
+   * Returns true when it has taken over the rescan.
+   */
+  let reidentifying = false;
+  function reidentify() {
+    if (!P || reidentifying || identified(pageKeys)) return false;
+    const fresh = P.pageKeys(document);
+    if (!identified(fresh)) return false;
+    pageKeys = fresh;
+    reidentifying = true;
+    chrome.runtime.sendMessage({ type: "oga:find-paper", keys: pageKeys }, (resp) => {
+      reidentifying = false;
+      if (!chrome.runtime.lastError && resp) {
+        setPaper(resp.paper);
+        clearMarks();
+      }
+      scheduleScan(document.body);
+    });
+    return true;
+  }
+
+  /** Take every mark off the page, so the next scan draws them afresh. */
+  function clearMarks() {
+    if (Card.hide) Card.hide();
+    for (const mark of document.querySelectorAll("mark.oga-hl")) {
+      const parent = mark.parentNode;
+      if (!parent) continue;
+      while (mark.firstChild) parent.insertBefore(mark.firstChild, mark);
+      parent.removeChild(mark);
+      parent.normalize();
+    }
+    hits.length = 0;
+    if (observer) observer.takeRecords();
+  }
+
+  chrome.runtime.sendMessage({
+    type: "oga:get-index",
+    // Computed here because only the content script can see the page, and
+    // because src/paper.js -- the single copy of the title rules -- is loaded
+    // here and deliberately not in the worker. What crosses this boundary is
+    // three resolved keys out and at most one paper's record back, never the
+    // table.
+    keys: pageKeys,
+  }, (resp) => {
+    if (chrome.runtime.lastError || !resp || !resp.index) return;
+    index = M.prepareIndex(resp.index);
+    // The caveat travels with the data (core/recommendations.py::SCOPE_SHORT),
+    // so the card is told once here rather than being handed it per hit.
+    if (Card.setScope) Card.setScope(index);
+    settings = resp.settings || { enabled: true };
+    // A response with no `paper` key is an older worker, which is "could not be
+    // checked" and NOT "this paper is not in the record".
+    setPaper(resp.paper);
     if (!settings.enabled) return;
     scheduleScan(document.body);
     watch();
+    // An app can write its <head> without touching <body>, so a rescan is not
+    // guaranteed to follow; a few readings on a clock catch that. Each is one
+    // look at a dozen <meta> tags and stops once the page has named itself.
+    if (!identified(pageKeys)) {
+      for (const ms of [1000, 3000, 6000, 12000]) {
+        setTimeout(() => { reidentify(); }, ms);
+      }
+    }
   });
 })();

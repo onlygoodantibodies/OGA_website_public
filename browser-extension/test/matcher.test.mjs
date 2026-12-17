@@ -703,6 +703,22 @@ test("the three record shapes each produce a clause", () => {
     "supports WB, not supportive for IP", "both");
 });
 
+test("a middle result is never worded as not supportive", () => {
+  // sc-126: supportive IP, Other bands present WB, Limited support IF. Its
+  // label said "not supportive for WB, IF" (owner's review, 17 Dec 2026).
+  const sc126 = { a: { WB: 1, IP: 2, IF: 1, FC: 0 }, q: { WB: "ns", IF: "sd" } };
+  assert.equal(M.verdictClause(sc126, true),
+    "supports IP, other bands present for WB, interpret with care; limited support for IF");
+  // Before the three western blot results are live, WB's middle result is
+  // limited support like any other.
+  assert.equal(M.verdictClause(sc126, false), "supports IP, limited support for WB, IF");
+  // A failure with no qualifier is still a plain negative beside them.
+  assert.equal(M.failedClause(["WB", "IF", "FC"], { WB: "ns", IF: "sd" }, true),
+    "other bands present for WB, interpret with care; limited support for IF; not supportive for FC");
+  // `sl`/`xs` describe a supportive result and never make a failure a middle one.
+  assert.equal(M.failedClause(["IF"], { IF: "sl" }, true), "not supportive for IF");
+});
+
 test("a record with no verdict anywhere keeps the untested wording", () => {
   // The one case where "No independent data" is the true thing to say.
   assert.equal(M.verdictClause({ a: { WB: 0, IP: 0, IF: 0, FC: 0 } }), "");

@@ -12,7 +12,7 @@
     }
     .hint { color: #77838f; font-size: 11px; margin: -4px 0 8px; }
     h1 { font-size: 13px; margin: 0 0 10px; letter-spacing: .02em; text-transform: uppercase; color: #5d6b7a; }
-    .tally { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; margin-bottom: 12px; }
+    .tally { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin-bottom: 12px; }
     .t {
       text-align: center; border-radius: 7px; padding: 7px 2px; border: 1px solid;
       font: inherit; width: 100%; cursor: pointer;
@@ -80,11 +80,15 @@
 
   <div class="tally">
     <button type="button" class="t t-green" data-level="green" title="The characterisation data supports every assessed application that has a result."><b id="c-green">0</b><span>supports</span></button>
+    <!-- The western blot's middle result is its own result, not limited
+         support (owner, 5 Dec 2026). Same colour on the page and the card,
+         its own count here. Hidden on an index from before the switch. -->
+    <button type="button" class="t t-yellow" data-level="bands" id="t-bands" hidden title="Western blot only: a distinct band is lost in the knockout and other clear bands stay. A result of its own, neither supportive nor not supportive — interpret the data with care. The card shows the blot."><b id="c-bands">0</b><span>other bands (WB)</span></button>
     <button type="button" class="t t-yellow" data-level="yellow" title="Not supportive overall, and the antibody was still seen to do something on-target — it detected, captured, or gave a selective signal. Support is an overall judgement, not a sum of the parts: there is no fixed threshold, and whether it is usable depends on what you need it for. The card says what was seen."><b id="c-yellow">0</b><span>limited support</span></button>
     <button type="button" class="t t-red" data-level="red" title="Two things, and the card says which. Either: tested with knockout controls, and the data is not supportive in every assessed application that has a result, with at least one showing nothing. Or: the antibody is documented as being raised against a DIFFERENT protein from the one it shares a name with — a question about reagent identity, not about quality, and not an OGA result."><b id="c-red">0</b><span>not supportive</span></button>
-    <button type="button" class="t t-mixed" data-level="mixed" title="Passes some assessed applications and fails others — e.g. supportive for Western blot and not supportive for immunofluorescence. 43% of the dataset. The card lists every application with its own result."><b id="c-mixed">0</b><span>split</span></button>
-    <button type="button" class="t t-blue" data-level="blue" title="This antibody has not been tested, but its target has — so alternatives with supportive characterisation data exist."><b id="c-blue">0</b><span>alts</span></button>
-    <button type="button" class="t t-grey" data-level="grey" title="Nothing we hold applies: the page names an application nobody has assessed, or one this antibody has no result for. A result in another application does not carry over."><b id="c-grey">0</b><span>app untested</span></button>
+    <button type="button" class="t t-mixed" data-level="mixed" title="Supportive in some assessed applications and not in others — e.g. supportive for Western blot and not supportive, limited support or other bands present for another. The mark is green and red where one showed nothing, green and yellow where none did. The card lists every application with its own result."><b id="c-mixed">0</b><span>mixed results</span></button>
+    <button type="button" class="t t-blue" data-level="blue" title="We hold no result for the antibody as the page names it — no catalogue number is given, or it is not one we hold — but other antibodies to its target have been tested. The card links to them."><b id="c-blue">0</b><span>target tested</span></button>
+    <button type="button" class="t t-grey" data-level="grey" title="Nothing we hold applies: the page names an application nobody has assessed, or one this antibody has no result for. A result in another application does not carry over."><b id="c-grey">0</b><span>not tested for this use</span></button>
   </div>
 
   <!-- Red means two things and this tile's face names one of them, so when any
@@ -93,7 +97,7 @@
        not the label. Hidden at zero, which is almost every page. -->
   <p class="note" id="notices" hidden></p>
 
-  <!-- What the five counts above are counts OF. Filled from the summary, which
+  <!-- What the counts above are counts OF. Filled from the summary, which
        carries it from index.json, so this popup, the hover card and every page
        on the site read one sentence (core/recommendations.py::SCOPE_SHORT).
        Hidden until it arrives rather than carrying a bundled copy that goes

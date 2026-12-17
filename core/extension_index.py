@@ -31,6 +31,7 @@ Two things about the data are easy to get wrong and matter enormously:
 from __future__ import annotations
 
 import datetime
+import re
 
 from django.db.models import Max
 
@@ -199,6 +200,44 @@ def _absolute(url):
     if not url:
         return None
     return url if url.startswith('http') else f'{BASE_URL}{url}'
+
+
+_CLONE_PART_SPLIT = re.compile(r"[\s()\[\],;/]+")
+
+
+def clone_keys(clone_id):
+    """Every key a page could print this clone as.
+
+    The extension tokenises a page into single identifiers, so a clone stored
+    with a space or a bracket -- Abcam's ``MJFF2 (c41-2)`` on ab133474 -- was a
+    key no token could ever equal. A paper naming LRRK2 clone ``c41-2`` drew
+    "this exact antibody has not been tested" over an antibody whose western
+    blot is supportive. So each part is a key as well as the whole, but only a
+    part that looks like a clone on its own: a letter and a digit and four
+    characters, and only when every part does, so a subclone's ``(2)`` never
+    turns ``EPR5562(2)`` into its parent; an all-digit part fails it too, since
+    a bare number is anybody's.
+    A part two antibodies share goes through ``_one_to_one`` like any other key.
+    """
+    # The page's dashes are folded to a hyphen before lookup
+    # (`matcher.js::normaliseIdentifier`), so a stored en dash must be too.
+    whole = re.sub(r"[\u2010-\u2015\u2212]", "-", (clone_id or "").strip().lower())
+    if not whole:
+        return []
+    keys = [whole]
+    parts = [p.strip(".-") for p in _CLONE_PART_SPLIT.split(whole)]
+    parts = [p for p in parts if p and p != "clone"]
+
+    def looks_like_a_clone(part):
+        bare = re.sub(r"[^a-z0-9]", "", part)
+        return (len(bare) >= 4 and bool(re.search(r"[a-z]", bare))
+                and bool(re.search(r"\d", bare)))
+
+    # Every part, or none: ``EPR5562(2)`` is a subclone, and ``EPR5562`` alone
+    # names its parent, which is not the product that was tested.
+    if parts and all(looks_like_a_clone(p) for p in parts):
+        keys.extend(p for p in parts if p not in keys)
+    return keys
 
 
 def _one_to_one(lookup, antibodies):
@@ -408,7 +447,8 @@ def build_index(aliases=None):
         if cat:
             catalogue.setdefault(cat.lower(), []).append(rrid)
         if record.get('cl'):
-            clones.setdefault(record['cl'].lower(), []).append(rrid)
+            for key in clone_keys(record['cl']):
+                clones.setdefault(key, []).append(rrid)
 
     catalogue, ambiguous = _one_to_one(catalogue, antibodies)
     # Clones collide more often than catalogue numbers do -- the same clone is

@@ -782,12 +782,53 @@
    * the chip. Coarser, not contradictory — and worth fixing by moving
    * `isLimited` here, not by copying it.
    */
-  function verdictClause(record) {
+  function verdictClause(record, wbThree) {
     const { passed, failed } = recordVerdicts(record);
     const parts = [];
     if (passed.length) parts.push(`supports ${passed.join(", ")}`);
-    if (failed.length) parts.push(`not supportive for ${failed.join(", ")}`);
+    const rest = failedClause(failed, record && record.q, wbThree);
+    if (rest) parts.push(rest);
     return parts.join(", ");
+  }
+
+  /* A qualifier that marks a supportive result, never a failed one
+     (card.js::isLimited). */
+  const NOT_A_MIDDLE = ["sl", "xs"];
+
+  /**
+   * A failed list, split into the three things a code-1 result can be.
+   *
+   * The index ships a failed application as `a` 1, and a qualifier is what
+   * separates a middle result from a negative that showed nothing: on western
+   * blot, once the three results are live, that middle result is *Other bands
+   * present*; elsewhere it is *limited support*. The mark's label printed
+   * "not supportive for WB, IF" over sc-126, whose card reads Other bands
+   * present for WB and Limited support for IF (Prekovic et al. 2021 on Europe
+   * PMC, owner's review, 17 Dec 2026). The card had this split
+   * (`failedSide`); the label and the toolbar panel each lacked it. One copy
+   * here, for every surface that is not the card.
+   */
+  function splitFailed(failed, qualifiers, wbThree) {
+    const q = qualifiers || {};
+    const middle = (a) => Boolean(q[a]) && !NOT_A_MIDDLE.includes(q[a]);
+    const list = failed || [];
+    return {
+      otherBands: list.filter((a) => wbThree && a === "WB" && middle(a)),
+      limited: list.filter((a) => middle(a) && !(wbThree && a === "WB")),
+      failed: list.filter((a) => !middle(a)),
+    };
+  }
+
+  /** "other bands present for WB, interpret with care; limited support for IF". */
+  function failedClause(failed, qualifiers, wbThree) {
+    const s = splitFailed(failed, qualifiers, wbThree);
+    const parts = [];
+    if (s.otherBands.length) {
+      parts.push(`other bands present for ${s.otherBands.join(", ")}, interpret with care`);
+    }
+    if (s.limited.length) parts.push(`limited support for ${s.limited.join(", ")}`);
+    if (s.failed.length) parts.push(`not supportive for ${s.failed.join(", ")}`);
+    return parts.join("; ");
   }
 
   /**
@@ -1542,6 +1583,8 @@
     confusionSupplierNamed,
     listOf,
     verdictClause,
+    splitFailed,
+    failedClause,
     normaliseIdentifier,
     collapseIdentifier,
     normaliseRrid,

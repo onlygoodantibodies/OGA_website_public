@@ -569,7 +569,7 @@
         // extension infers rather than looks up, and it was 26% of every mark it
         // drew across the benchmark; the provenance line underneath says which
         // words it was read from.
-        return `Characterised antibodies available for ${esc(status.gene)}`;
+        return `Tested antibodies for ${esc(status.gene)}`;
       default:
         return greyHeadline(status);
     }
@@ -738,20 +738,26 @@
       // this identifier except proximity — but stated as a fact, not a caveat.
       source = `Target taken from &ldquo;${raw}&rdquo;, the closest target name in this block.`;
     } else if (hit.via === "target") {
-      // The mark IS the target phrase, so there is no catalogue number here to
-      // say which product it is. That is about the reagent, not the target.
-      source = `Target taken from the name in this mention, &ldquo;${raw}&rdquo;; `
-        + `no catalogue number is given for it.`;
+      source = `Target taken from the name in this mention, &ldquo;${raw}&rdquo;.`;
     } else {
       source = `Target taken from &ldquo;${raw}&rdquo; next to this catalogue number.`;
     }
 
-    // Availability first: it is what the mark is FOR and the only part a reader
-    // can act on. The card still says the antibody itself is untested, which is
-    // a different claim — but that is no longer the opening line of a card whose
-    // reason for existing is that a characterised option exists.
-    return `${gene} has knockout-controlled antibodies you can use instead. `
-      + `${source} This exact antibody has not been tested.`;
+    // What the page lets us say about THIS reagent, and no more. It said "This
+    // exact antibody has not been tested", which the extension cannot know: with
+    // no catalogue number it cannot tell which antibody the page means, and an
+    // earlier LRRK2 mention by clone (c41-2) is ab133474, which has been tested
+    // (owner's review, 17 Dec 2026). A catalogue number we do not hold may still
+    // be a clone we hold under another supplier's number.
+    const reagent = hit.via === "target"
+      ? `No catalogue number is given, so the page does not say which antibody was used.`
+      : `We hold no result under the identifier named here.`;
+
+    // "you can use instead" read as a recommendation, which OGA does not make:
+    // these are the antibodies tested for this target, and choosing one is the
+    // reader's own work.
+    return `OGA holds knockout-controlled characterisation data for antibodies `
+      + `to ${gene}. ${source} ${reagent}`;
   }
 
   function render(hit) {
@@ -772,7 +778,11 @@
     // sale, which is not a withdrawal (owner, 6 Dec 2026).
     const avail = rec && (rec.nr ? "not released by the supplier"
       : rec.d ? "discontinued" : "");
-    parts.push(`<div class="hd hd-${s.level}">
+    // Mixed with no application that showed nothing is green and yellow, as
+    // the mark is (content.js, `oga-mixed-middle`).
+    const decided = (s.failed || []).filter((a) => !s.scopedTo || s.scopedTo.includes(a));
+    const middleOnly = s.level === "mixed" && decided.every((a) => isLimited(s, a));
+    parts.push(`<div class="hd hd-${s.level}${middleOnly ? " middle" : ""}">
       <span class="dot"></span>
       <div class="hd-t">
         <strong>${esc(rec ? rec.n : (hit.matched || "").trim())}</strong>
@@ -1009,6 +1019,7 @@
   .hd-yellow .dot { background: #f4b400; }
   .hd-red    .dot { background: #c5221f; }
   .hd-mixed  .dot { background: linear-gradient(90deg,#0f9d58 50%,#c5221f 50%); }
+  .hd-mixed.middle .dot { background: linear-gradient(90deg,#0f9d58 50%,#f4b400 50%); }
   .hd-blue   .dot { background: #1a73c7; }
   .hd-grey   .dot { background: #9aa6b2; }
   .hd-t strong { font-size: 14px; font-weight: 650; }

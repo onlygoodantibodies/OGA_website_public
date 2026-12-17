@@ -316,7 +316,7 @@ try {
     // made the card read as a verdict on a reagent — and on OGA's own gene
     // pages, where "10 APP antibodies" is descriptive text and no product at
     // all, as an accusation about an antibody that does not exist.
-    assert.match(blueCard.verdict, /characterised antibodies available for/i);
+    assert.match(blueCard.verdict, /tested antibodies for/i);
     assert.match(blueCard.verdict, /TARDBP/);
     assert.doesNotMatch(blueCard.verdict, /not in the dataset/i);
   });
@@ -330,12 +330,18 @@ try {
   });
 
   check("blue card keeps the dataset caveat and does not hedge the claim", () => {
-    // The caveat is that *this* antibody is untested, so the reader does not
+    // The caveat is that we hold nothing on *this* reagent, so the reader does not
     // read "alternatives exist" as a result about the one in front of them. It
     // used to read "absence is not a verdict on quality"; the explanation went
     // on 7 Aug 2026 (untested is untested) and the word "verdict" with it, but
     // the claim itself is load-bearing and stays.
-    assert.match(blueCard.text, /has not been tested/i);
+    // Since 17 Dec 2026 it says only what the page lets it say: with no
+    // catalogue number it cannot tell which antibody is meant, so "this exact
+    // antibody has not been tested" was a claim it could not stand behind (a
+    // clone mention of a tested LRRK2 antibody drew it). And "you can use
+    // instead" read as a recommendation.
+    assert.match(blueCard.text, /does not say which antibody|no result under the identifier/i);
+    assert.doesNotMatch(blueCard.text, /has not been tested|use instead/i);
     assert.doesNotMatch(blueCard.text, /verdict/i);
     assert.doesNotMatch(blueCard.text, /\bmay have\b|\bmight have\b/i);
     // Transparency, not a warning: the audit found 0 of 45 blue marks with a

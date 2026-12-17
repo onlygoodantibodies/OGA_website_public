@@ -113,7 +113,15 @@ from __future__ import annotations
 # `mcp_servers/common/sections.py`). The version moves because the scope wording a
 # caller reads has changed, which is the rule this file states above -- not because
 # the rubric decides anything differently.
-CONTROLS_RUBRIC_VERSION = "v11"
+# v12 (17 Dec 2026, owner): `demonstrated` needs the paper to NAME the antibody
+# that read the control out. v9-v11 also granted it on the same panel or on a
+# stated antibody-based readout, and on Prekovic et al. 2021 that put
+# `demonstrated` on 12041 for a knockout whose text names no antibody — which
+# the reading model then repeated as the paper saying so. Those two routes are
+# still reported (`linkage_basis`) on a `present_unlinked` row. This moves the
+# verdict, not only the wording: rows the 99-paper run scored `demonstrated`
+# by those routes now read `present_unlinked`. The union above is unchanged.
+CONTROLS_RUBRIC_VERSION = "v12"
 
 # What each control TYPE means. The caller reports what it SAW ("this figure shows
 # an isotype control"); the server decides what that COUNTS AS. Keeping the map
@@ -350,8 +358,11 @@ Never assert the third, for any control type, however clearly a paper implies
 it. You have not seen the figure.
 
 So the verdict is three-valued:
-- **demonstrated** — the genetic control is present and something in the paper
-  ties it to this antibody. Still a candidate: question 3 is the reader's.
+- **demonstrated** — the genetic control is present and the paper NAMES this
+  antibody as what read it out. Still a candidate: question 3 is the reader's.
+  Sharing a panel, or "confirmed by western blot" with no antibody named, is
+  not naming it: say how close the paper comes, and that it does not say which
+  antibody.
 - **present_unlinked** — a genetic control for this target is in the paper, but
   nothing establishes that THIS antibody was tested against it. Common and
   legitimate. Reporting it as "no control" is a false accusation against a paper

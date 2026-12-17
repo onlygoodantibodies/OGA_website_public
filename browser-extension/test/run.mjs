@@ -27,7 +27,7 @@ const wantBrowser = process.argv.includes("--browser") || Boolean(process.env.CH
 const ALWAYS = ["matcher.test.mjs", "paper.test.mjs", "pages.test.mjs", "card.test.mjs",
                 "confusions.test.mjs", "popup.test.mjs",
                 "vocabulary.test.mjs"];
-const BROWSER = ["e2e.mjs", "tabs.mjs", "focus.mjs", "modal.mjs", "settings.mjs", "vendor.mjs"];
+const BROWSER = ["e2e.mjs", "tabs.mjs", "focus.mjs", "modal.mjs", "settings.mjs", "vendor.mjs", "late_identity.mjs"];
 
 // xvfb-run, when there is no display. Chrome will not load an extension
 // headlessly, so the browser suites need aframebuffer one way or another.

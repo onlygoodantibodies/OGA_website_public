@@ -1433,6 +1433,44 @@ _TISSUE_APP_NOTE = (
     "cell pellets — a cell line prepared like tissue. Report it as the "
     "closest context; it is not a result in tissue.")
 
+#: CHROMATIN applications: RECOGNISED, and given no verdict.
+#:
+#: ChIP and its relatives were not in any table, so "ChIP" came back under the
+#: unknown-term note — "not application terms this connector recognises" —
+#: when the true answer is that OGA holds no result for chromatin work
+#: (Prekovic et al. 2021 used 12041's clone, D6H2L, for ChIP-seq; owner's
+#: review, 17 Dec 2026). Not folded onto IP, for the same reason tissue is not
+#: folded onto IF: OGA's IP is an immunoprecipitation from native lysate, and
+#: chromatin IP is crosslinked and sonicated, so the epitope is presented
+#: differently. RIME is listed here because it is crosslinked chromatin IP read
+#: out by mass spectrometry, whatever its name says; a caller that reports a
+#: RIME use as "IP" gets the IP result, and the reply says which it scored.
+_CHROMATIN_APPS = {"chip", "chip-seq", "chipseq", "chip-qpcr", "chip-pcr",
+                   "chromatin immunoprecipitation", "chip-exo", "cut&run",
+                   "cut&tag", "cut and run", "cut and tag", "cut-and-run",
+                   "cut-and-tag", "rime"}
+
+_CHROMATIN_APP_NOTE = (
+    "The paper used this antibody for {what}, and OGA has no result for "
+    "chromatin work. OGA's IP result is an immunoprecipitation from native cell "
+    "lysate; chromatin immunoprecipitation is crosslinked and sonicated, so the "
+    "epitope is presented differently and the IP result does not carry over. "
+    "Report OGA's results in the applications it did test as context, and say "
+    "plainly that there is no OGA result for {what}.")
+
+
+def _no_verdict_phrase(unscoped):
+    """"IHC in tissue", "ChIP", or both — what OGA holds no verdict for."""
+    tissue = [u for u in unscoped if u.lower() in _TISSUE_APPS]
+    chromatin = [u for u in unscoped if u.lower() in _CHROMATIN_APPS]
+    parts = []
+    if tissue:
+        parts.append(f"{', '.join(tissue)} in tissue")
+    if chromatin:
+        parts.append(f"{', '.join(chromatin)} (chromatin)")
+    return " or ".join(parts) or ", ".join(unscoped)
+
+
 #: Staining terms that name the assay but NOT the preparation. "Immunostaining"
 #: is done on sections and on coverslips alike, and the whole point of the tissue
 #: note above is that those are the two sides of the antigen-presentation line.
@@ -1475,7 +1513,7 @@ def _application_notes(values):
     verdict is reported across all four applications and a concern is judged
     against applications the paper never used.
     """
-    tissue, ambiguous, unknown, out = [], [], [], []
+    tissue, chromatin, ambiguous, unknown, out = [], [], [], [], []
     named_cells = False
     for v in (values or []):
         raw = (str(v) if v is not None else "").strip()
@@ -1487,6 +1525,9 @@ def _application_notes(values):
         if key in _TISSUE_APPS:
             if raw not in tissue:
                 tissue.append(raw)
+        elif key in _CHROMATIN_APPS:
+            if raw not in chromatin:
+                chromatin.append(raw)
         elif key in _AMBIGUOUS_APPS:
             if raw not in ambiguous:
                 ambiguous.append(raw)
@@ -1495,6 +1536,8 @@ def _application_notes(values):
             unknown.append(raw)
     if tissue:
         out.append(_TISSUE_APP_NOTE.format(what=", ".join(tissue)))
+    if chromatin:
+        out.append(_CHROMATIN_APP_NOTE.format(what=", ".join(chromatin)))
     # …unless the caller ALSO named the preparation, in which case the ambiguity is
     # already settled and asking again is noise.
     if ambiguous and not (tissue or named_cells):
@@ -1508,8 +1551,9 @@ def _application_notes(values):
 def _out_of_scope_apps(values):
     """Applications this connector RECOGNISES and holds no verdict for.
 
-    Tissue work, today. Kept apart from `_normalise_apps` (which answers "which of
-    our four") and from the unknown-term list (which answers "what did we fail to
+    Tissue work — and only tissue, because `citeab.facts_for` reads a hit here
+    as "tissue" for its wording; `_no_verdict_apps` adds chromatin. Kept apart
+    from `_normalise_apps` (which answers "which of our four") and from the unknown-term list (which answers "what did we fail to
     read at all"), because they are three different states and a row that cannot
     tell them apart cannot say anything useful about any of them.
     """
@@ -1517,6 +1561,17 @@ def _out_of_scope_apps(values):
     for v in (values or []):
         raw = (str(v) if v is not None else "").strip()
         if raw and raw.lower() in _TISSUE_APPS and raw not in out:
+            out.append(raw)
+    return out
+
+
+def _no_verdict_apps(values):
+    """Every recognised application OGA holds no result for: tissue
+    (`_out_of_scope_apps`) and chromatin (`_CHROMATIN_APPS`)."""
+    out = list(_out_of_scope_apps(values))
+    for v in (values or []):
+        raw = (str(v) if v is not None else "").strip()
+        if raw and raw.lower() in _CHROMATIN_APPS and raw not in out:
             out.append(raw)
     return out
 
@@ -1719,36 +1774,233 @@ def _alternatives_context(target, wanted=None, exclude_pks=()):
     }
 
 
+#: What a caller writes in an identifier slot when the paper names no antibody.
+#: Each of these came back as an antibody called "not stated" in
+#: `not_in_dataset`, which reads as "a known antibody OGA has not tested" — the
+#: opposite of what the paper says, which is nothing (owner's review,
+#: 17 Dec 2026). Compared lower-case with surrounding punctuation stripped.
+_NOT_AN_IDENTIFIER = {
+    "not stated", "not given", "not specified", "unspecified", "not reported",
+    "not provided", "not named", "not mentioned", "not available", "unknown",
+    "n/a", "na", "none", "nd", "n.d", "-", "—", "–", "?", "unnamed",
+    "not identified", "not identified in paper", "not in paper",
+}
+
+
+def _identifier_value(v):
+    """The caller's identifier, or ``None`` where it names no antibody."""
+    v = _clean(v)
+    if v is None:
+        return None
+    if v.lower().strip(" .:;,()[]") in _NOT_AN_IDENTIFIER:
+        return None
+    return v
+
+
+#: The fields a reagent may name itself by, and what a match on each is called.
+_IDENTIFIER_FIELDS = (("identifier", "caller-supplied"),
+                      ("catalogue", "caller-supplied"),
+                      ("rrid", "RRID"),
+                      ("clone", "clone"))
+
+
 def _reagent_candidates(reagents, cap=200):
-    """One candidate per REAGENT, carrying every identifier form to try for it.
+    """One candidate per REAGENT, carrying every identifier form to try for it,
+    and every USE the paper made of it — plus the uses that name no antibody.
 
     Grouping by reagent (rather than emitting one candidate per identifier) is what
     stops a single antibody being reported twice. A reagent given as
     ``{"identifier": "ab212184", "rrid": "AB_NOTOURS"}`` has one form that resolves
     and one that does not; flattened, that produced a validated hit AND an
     "untested" row for the same antibody. A reagent resolves, or it does not.
+
+    The same reagent sent twice — 12041 for a western blot and 12041 again for
+    RIME — used to keep the first and drop the second without a word, so the
+    reply said nothing about the second use. Both are kept now, as ``uses`` of
+    one candidate.
+
+    A primary reagent with NO identifier, or one whose identifier is a
+    placeholder ("not stated"), used to be dropped here in silence. It is the
+    paper not saying which antibody it used, which is a finding: it is returned
+    apart, as ``unidentified``, and never filed as an antibody.
     """
-    out, seen = [], set()
+    out, by_key, unidentified = [], {}, []
     for r in (reagents or []):
         if not isinstance(r, dict):
             continue
         if str(r.get("role") or "primary").strip().lower() in _NON_PRIMARY_ROLES:
             continue
         forms, kinds = [], []
-        for key in ("identifier", "catalogue", "rrid"):
-            val = _clean(r.get(key))
+        for key, kind in _IDENTIFIER_FIELDS:
+            val = _identifier_value(r.get(key))
             if val and val.lower() not in {f.lower() for f in forms}:
                 forms.append(val)
-                kinds.append("RRID" if key == "rrid" else "caller-supplied")
+                kinds.append(kind)
         if not forms:
+            unidentified.append(r)
             continue
         dedupe = tuple(sorted(f.lower() for f in forms))
-        if dedupe in seen:                 # the same reagent listed twice
+        if dedupe in by_key:               # the same reagent, another use
+            by_key[dedupe]["uses"].append(r)
             continue
-        seen.add(dedupe)
-        out.append({"identifier": forms[0], "kind": kinds[0],
-                    "forms": forms, "reagent": r})
-    return out[:cap], len(out) > cap
+        cand = {"identifier": forms[0], "kind": kinds[0],
+                "forms": forms, "reagent": r, "uses": [r]}
+        by_key[dedupe] = cand
+        out.append(cand)
+    return out[:cap], len(out) > cap, unidentified[:cap]
+
+
+#: Said on every hit matched by its clone rather than its catalogue number or
+#: RRID. A clone names a hybridoma, so a result carries across suppliers selling
+#: it — the useful half — and a clone name is the weakest identifier there is,
+#: which is why the reply says how it matched.
+_CLONE_MATCH_NOTE = (
+    "Matched by CLONE, not by catalogue number or RRID: {given} is the clone of "
+    "{name} ({supplier}). Say that the match was by clone. A clone names one "
+    "hybridoma, so OGA's result describes that clone; if the paper names a "
+    "different supplier for it, say so beside the result.")
+
+#: Said once per reply when a clone matched more than one product.
+_CLONE_SEVERAL_NOTE = (
+    "`clone_matches_several`: the clone name the paper gives matches more than "
+    "one product OGA has characterised, and the server has deliberately chosen "
+    "NONE of them. Name the candidates and their results, and say the paper's "
+    "clone name alone does not settle which product was used — the supplier or "
+    "catalogue number in the paper does, if it gives one.")
+
+#: Said once per reply when any use named no antibody.
+_NOT_IDENTIFIED_NOTE = (
+    "`not_identified_in_paper`: uses where the paper does not say which antibody "
+    "was used. Say exactly that. They are NOT untested antibodies and NOT "
+    "absent from the dataset — there is no antibody to look up. Never attach a "
+    "catalogue number from another method or figure to one of these uses: the "
+    "same target may have been stained with a different antibody from the one "
+    "blotted. Where `gene_page_url` is present, OGA has characterised antibodies "
+    "to that target; that is context for the reader, not a claim about the "
+    "antibody this paper used.")
+
+
+def _clone_index():
+    """clone key -> [published antibody], built from every stored clone.
+
+    The keys are `core.europepmc_annotations`'s: a clone is matched only where
+    it is distinctive (`is_distinctive_clone`: four characters, six for an
+    all-digit one) and on the same normalised spelling (`identifier_key`). One
+    widening, `core.extension_index.clone_keys`: a clone stored with a bracket
+    — ab133474's ``MJFF2 (c41-2)`` — is also keyed by each part, or a paper
+    naming clone c41-2 could never reach it. One deliberate difference: where
+    Europe PMC drops a key two products share, this keeps both, so the reply
+    can name them (owner, 17 Dec 2026).
+    """
+    from core.europepmc_annotations import identifier_key, is_distinctive_clone
+    from core.extension_index import clone_keys
+    index = {}
+    for ab in _published_antibodies().exclude(clone_id="").exclude(clone_id__isnull=True):
+        for key in clone_keys(ab.clone_id):
+            if not is_distinctive_clone(key):
+                continue
+            index.setdefault(identifier_key(key), []).append(ab)
+    return index
+
+
+def _products(abs_):
+    """Distinct PRODUCTS among antibody rows: one per supplier + catalogue.
+
+    The same product recorded at two benches, or two lots of it, is one
+    product, and a clone matching both has matched one thing."""
+    seen, out = set(), []
+    for ab in abs_:
+        key = (ab.company_id, (ab.catalogue_number or "").strip().lower())
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append(ab)
+    return out
+
+
+def _clone_lookup(forms, index, target_label, gene_idx, resolved):
+    """Resolve a reagent by clone. Returns ``(ab, products)``.
+
+    ``ab`` is the antibody when exactly one product carries the clone;
+    ``products`` lists them when several do (and ``ab`` is ``None``).
+
+    Where the caller named the reagent's target and it resolves to a gene, a
+    product against a DIFFERENT gene is not a match: short clone names recur
+    across suppliers, and a clone matched onto another protein's antibody is
+    the wrong-antibody failure in another field.
+    """
+    from core.europepmc_annotations import identifier_key, is_distinctive_clone
+    if not index:
+        return None, []
+    wanted_gene = None
+    if target_label:
+        found = resolved.get(target_label.lower(), _MISSING)
+        if found is _MISSING:
+            found = _resolve_target_text(target_label, gene_idx)
+            resolved[target_label.lower()] = found
+        if found[0] is not None:
+            wanted_gene = found[0].gene_name
+    for given in forms:
+        key = identifier_key(manuscript.strip_printing(given) or given)
+        if not is_distinctive_clone(key):
+            continue
+        matches = index.get(key) or []
+        if wanted_gene:
+            matches = [ab for ab in matches
+                       if ab.target_id and ab.target.gene_name == wanted_gene]
+        products = _products(matches)
+        if len(products) == 1:
+            return products[0], []
+        if len(products) > 1:
+            return None, products
+    return None, []
+
+
+def _use_entry(r, identifier, matched_as, results):
+    """One USE of a resolved antibody: what the paper did with it, where, and
+    OGA's result for exactly that."""
+    raw = [str(a).strip() for a in (r.get("applications") or [])
+           if str(a).strip()]
+    scored = sorted(_normalise_apps(raw))
+    use = {"identifier": identifier, "matched_as": matched_as,
+           "applications": raw,
+           # OGA's result for the applications this use was scored on, and only
+           # those. An application OGA holds no result for is named apart.
+           "oga_results": {a: results.get(a, "not_tested") for a in scored}}
+    unscoped = _no_verdict_apps(raw)
+    if unscoped:
+        use["applications_without_oga_verdict"] = unscoped
+    notes = _application_notes(raw)
+    if notes:
+        use["application_notes"] = notes
+    if r.get("figures"):
+        use["figures"] = list(r["figures"])
+    return use
+
+
+def _unidentified_entry(r, gene_idx, resolved):
+    """A use the paper made of an antibody it does not identify."""
+    raw = [str(a).strip() for a in (r.get("applications") or [])
+           if str(a).strip()]
+    entry = {"target": _clean(r.get("target")), "applications": raw}
+    given = next((_clean(r.get(k)) for k, _ in _IDENTIFIER_FIELDS
+                  if _clean(r.get(k))), None)
+    if given:
+        entry["identifier_given"] = given     # e.g. "not stated", kept verbatim
+    if r.get("figures"):
+        entry["figures"] = list(r["figures"])
+    tgt = entry["target"]
+    if tgt:
+        found = resolved.get(tgt.lower(), _MISSING)
+        if found is _MISSING:
+            found = _resolve_target_text(tgt, gene_idx)
+            resolved[tgt.lower()] = found
+        t = found[0]
+        if t is not None and _target_is_public(t):
+            A = _api()
+            entry["gene"] = t.gene_name
+            entry["gene_page_url"] = f"{A.BASE_URL}/antibodies/{t.gene_name}/"
+    return entry
 
 
 def check_manuscript(reagents=None, genes=None, cap=200,
@@ -1757,19 +2009,20 @@ def check_manuscript(reagents=None, genes=None, cap=200,
     """Resolve the reagents a caller read out of a paper against the OGA dataset.
 
     The caller does the reading; this does the looking-up. ``reagents`` is a list of
-    dicts, each with any of ``identifier`` / ``catalogue`` / ``rrid``, plus
-    ``target``, ``role`` (primary / isotype_control / secondary / loading_control /
-    tag / dye) and ``figures``. Non-primary roles are dropped here — the rubric
-    excludes them, and ``role`` is exactly the thing the old text parser could not
-    determine.
+    dicts, each with any of ``identifier`` / ``catalogue`` / ``rrid`` / ``clone``,
+    plus ``target``, ``role`` (primary / isotype_control / secondary /
+    loading_control / tag / dye), ``applications`` and ``figures``, ONE PER USE.
+    Non-primary roles are dropped here — the rubric excludes them, and ``role`` is
+    exactly the thing the old text parser could not determine. A primary reagent
+    naming no antibody is reported in ``not_identified_in_paper``.
 
     ``genes`` is the gene symbols the paper discusses; each is looked up for a
     public gene page. Antibody hits are grouped by OGA's result for the
-    applications the paper used them for (``_result_group``) with an explicit
-    ``not_in_dataset`` list.
+    applications the paper used them for (``_result_group``), each carrying its
+    ``uses``, with an explicit ``not_in_dataset`` list.
     """
     from django.db.models import Q
-    cand, reagents_truncated = _reagent_candidates(reagents, cap=cap)
+    cand, reagents_truncated, unidentified = _reagent_candidates(reagents, cap=cap)
 
     # Resolved ONCE per call, not per reagent: it is one dictionary lookup against
     # a file, and asking three times is how a reply comes to report one paper in
@@ -1779,6 +2032,7 @@ def check_manuscript(reagents=None, genes=None, cap=200,
 
     grouped = _hit_groups()
     not_in_dataset = []
+    clone_several = []
     # Reagents whose DECLARED target is not the protein they share a name with.
     # Collected as they are resolved so the reply-level note is served only when
     # there is something for it to be about -- a standing note on every reply is
@@ -1825,10 +2079,12 @@ def check_manuscript(reagents=None, genes=None, cap=200,
             if ab.rrid:
                 by_rrid.setdefault(ab.rrid.lower(), ab)
 
-    seen = set()
+    clones = None      # built on the first reagent that needs it
+    hits_by_pk, hit_order, ab_by_pk = {}, [], {}
     for c in cand:
         # Try EVERY form this reagent was given before concluding it is unknown.
         ab = None
+        kind = c["kind"]
         for given in c["forms"]:
             for form in manuscript.resolution_variants(given):
                 key = form.lower()
@@ -1849,6 +2105,18 @@ def check_manuscript(reagents=None, genes=None, cap=200,
                 if ab is not None:
                     break
         r = c["reagent"]
+        several = []
+        if ab is None:
+            # And then by CLONE, the weakest identifier of all and so the last:
+            # "D6H2L" is 12041's clone and came back `not_in_dataset`, a known,
+            # tested antibody handed over as untested (owner's review,
+            # 17 Dec 2026). A clone several products share chooses none.
+            if clones is None:
+                clones = _clone_index()
+            ab, several = _clone_lookup(c["forms"], clones, _clean(r.get("target")),
+                                        gene_idx, resolved)
+            if ab is not None:
+                kind = "clone"
         # Asked for EVERY reagent, resolved or not, and asked with the same
         # expanded forms the dataset lookup used. Two reasons it is not confined
         # to the unresolved branch: an antibody could in principle carry both a
@@ -1861,6 +2129,26 @@ def check_manuscript(reagents=None, genes=None, cap=200,
                               or (paper_title and paper_year)))
         if confusion:
             confusion_blocks.append(confusion)
+        if several:
+            entry = {"identifier": c["identifier"], "matched_as": "clone",
+                     "candidates": []}
+            for p in several:
+                e = _enrich(p, _axes_for([p]))
+                entry["candidates"].append({
+                    "antibody_name": e.get("antibody_name"),
+                    "supplier": (e.get("metadata") or {}).get("supplier"),
+                    "clone": p.clone_id,
+                    "gene": e.get("gene"),
+                    "rrid": e["provenance"]["rrid"],
+                    "results": {a: e["assessment"][a]["support"]
+                                for a in _PAPER_APPS},
+                    "gene_page_url": e["provenance"]["gene_page_url"],
+                })
+            entry["uses"] = [{k: u.get(k) for k in ("target", "applications",
+                                                    "figures") if u.get(k)}
+                             for u in c["uses"]]
+            clone_several.append(entry)
+            continue
         if ab is None:
             # Keep the caller's reading of an unresolved reagent — its target is the
             # only one there is, since the database has nothing to supply.
@@ -1905,44 +2193,78 @@ def check_manuscript(reagents=None, genes=None, cap=200,
                     # state the mapping out loud when this is set.
                     if how == "alias":
                         entry["target_matched_via"] = "alias"
-                    apps = _normalise_apps(r.get("applications"))
+                    apps = set()
+                    for u in c["uses"]:
+                        apps |= _normalise_apps(u.get("applications"))
                     wanted_apps.setdefault(t.gene_name, set()).update(apps)
                     pending.append((entry, t))
-            if r.get("figures"):
-                entry["figures"] = list(r["figures"])
+            figs = [str(f) for u in c["uses"] for f in (u.get("figures") or [])]
+            if figs:
+                entry["figures"] = list(dict.fromkeys(figs))
             not_in_dataset.append(entry)
             continue
-        if ab.pk in seen:
-            continue
-        seen.add(ab.pk)
-        enriched = _enrich(ab, _axes_for([ab]))
-        hit = _manuscript_hit(c["identifier"], c["kind"], enriched)
-        if confusion:
+
+        if ab.pk in hits_by_pk:
+            # Another reagent the paper named — another catalogue spelling, or
+            # the clone — that is the same antibody. Its uses join the hit; they
+            # used to be dropped without a word.
+            hit = hits_by_pk[ab.pk]
+        else:
+            enriched = _enrich(ab, _axes_for([ab]))
+            hit = _manuscript_hit(c["identifier"], kind, enriched)
+            hit["uses"] = []
+            hits_by_pk[ab.pk] = hit
+            ab_by_pk[ab.pk] = ab
+            hit_order.append(ab.pk)
+            # Guarded on the RRID being truthy: `_enrich` sets it to None for an
+            # antibody that has none, and `.get(None)` would attach one record to
+            # every such reagent at once.
+            if citeab_paper and hit.get("rrid"):
+                hit.update(citeab.facts_for(citeab_paper.get(hit["rrid"]),
+                                            _normalise_apps, _out_of_scope_apps,
+                                            _application_notes))
+        if confusion and "target_confusion" not in hit:
             # Unreachable on today's data and correct anyway: which protein an
             # antibody is raised against comes before how well it detects it, so
             # a verdict must never be served without the mismatch beside it.
             hit["target_confusion"] = confusion
-        if r.get("figures"):
-            hit["reported_figures"] = list(r["figures"])
-        # Guarded on the RRID being truthy: `_enrich` sets it to None for an
-        # antibody that has none, and `.get(None)` would attach one record to
-        # every such reagent at once.
-        if citeab_paper and hit.get("rrid"):
-            hit.update(citeab.facts_for(citeab_paper.get(hit["rrid"]),
-                                        _normalise_apps, _out_of_scope_apps,
-                                        _application_notes))
-        # A reagent OGA tested and does NOT support for what the paper used it for
-        # gets the gene's alternatives too. It used to be untested reagents only,
-        # which offered the pointer to the reader still waiting on evidence and
-        # withheld it from the one who already has it and has it against them.
-        apps = _normalise_apps(r.get("applications"))
+        if kind == "clone" and "matched_by_clone" not in hit:
+            hit["matched_by_clone"] = {
+                "clone_given": c["identifier"],
+                "clone_on_file": ab.clone_id,
+                "note": _CLONE_MATCH_NOTE.format(
+                    given=c["identifier"], name=hit.get("antibody_name"),
+                    supplier=ab.company.name if ab.company_id else "supplier not recorded"),
+            }
+        for u in c["uses"]:
+            hit["uses"].append(_use_entry(u, c["identifier"], kind, hit["results"]))
+        figs = [str(f) for u in c["uses"] for f in (u.get("figures") or [])]
+        if figs:
+            hit["reported_figures"] = list(dict.fromkeys(
+                (hit.get("reported_figures") or []) + figs))
+
+    # Grouped once every reagent has been seen, because an antibody's uses can
+    # arrive under several names (12041 for the blot, D6H2L for the ChIP).
+    for pk in hit_order:
+        hit, ab = hits_by_pk[pk], ab_by_pk[pk]
+        apps = set()
+        for u in hit["uses"]:
+            apps |= set(u["oga_results"])
+        hit["applications_in_paper"] = sorted(apps)
         hit["grouped_on"] = _grouped_on(apps)
-        grouped.setdefault(_result_group(enriched["assessment"], apps),
-                           []).append(hit)
+        grouped.setdefault(_result_group(hit["assessment"], apps), []).append(hit)
+        # A reagent OGA tested and does NOT support for what the paper used it
+        # for gets the gene's alternatives too. It used to be untested reagents
+        # only, which offered the pointer to the reader still waiting on evidence
+        # and withheld it from the one who already has it and has it against them.
         if ab.target_id and _is_concern_hit(hit["results"], apps):
             wanted_apps.setdefault(ab.target.gene_name, set()).update(apps)
             concern_pks.setdefault(ab.target.gene_name, set()).add(ab.pk)
             pending.append((hit, ab.target))
+
+    not_identified = [_unidentified_entry(r, gene_idx, resolved)
+                      for r in unidentified]
+
 
     # Alternatives are a property of the GENE, not of each reagent, so they are
     # built ONCE per gene here — after every reagent has been seen, so the shortlist
@@ -1983,11 +2305,16 @@ def check_manuscript(reagents=None, genes=None, cap=200,
     reply = {
         "antibody_hits": grouped,
         "not_in_dataset": not_in_dataset,
+        # Uses where the paper names no antibody. Never an antibody, never
+        # absent from the dataset: the paper does not say.
+        "not_identified_in_paper": not_identified,
         "characterised_alternatives": alternatives,
         "gene_hits": gene_hits,
         "counts": {
             **{group: len(hits) for group, hits in grouped.items()},
             "not_in_dataset": len(not_in_dataset),
+            "not_identified_in_paper": len(not_identified),
+            "clone_matches_several": len(clone_several),
             "genes": len(gene_hits),
             "genes_with_alternatives": len(alternatives),
             "citeab_reagents_with_records": sum(
@@ -2000,6 +2327,11 @@ def check_manuscript(reagents=None, genes=None, cap=200,
         "truncated": reagents_truncated or genes_truncated,
         "note": _MAN_NOTE,
     }
+    if clone_several:
+        reply["clone_matches_several"] = clone_several
+        reply["clone_note"] = _CLONE_SEVERAL_NOTE
+    if not_identified:
+        reply["not_identified_note"] = _NOT_IDENTIFIED_NOTE
     # What the reviews record for THIS PAPER, by whichever way the caller named
     # it. Served even when no reagent the caller sent carries a notice: a caller
     # that passed the paper and a different antibody -- or no antibody at all --
@@ -2546,12 +2878,14 @@ def _linkage(candidate, antibody, other_reagents=()):
     antibody"), stated outright by the paper. That is negative evidence and it
     outranks every route above.
     """
+    names = [antibody] if isinstance(antibody, str) else [n for n in antibody if n]
     detected = candidate.get("detected_with")
-    if detected and not _same_reagent(detected, antibody):
+    is_this = bool(detected) and any(_same_reagent(detected, n) for n in names)
+    if detected and not is_this:
         if any(_same_reagent(detected, other) for other in other_reagents):
             return []
     routes = []
-    if detected and _same_reagent(detected, antibody):
+    if is_this:
         routes.append("named")
     if candidate.get("same_panel"):
         routes.append("same_panel")
@@ -2563,6 +2897,21 @@ def _linkage(candidate, antibody, other_reagents=()):
 def _linked(candidate):
     """Whether ``_linkage`` found anything, once it has been attached to the row."""
     return bool(candidate.get("linkage_basis"))
+
+
+def _names_this_antibody(candidate):
+    """Whether the PAPER names this antibody as what read out the control.
+
+    The one route that earns ``demonstrated`` (owner, 17 Dec 2026). The other
+    two — the same panel, or a stated antibody-based readout — say a control
+    is there and was read out with an antibody; they do not say which. On
+    Prekovic et al. 2021 the NR3C1 knockout (Supplementary Fig. 6a) is
+    confirmed by western blot and the text names no antibody, and the scan
+    answered ``demonstrated`` for 12041 while the reading model told the
+    reader the paper said so. Those routes are still reported, on a
+    ``present_unlinked`` row, as how close the paper comes.
+    """
+    return "named" in (candidate.get("linkage_basis") or [])
 
 
 #: What a reader should check at the panel, per readout application. Every
@@ -2619,6 +2968,15 @@ def _control_note(status, candidates, target, reagent_figs, withheld_note=None,
         elif c["non_antibody_readouts"]:
             why = ("the quoted evidence names only a non-antibody readout ("
                    + ", ".join(c["non_antibody_readouts"]) + ")")
+        elif c.get("linkage_basis"):
+            # Same panel, or an antibody-based readout the text names: as close
+            # as a paper comes without saying which antibody. Not enough for
+            # `demonstrated` (owner, 17 Dec 2026), and said in those words.
+            how = ("it shares a panel with this antibody's use"
+                   if "same_panel" in c["linkage_basis"]
+                   else "the text says it was read out with an antibody")
+            why = (f"{how}, but the paper does not name the antibody that read "
+                   f"it out")
         else:
             why = "the text does not say which antibody, if any, was read out against it"
         return (f"{lead} A genetic control for this target is present in the paper, but "
@@ -2953,12 +3311,18 @@ def _build_table(base, controls, reagents, apps_for=None, app_notes_for=None,
                                  _clean(r.get("rrid"))) if v]
 
     def _row(antibody, target, figs, tested, hit=None, reagent_apps=None,
-             app_notes=None, unscoped_apps=None):
+             app_notes=None, unscoped_apps=None, names=None):
         # Rebuilt per antibody: a selectivity control only counts for the antibody
         # whose target it removes.
         candidates, others = _controls_for(controls, target, figs)
-        others_named = [i for i in all_identifiers if not _same_reagent(i, antibody)]
-        candidates = [dict(c, linkage_basis=_linkage(c, antibody, others_named))
+        # Every name the paper gave this antibody — 12041 in the blot's Methods,
+        # D6H2L in the ChIP's — so a control naming either is naming it. An
+        # antibody the paper never identifies has no name, and so can never be
+        # the one a control names.
+        names = [n for n in (names if names is not None else [antibody]) if n]
+        others_named = [i for i in all_identifiers
+                        if not any(_same_reagent(i, n) for n in names)]
+        candidates = [dict(c, linkage_basis=_linkage(c, names, others_named))
                       for c in candidates]
 
         # `paper_control` answers ONE question — did this paper show a control that
@@ -2978,7 +3342,7 @@ def _build_table(base, controls, reagents, apps_for=None, app_notes_for=None,
         # a reader than either silence or a false pass.
         if not candidates:
             status = "absent"
-        elif any(_linked(c) for c in candidates):
+        elif any(_names_this_antibody(c) for c in candidates):
             status = "demonstrated"
         else:
             status = "present_unlinked"
@@ -3009,7 +3373,7 @@ def _build_table(base, controls, reagents, apps_for=None, app_notes_for=None,
         # On `present_unlinked` nothing is linked by definition, and splitting
         # would empty the one column that row exists to point at. There every
         # candidate stays.
-        linked = [c for c in candidates if _linked(c)]
+        linked = [c for c in candidates if _names_this_antibody(c)]
         shown = linked if status == "demonstrated" else candidates
         cfigs = _figures_of(shown)
         cfigs_unlinked = [f for f in _figures_of(candidates) if f not in cfigs]
@@ -3102,8 +3466,7 @@ def _build_table(base, controls, reagents, apps_for=None, app_notes_for=None,
                     "closest context, not a result in this paper's preparation."
                     if ihc.get("tested") else "")
                 row["oga_result_context"] = (
-                    f"OGA has no verdict for {', '.join(unscoped_apps)} in "
-                    f"tissue. "
+                    f"OGA has no verdict for {_no_verdict_phrase(unscoped_apps)}. "
                     + (f"It did test this antibody in "
                        f"{'/'.join(sorted(assessed))} — see `oga_result`. That is "
                        f"context for judging the reagent, NOT a result in the "
@@ -3163,14 +3526,36 @@ def _build_table(base, controls, reagents, apps_for=None, app_notes_for=None,
 
     table = []
     # 1. resolved hits (tested) — authoritative target + verdict + links
+    def _merged(mapping, keys):
+        out = []
+        for k in keys:
+            for v in (mapping.get(k) or []):
+                if v not in out:
+                    out.append(v)
+        return out
+
     for bucket in base["antibody_hits"].values():
         for hit in bucket:
-            figs = hit.get("reported_figures") or figs_for.get(
-                hit["identifier"].lower(), [])
-            key = hit["identifier"].lower()
+            # An antibody can arrive under several names, one per use, and its
+            # row has to see all of them: their applications, notes and figures.
+            names = list(dict.fromkeys(
+                [hit["identifier"]]
+                + [u["identifier"] for u in (hit.get("uses") or [])]))
+            keys = [n.lower() for n in names]
+            figs = hit.get("reported_figures") or _merged(figs_for, keys)
+            apps = set()
+            for k in keys:
+                apps |= set(apps_for.get(k) or ())
             row = _row(hit["identifier"], hit.get("gene"), figs, True, hit,
-                       apps_for.get(key), app_notes_for.get(key),
-                       unscoped_apps=unscoped_for.get(key))
+                       apps or None, _merged(app_notes_for, keys) or None,
+                       unscoped_apps=_merged(unscoped_for, keys) or None,
+                       names=names + [hit.get("antibody_name")])
+            if len(names) > 1:
+                row["also_named_as"] = names[1:]
+            if hit.get("matched_by_clone"):
+                row["matched_by_clone"] = hit["matched_by_clone"]
+            if hit.get("uses"):
+                row["uses"] = hit["uses"]
             if hit.get("target_confusion"):
                 row["target_confusion"] = hit["target_confusion"]
             table.append(row)
@@ -3206,6 +3591,26 @@ def _build_table(base, controls, reagents, apps_for=None, app_notes_for=None,
             if "supportive_for_requested_applications" in entry:
                 row["supportive_for_requested_applications"] = entry[
                     "supportive_for_requested_applications"]
+        table.append(row)
+    # 3. uses the paper made of an antibody it does not identify. A row each,
+    #    so a control on that target is still reported — and never as
+    #    `demonstrated`, since nothing names an antibody the paper does not.
+    for entry in base.get("not_identified_in_paper") or []:
+        target = entry.get("target")
+        label = (f"antibody against {target} (not identified in the paper)"
+                 if target else "antibody not identified in the paper")
+        raw = entry.get("applications") or []
+        row = _row(label, entry.get("gene") or target,
+                   [str(f) for f in (entry.get("figures") or [])], False,
+                   reagent_apps=_normalise_apps(raw) or None,
+                   app_notes=_application_notes(raw) or None,
+                   unscoped_apps=_no_verdict_apps(raw) or None,
+                   names=[])
+        row["antibody_identified_in_paper"] = False
+        row["oga_tested"] = "not applicable — the paper does not say which antibody"
+        if entry.get("gene_page_url"):
+            row["gene"] = entry.get("gene")
+            row["gene_page"] = entry["gene_page_url"]
         table.append(row)
     return table
 
@@ -3289,7 +3694,7 @@ def scan_controls(reagents=None, controls=None, genes=None, cap=200,
         # Recognised, and no verdict: tissue. Carried separately from `apps`
         # because it must NOT scope a verdict, and separately from the unknown
         # terms because it is not a failure to read.
-        unscoped = _out_of_scope_apps(r.get("applications"))
+        unscoped = _no_verdict_apps(r.get("applications"))
         # Not `if not apps: continue` — a reagent whose applications ALL failed to
         # resolve is precisely the one with something to say, and skipping it threw
         # the explanation away with the value.
@@ -3340,6 +3745,10 @@ def scan_controls(reagents=None, controls=None, genes=None, cap=200,
                 or r["oga_tested"] == "yes"
                 or r.get("other_controls")
                 or r.get("target_confusion")
+                # A use whose antibody the paper never names: `others` would
+                # print it under "untested is NOT a verdict on quality", which
+                # is about an antibody somebody named.
+                or r.get("antibody_identified_in_paper") is False
                 or (r.get("target_is_characterised") and r.get("supportive_alternatives")))
 
     table = [r for r in all_rows if _matters(r)]
@@ -3456,6 +3865,12 @@ def scan_controls(reagents=None, controls=None, genes=None, cap=200,
         "citeab": base.get("citeab"),
         "antibody_hits": base["antibody_hits"],
         "not_in_dataset": base["not_in_dataset"],
+        "not_identified_in_paper": base.get("not_identified_in_paper", []),
+        **({"not_identified_note": base["not_identified_note"]}
+           if base.get("not_identified_note") else {}),
+        **({"clone_matches_several": base["clone_matches_several"],
+            "clone_note": base["clone_note"]}
+           if base.get("clone_matches_several") else {}),
         "gene_hits": base["gene_hits"],
         "characterised_alternatives": base.get("characterised_alternatives", {}),
         # Carried through from `check_manuscript`, which resolved every reagent

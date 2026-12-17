@@ -30,7 +30,7 @@ from pathlib import Path
 
 from django.core.management import call_command
 from django.utils.html import escape
-from django.test import TestCase, override_settings
+from django.test import SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
 
 from django.contrib.auth.models import User
@@ -780,3 +780,29 @@ class TheInstallVideoIsOneCopyTests(TestCase):
             page = self.client.get(reverse("extension")).content.decode()
         self.assertNotIn("youtube-nocookie.com", page)
         self.assertNotIn("bx-video-wrap\"", page.split("</style>", 1)[1])
+
+
+class ACloneIsFoundByEachPartOfItsNameTests(SimpleTestCase):
+    """The extension matches one token at a time, so a clone stored with a
+    space or a bracket was a key no page could reach: ab133474's clone is
+    ``MJFF2 (c41-2)``, and a paper naming LRRK2 clone c41-2 drew "this exact
+    antibody has not been tested" over a supportive western blot (owner's
+    review, 17 Dec 2026)."""
+
+    def test_each_part_of_a_bracketed_clone_is_a_key(self):
+        from core.extension_index import clone_keys
+        self.assertEqual(clone_keys("MJFF2 (c41-2)"), ["mjff2 (c41-2)", "mjff2", "c41-2"])
+
+    def test_a_stored_en_dash_is_folded_like_the_page_s(self):
+        from core.extension_index import clone_keys
+        self.assertIn("c41-2", clone_keys("MJFF2 (c41\u20132)"))
+
+    def test_a_subclone_never_becomes_its_parent(self):
+        # EPR5562(2) is not EPR5562, and "2" is not a clone.
+        from core.extension_index import clone_keys
+        self.assertEqual(clone_keys("EPR5562(2)"), ["epr5562(2)"])
+
+    def test_a_plain_clone_is_unchanged(self):
+        from core.extension_index import clone_keys
+        self.assertEqual(clone_keys("D11A10"), ["d11a10"])
+        self.assertEqual(clone_keys(""), [])

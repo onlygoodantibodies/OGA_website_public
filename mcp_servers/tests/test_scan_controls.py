@@ -111,7 +111,7 @@ def test_control_only_cited_by_the_paper_is_not_a_control_for_its_figures():
 
 def test_knockout_counts_only_for_an_antibody_against_that_same_gene():
     controls = [{"type": "knockout", "target": "SNCA", "figures": ["3b"],
-                 "performed_in_paper": True,
+                 "performed_in_paper": True, "detected_with": "ab212184",
                  "evidence": "SNCA KO and WT lysates were immunoblotted (Fig 3b)."}]
     same = portal.scan_controls(legends_read=_LEGENDS, 
         reagents=[{"identifier": "ab212184", "target": "SNCA", "role": "primary",
@@ -203,7 +203,7 @@ def test_a_knockout_still_reads_as_a_paper_control():
         reagents=[{"identifier": "ab212184", "target": "SNCA", "role": "primary",
                    "figures": ["3b"]}],
         controls=[{"type": "knockout", "target": "SNCA", "figures": ["3b"],
-                   "performed_in_paper": True,
+                   "performed_in_paper": True, "detected_with": "ab212184",
                    "evidence": "Western blot of SNCA-/- and WT lysates (Fig 3b)."},
                   {"type": "secondary_only", "figures": ["3b"],
                    "performed_in_paper": True}])
@@ -237,13 +237,13 @@ def _status(res, antibody="ab212184"):
     return [r for r in res["table"] if r["antibody"] == antibody][0]
 
 
-def test_a_control_in_a_different_figure_is_demonstrated_when_linkage_is_stated():
+def test_a_control_in_a_different_figure_is_demonstrated_when_the_paper_names_the_antibody():
     """The structure the old gate marked as uncontrolled: establish the reagent in
     one figure, use it in another."""
     res = portal.scan_controls(
         reagents=[dict(_SNCA, figures=["3f"])],
         controls=[{"type": "knockdown", "target": "SNCA", "figures": ["1a"],
-                   "performed_in_paper": True,
+                   "performed_in_paper": True, "detected_with": "ab212184",
                    "evidence": "Western blot of siSNCA and control lysates (Fig 1a)."}])
     row = _status(res)
     assert row["control_status"] == "demonstrated"
@@ -258,7 +258,7 @@ def test_a_supplementary_control_with_use_in_a_main_figure_counts_fully():
     res = portal.scan_controls(
         reagents=[dict(_SNCA, figures=["3F"])],
         controls=[{"type": "knockdown", "target": "SNCA", "figures": ["S1"],
-                   "performed_in_paper": True,
+                   "performed_in_paper": True, "detected_with": "ab212184",
                    "evidence": "Knockdown of SNCA confirmed by immunoblot (Fig S1)."}])
     row = _status(res)
     assert row["control_status"] == "demonstrated"
@@ -273,7 +273,7 @@ def test_a_panel_letter_no_longer_decides_anything():
         res = portal.scan_controls(
             reagents=[dict(_SNCA, figures=[reagent_fig])],
             controls=[{"type": "knockout", "target": "SNCA", "figures": [control_fig],
-                       "performed_in_paper": True,
+                       "performed_in_paper": True, "detected_with": "ab212184",
                        "evidence": "SNCA KO lysates were immunoblotted."}])
         row = _status(res)
         assert row["control_status"] == "demonstrated", (control_fig, reagent_fig)
@@ -286,7 +286,7 @@ def test_a_reagent_whose_figures_were_never_reported_still_gets_its_control():
     res = portal.scan_controls(
         reagents=[_SNCA],
         controls=[{"type": "knockout", "target": "SNCA", "figures": ["2a"],
-                   "performed_in_paper": True,
+                   "performed_in_paper": True, "detected_with": "ab212184",
                    "evidence": "SNCA-/- cells were immunostained (Fig 2a)."}])
     assert _status(res)["control_status"] == "demonstrated"
 
@@ -374,7 +374,7 @@ def test_a_control_in_another_application_is_a_caveat_not_a_gate():
     res = portal.scan_controls(
         reagents=[dict(_SNCA, figures=["3a"], applications=["IHC"])],
         controls=[{"type": "knockout", "target": "SNCA", "figures": ["S1"],
-                   "performed_in_paper": True,
+                   "performed_in_paper": True, "detected_with": "ab212184",
                    "evidence": "SNCA-/- lysates were immunoblotted (Fig S1)."}])
     row = _status(res)
     assert row["control_status"] == "demonstrated"       # not downgraded
@@ -400,7 +400,7 @@ def test_a_demonstrated_verdict_never_claims_the_control_worked():
     res = portal.scan_controls(
         reagents=[dict(_SNCA, figures=["3a"])],
         controls=[{"type": "knockout", "target": "SNCA", "figures": ["S1"],
-                   "performed_in_paper": True,
+                   "performed_in_paper": True, "detected_with": "ab212184",
                    "evidence": "SNCA-/- lysates were immunoblotted (Fig S1)."}])
     note = _status(res)["control_note"]
     assert "confirm the band disappears at the expected size" in note
@@ -451,29 +451,35 @@ def test_presence_and_linkage_are_reported_separately_never_blended():
                   {"identifier": "2642", "target": "SNCA", "role": "primary",
                    "figures": ["4a"]}],
         controls=[{"type": "knockout", "target": "SNCA", "figures": ["S1"],
-                   "performed_in_paper": True,
+                   "performed_in_paper": True, "detected_with": "ab212184",
                    "evidence": "SNCA-/- lysates were immunoblotted (Fig S1)."}])
-    # One control, two anti-SNCA antibodies: both get it, and both the same way.
-    assert res["counts"]["controls_demonstrated"] == 2
-    assert res["counts"]["controls_present_unlinked"] == 0
+    # One control, two anti-SNCA antibodies, and the paper names ONE of them as
+    # what read it out: that one is demonstrated, the other present but
+    # unlinked — two states under their own names.
+    assert res["counts"]["controls_demonstrated"] == 1
+    assert res["counts"]["controls_present_unlinked"] == 1
     for row in res["table"]:
         assert set(row) >= {"control_status", "paper_control", "control_note",
                             "controls", "application_caveat"}
         assert "confidence" not in row and "score" not in row
 
 
-def test_the_same_panel_is_linkage_evidence_even_with_nothing_quoted():
+def test_the_same_panel_is_reported_but_does_not_demonstrate_on_its_own():
     """Co-location is a bad GATE and a good SIGNAL, and those are different uses.
-    If the knockout panel and the antibody's use are one panel, that panel IS this
-    antibody read out on manipulated material."""
+    It is still reported as how close the paper comes — but the same panel does
+    not say WHICH antibody read the control out, and `demonstrated` now needs
+    the paper to say so (owner, 17 Dec 2026)."""
     res = portal.scan_controls(
         reagents=[dict(_SNCA, figures=["3b"])],
         controls=[{"type": "knockout", "target": "SNCA", "figures": ["3b"],
                    "performed_in_paper": True}])
     row = _status(res)
-    assert row["control_status"] == "demonstrated"
+    # Reported as evidence, and no longer enough on its own (owner,
+    # 17 Dec 2026): `demonstrated` needs the paper to NAME the antibody.
+    assert row["control_status"] == "present_unlinked"
     assert row["controls"][0]["linkage_basis"] == ["same_panel"]
-    assert "Same panel as the antibody's use" in row["control_note"]
+    assert ("shares a panel with this antibody's use, but the paper does not "
+            "name the antibody") in row["control_note"]
 
 
 def test_a_different_figure_with_nothing_quoted_is_still_unlinked():
@@ -530,7 +536,11 @@ def test_an_unrecognised_detected_with_does_not_demote():
         controls=[{"type": "knockout", "target": "SNCA", "figures": ["3b"],
                    "performed_in_paper": True,
                    "detected_with": "an anti-SNCA antibody"}])
-    assert _status(res)["control_status"] == "demonstrated"
+    row = _status(res)
+    # Neither demoted below the shared panel nor promoted by it: "an anti-SNCA
+    # antibody" does not name this antibody, so it is present, not demonstrated.
+    assert row["control_status"] == "present_unlinked"
+    assert row["controls"][0]["linkage_basis"] == ["same_panel"]
 
 
 # ── the Methods name antibodies the figures never account for ────────────────
@@ -582,8 +592,10 @@ def test_one_blot_does_not_credit_three_antibodies_silently():
     # …the two that rest on the stated readout alone are not.
     for other in ("2642", "ZZ-THIRD"):
         row = _status(res, other)
-        assert row["control_status"] == "demonstrated"
+        assert row["control_status"] == "present_unlinked"
         assert "3 antibodies in this paper target SNCA" in row["linkage_ambiguity"]
+    # …and none of the three is credited, because the paper names none.
+    assert _status(res)["control_status"] == "present_unlinked"
 
 
 def test_a_named_reagent_needs_no_ambiguity_caveat():
@@ -826,25 +838,28 @@ def test_only_a_performed_target_matched_genetic_control_can_leave_absent():
         for target in ("SNCA", "MAPT", None):
             for performed in (True, False):
                 for figs in (["3b"], ["S9"], []):
-                    for ev in (None, "Western blot of the lysates.",
-                               "Confirmed by qPCR."):
+                  for ev in (None, "Western blot of the lysates.",
+                             "Confirmed by qPCR."):
+                    for named in (None, "ab212184"):
                         control = {"type": ctype, "figures": figs,
                                    "performed_in_paper": performed, "evidence": ev}
                         if target:
                             control["target"] = target
+                        if named:
+                            control["detected_with"] = named
                         res = portal.scan_controls(legends_read=_LEGENDS, reagents=[reagent],
                                                    controls=[control])
                         status = res["table"][0]["control_status"]
                         seen[status] += 1
-                        case = (ctype, target, performed, tuple(figs), ev)
+                        case = (ctype, target, performed, tuple(figs), ev, named)
                         may_move = genetic and performed and target == "SNCA"
                         if not may_move:
                             assert status == "absent", case
                         if status == "demonstrated":
-                            # …and only ever with a linkage ROUTE behind it: the
-                            # panel the antibody is used in, or a stated readout.
-                            linked = figs == ["3b"] or (ev and "blot" in ev)
-                            assert may_move and linked, case
+                            # …and only ever where the paper NAMES this antibody
+                            # as what read the control out (owner, 17 Dec 2026):
+                            # the same panel or a stated readout is not enough.
+                            assert may_move and named, case
     # …and the enumeration really did exercise all three, so a bug that made
     # everything `absent` could not pass this test by doing nothing.
     assert all(seen.values()), seen

@@ -180,6 +180,26 @@
 .contact-form-card button[type="submit"]:hover { background: #4a8ec9; }
 
 /* ── RESPONSIVE ── */
+/* ── BOT CHECKS ── */
+.contact-trap {
+  position: absolute;
+  left: -10000px;
+  width: 1px; height: 1px;
+  overflow: hidden;
+}
+/* The trap's label is now the form's first label; keep Name flush. */
+.contact-form-card label[for="name"] { margin-top: 0; }
+.contact-refusal {
+  margin: 0 0 18px;
+  padding: 14px 16px;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  border-radius: 10px;
+  font-size: .92rem;
+  line-height: 1.6;
+  color: #991b1b;
+}
+
 @media (max-width: 600px) {
   .contact-info-card, .contact-form-card { padding: 28px 22px; }
   .contact-hero { padding: 48px 20px 40px; }
@@ -234,13 +254,30 @@
         <!-- Contact form -->
         <div class="contact-form-card">
             <h2>Send us a message</h2>
-            <form action="#" method="POST">
+            {% if refusal %}
+            <p class="contact-refusal" role="alert" id="contact-refusal">{{ refusal }}</p>
+            {% endif %}
+            <form action="#" method="POST" id="contact-form">
                 {% csrf_token %}
+                {% comment %}
+                Bot checks (core/contact_guard.py): a box nobody can see, which a
+                bot fills; the signed time the page was drawn; and a reCAPTCHA v3
+                token fetched as Send is pressed. The trap is moved off-screen
+                rather than display:none, which some bots know to skip.
+                {% endcomment %}
+                <div class="contact-trap" aria-hidden="true">
+                    <label for="{{ trap_field }}">Leave this box empty</label>
+                    <input type="text" id="{{ trap_field }}" name="{{ trap_field }}"
+                           tabindex="-1" autocomplete="off">
+                </div>
+                <input type="hidden" name="{{ stamp_field }}" value="{{ form_drawn }}">
+                <input type="hidden" name="g-recaptcha-response" id="g-recaptcha-response">
+
                 <label for="name">Name</label>
-                <input type="text" id="name" name="name" required>
+                <input type="text" id="name" name="name" value="{{ name|default:'' }}" required>
 
                 <label for="email">Email</label>
-                <input type="email" id="email" name="email" required>
+                <input type="email" id="email" name="email" value="{{ email|default:'' }}" required>
 
                 {% comment %}
                 **Suggesting a target is not done here any more.** This form
@@ -268,15 +305,44 @@
                 </p>
 
                 <label for="message">Message</label>
-                <textarea id="message" name="message" rows="5" required></textarea>
+                <textarea id="message" name="message" rows="5" required>{{ message|default:'' }}</textarea>
 
                 <button type="submit">Send Message</button>
                 <p style="margin-top:14px;font-size:.82rem;color:#666;line-height:1.5">
                     The details you enter here are emailed to the OGA team so we can reply — we don't store
                     them in a database or use them for anything else. See our
                     <a href="{% url 'privacy_policy' %}">Privacy Policy</a>.
+                    This form is protected by reCAPTCHA: Google's
+                    <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">Privacy Policy</a>
+                    and <a href="https://policies.google.com/terms" target="_blank" rel="noopener noreferrer">Terms of Service</a> apply.
                 </p>
             </form>
+            <script src="https://www.google.com/recaptcha/api.js?render={{ recaptcha_site_key }}"></script>
+            <script>
+            (function () {
+              // Fetch a reCAPTCHA token as Send is pressed (tokens last two
+              // minutes, so not on page load). If reCAPTCHA did not load — a
+              // privacy blocker — send anyway: the server answers with the
+              // form drawn again and a sentence saying why, never a lost message.
+              var form = document.getElementById('contact-form');
+              var sending = false;
+              form.addEventListener('submit', function (e) {
+                if (sending) return;
+                e.preventDefault();
+                var send = function () { sending = true; form.submit(); };
+                if (!window.grecaptcha || !grecaptcha.ready) { send(); return; }
+                grecaptcha.ready(function () {
+                  grecaptcha.execute('{{ recaptcha_site_key }}', {action: '{{ recaptcha_action }}'})
+                    .then(function (token) {
+                      document.getElementById('g-recaptcha-response').value = token;
+                      send();
+                    }, send);
+                });
+              });
+              var refusal = document.getElementById('contact-refusal');
+              if (refusal) refusal.scrollIntoView({block: 'center'});
+            })();
+            </script>
         </div>
 
     </div>

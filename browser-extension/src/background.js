@@ -268,6 +268,16 @@ chrome.runtime.onMessage.addListener((msg, _sender, respond) => {
     return true; // async
   }
 
+  // The same lookup for a page that named itself only after it had asked once
+  // (content.js::reidentify). Answers only the paper: the tab already holds
+  // the index.
+  if (msg.type === "oga:find-paper") {
+    getCitations()
+      .then((citations) => respond({ paper: findPaper(citations, msg.keys) }))
+      .catch(() => respond(null));
+    return true; // async
+  }
+
   if (msg.type === "oga:get-settings") {
     getSettings().then(respond);
     return true;

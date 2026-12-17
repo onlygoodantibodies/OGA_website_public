@@ -194,3 +194,32 @@ test("the panel says the tiles are marks and the list is reagents", () => {
   assert.match(popupHtml, /Click a count to jump through those marks/);
   assert.match(popupHtml, /One line per reagent/);
 });
+
+/* --------------------- the western blot's middle result is its own result */
+
+test("a western blot's middle result is named, not called limited or not supportive", () => {
+  // Two RAB10 antibodies whose blots are "Other bands present" were counted
+  // and described as limited support, on a paper saying the two differ
+  // (owner's review, 17 Dec 2026). The line follows card.js::failedSide.
+  const line = concernLine({ name: "ab237703", gene: "RAB10", passed: ["IP"],
+                             otherBands: ["WB"], limited: ["IF"], failed: [] });
+  assert.match(line, /supports IP/);
+  assert.match(line, /other bands present for WB/);
+  assert.match(line, /limited support for IF/);
+  assert.ok(!/not supportive/.test(line), line);
+});
+
+test("the other-bands tile is its own count with its own label", () => {
+  const b = dom.window.document.querySelector('.t[data-level="bands"]');
+  assert.ok(b, "no tile for the western blot's middle result");
+  assert.match(tileName(b, "bands"), /other bands/i);
+  assert.ok(!/limited/i.test(tileName(b, "bands")));
+  assert.ok(dom.window.document.getElementById("c-bands"));
+});
+
+test("no tile is named in shorthand a new reader cannot decode", () => {
+  for (const b of dom.window.document.querySelectorAll(".t[data-level]")) {
+    const name = tileName(b, b.dataset.level).toLowerCase();
+    assert.ok(!/^(alts|split|app untested)$/.test(name), `tile reads "${name}"`);
+  }
+});

@@ -134,15 +134,30 @@ def build_server(auth_settings=None, token_verifier=None, http_path=None,
         format, keeps a target name whole, and can say what a reagent IS, none of
         which pattern matching did reliably.
 
-        ``reagents`` — one dict per reagent the paper uses:
+        ``reagents`` — one dict per USE of an antibody in the paper:
 
             {"identifier": "AV35098",        # catalogue number as printed
              "rrid":       "AB_2039791",     # optional
+             "clone":      "D6H2L",          # optional; the clone, if printed
              "target":     "KCa3.1",         # full target name, not a fragment
              "role":       "primary",        # or isotype_control / secondary /
                                              # loading_control / tag / dye
-             "applications": ["WB", "IF"],   # optional; what the PAPER used it for
+             "applications": ["WB"],         # what the PAPER used it for HERE
              "figures":    ["5a", "5b"]}     # optional
+
+        **WHICH ANTIBODY, USE BY USE.** Give an identifier only for the uses
+        where the paper names that antibody. Never carry a catalogue number from
+        one method or figure to another: a Methods section that names 12041 for
+        the western blot and says only "antibodies against GR (1:50)" for
+        immunofluorescence has told you which antibody was blotted and NOT which
+        was used for staining — they may differ. Send that staining as its own
+        reagent with ``target``, ``applications`` and ``figures`` and NO
+        identifier; it comes back in ``not_identified_in_paper``, and you say the
+        paper does not say which antibody was used. The same antibody used twice
+        (a blot and an IP) is two reagents with the same identifier; both come
+        back as ``uses`` of one hit. A clone name (``D6H2L``) may be passed as
+        the identifier or as ``clone``; it is matched to the antibody it belongs
+        to, and the reply says the match was by clone.
 
         Include EVERY reagent, and set ``role`` honestly — non-primary roles are
         excluded from the antibody results here, exactly as the controls rubric
@@ -182,7 +197,15 @@ def build_server(auth_settings=None, token_verifier=None, http_path=None,
         Returns ``antibody_hits`` grouped by OGA's RESULT — ``supportive``,
         ``limited_support``, ``not_supportive``, ``mixed_results`` (the
         applications it is grouped on, ``grouped_on``, have different results)
-        and ``not_tested`` — plus ``not_in_dataset``. Each hit carries
+        and ``not_tested`` — plus ``not_in_dataset`` and
+        ``not_identified_in_paper`` (uses whose antibody the paper does not name:
+        never an untested antibody, never absent from the dataset). Each hit
+        carries ``uses`` — one per reagent you sent that resolved to it, with
+        OGA's result for exactly that use's applications and any application OGA
+        holds no result for (ChIP, tissue IHC) named apart; report per use. A hit
+        matched by clone carries ``matched_by_clone``: say so. A clone that
+        matches several products is in ``clone_matches_several`` with every
+        candidate, and the server has chosen none — name them and do not pick. Each hit carries
         ``results`` (OGA's result per application, WB/IP/IF/FC) and the full
         ``assessment`` (plus IHC on cell pellets), RRID, product link, report
         DOI and gene page URL. Grouping uses WB/IP/IF/FC only: OGA's IHC is on
@@ -488,7 +511,8 @@ def build_server(auth_settings=None, token_verifier=None, http_path=None,
              "performed_in_paper": true,  # false if the paper only CITES it
              "readout": "WB",             # what the manipulated material was
                                           # measured with, if the paper says
-             "detected_with": "ab212184", # which reagent read it out, if named
+             "detected_with": "ab212184", # ONLY the antibody the paper NAMES
+                                          # as reading this control out
              "evidence": "quoted FIGURE LEGEND"}
 
         Report what you SAW; the server decides what it COUNTS AS. You do not supply
@@ -511,11 +535,21 @@ def build_server(auth_settings=None, token_verifier=None, http_path=None,
         wherever the paper says it. A siRNA sequence out of the Methods answers
         none of the four.
 
+        **`demonstrated` needs the paper to NAME the antibody that read out the
+        control** — that is ``detected_with``, and nothing else fills it. Set it
+        only from words in the paper that tie that antibody to that control
+        ("knockout confirmed by immunoblot with anti-GR 12041"). Never infer it
+        because the Methods list an antibody against the same target, or because
+        it is the only one you know of: "GR knockout was confirmed by western
+        blot" does not say which antibody, and the row must then read
+        ``present_unlinked``. If the paper does not say, leave ``detected_with``
+        out and say the paper does not name the antibody. The same panel, or a
+        stated antibody readout, is still reported as how close the paper comes.
+
         The control does NOT have to be in the same figure as the antibody's use,
         and it never did have to be scientifically: papers establish a reagent in
         one figure or the supplement and then use it in another. Report where the
-        control actually is — the same PANEL is taken as linkage evidence, a
-        different figure is reported and never held against the paper.
+        control actually is; a different figure is never held against the paper.
 
         ``paper_doi`` / ``paper_pmid`` / ``paper_title`` — as for
         ``check_manuscript``. With one of them, a row whose applications disagree

@@ -667,15 +667,15 @@
           <td>The main switch. Turns the marks off without uninstalling anything.</td>
         </tr>
         <tr>
-          <td><strong>Show blue (tested alternatives exist)</strong></td>
+          <td><strong>Show blue (target tested)</strong></td>
           <td>
-            Marks an antibody we have <em>not</em> tested whose target we have — so the card
-            can offer you characterised alternatives. Turn it off if you only want results
-            about the exact reagent named.
+            Marks an antibody we hold no result for, as the page names it, whose target we
+            have tested other antibodies against — so the card can link to them. Turn it off
+            if you only want results about the exact reagent named.
           </td>
         </tr>
         <tr>
-          <td><strong>Show grey (application not assessed)</strong></td>
+          <td><strong>Show grey (not tested for this use)</strong></td>
           <td>
             Marks an antibody that is in the dataset but has no result in the application
             this paper used it for. A result in another application does not carry over, and
@@ -796,15 +796,15 @@
           </td>
         </tr>
         <tr>
-          <td><span class="bx-swatch bx-sw-mixed">Split</span></td>
+          <td><span class="bx-swatch bx-sw-mixed">Mixed results</span></td>
           <td>Supportive in some of the applications tested and not in others. Either the paper used it for several applications with a different result in each, or it never said which application it used, so all four assessed are shown. The hover card says which, and lists the results.</td>
         </tr>
         <tr>
-          <td><span class="bx-swatch bx-sw-blue">Alternatives exist</span></td>
-          <td>No catalogue number was given, or the product is not in the dataset — but its target <em>has</em> been characterised, so you get the characterised alternatives instead. It is not a verdict on the antibody named: the card leads with the alternatives because that is the part you can act on.</td>
+          <td><span class="bx-swatch bx-sw-blue">Target tested</span></td>
+          <td>No catalogue number was given, or the product is not one we hold — but other antibodies to its target <em>have</em> been tested, and the card links to them. It is not a result for the antibody named, and the extension cannot always tell which antibody that is: without a catalogue number, the page does not say.</td>
         </tr>
         <tr>
-          <td><span class="bx-swatch bx-sw-grey">Application untested</span></td>
+          <td><span class="bx-swatch bx-sw-grey">Not tested for this use</span></td>
           <td>In the dataset, but never tested this way — the page names an application this antibody has no result for. <strong>Untested is not failed</strong>, and a result in another application does not carry over. Antibodies we hold no data on at all are left unmarked.</td>
         </tr>
       </tbody>

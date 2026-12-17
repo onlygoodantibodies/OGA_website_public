@@ -46,6 +46,7 @@ from pipeline.public import (application_list,
 from pipeline.services import availability
 from pipeline.services import clonality as clonality_svc
 # Catalogue number / RRID / clone lookup — see core/public_search.py.
+from . import contact_guard
 from . import public_search
 # Frozen id → name map behind the legacy numeric gene URLs.
 from .legacy_gene_ids import LEGACY_GENE_NAMES
@@ -511,6 +512,18 @@ def contact(request):
         name = request.POST.get('name', '').strip()
         email = request.POST.get('email', '').strip()
         message = request.POST.get('message', '').strip()
+
+        # Bots first, before anything is sent (core/contact_guard.py).
+        verdict, reason = contact_guard.check(
+            request.POST, request.META.get('REMOTE_ADDR', ''))
+        if verdict == contact_guard.BOT:
+            logger.info('Contact form: dropped a bot submission (%s)', reason)
+            return redirect('success')
+        if verdict == contact_guard.ASK_AGAIN:
+            logger.info('Contact form: asked to send again (%s)', reason)
+            return render(request, 'core/contact.html', _contact_context(
+                refusal=contact_guard.REASONS[reason],
+                name=name, email=email, message=message))
         # Only ever set by a stale copy of the old form — see the docstring.
         stale = [(label, request.POST.get(field, '').strip()) for label, field in
                  (('Gene', 'gene'), ('Antibody', 'antibody'),
@@ -544,7 +557,20 @@ def contact(request):
             logger.exception('Contact form email failed to send')
         return redirect('success')
 
-    return render(request, 'core/contact.html')
+    return render(request, 'core/contact.html', _contact_context())
+
+
+def _contact_context(**values):
+    """What the contact page draws: the guard's hidden fields, plus any
+    refusal and the visitor's own words when it is drawn again."""
+    return {
+        'recaptcha_site_key': settings.RECAPTCHA_SITE_KEY,
+        'recaptcha_action': contact_guard.RECAPTCHA_ACTION,
+        'trap_field': contact_guard.TRAP_FIELD,
+        'stamp_field': contact_guard.STAMP_FIELD,
+        'form_drawn': contact_guard.stamp(),
+        **values,
+    }
 
 
 def success(request):

@@ -516,7 +516,9 @@ test("the claim is not watered down to \"may have alternatives\"", () => {
   // wrong inference self-correcting.
   for (const m of mentions(nearby).filter((m) => m.level === "blue")) {
     assert.doesNotMatch(m.label, /\bmay have\b|\bmight have\b|\bpossibly\b/i);
-    assert.match(m.label, /has knockout-controlled antibodies you can use/i);
+    assert.match(m.label, /holds knockout-controlled characterisation data for antibodies to/i);
+    // "you can use instead" read as a recommendation (owner's review, 17 Dec 2026).
+    assert.doesNotMatch(m.label, /use instead/i);
   }
 });
 
@@ -528,8 +530,8 @@ test("blue leads with what is available, not with what is absent", () => {
   // antibodies" is descriptive text and no product at all, as an accusation
   // about an antibody that does not exist.
   for (const m of mentions(nearby).filter((m) => m.level === "blue")) {
-    const available = m.label.search(/has knockout-controlled antibodies/i);
-    const absent = m.label.search(/not in the dataset/i);
+    const available = m.label.search(/holds knockout-controlled characterisation data/i);
+    const absent = m.label.search(/no result under the identifier|does not say which antibody/i);
     assert.ok(available > -1, m.label);
     assert.ok(absent > -1, "the dataset caveat is a different claim and stays");
     assert.ok(available < absent, `absence should not lead: ${m.label}`);

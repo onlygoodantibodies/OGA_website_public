@@ -161,7 +161,7 @@ def test_a_demonstrated_control_is_never_withheld():
     res = portal.scan_controls(
         reagents=[dict(_REAGENT, figures=["5a"])],
         controls=[{"type": "knockout", "target": "SNCA", "figures": ["5a"],
-                   "performed_in_paper": True,
+                   "performed_in_paper": True, "detected_with": "ab212184",
                    "evidence": "SNCA KO and WT lysates blotted in 5a."}],
         sections_read=["methods"])          # deliberately narrow
     assert _row(res)["control_status"] == "demonstrated"
