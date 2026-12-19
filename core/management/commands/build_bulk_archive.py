@@ -127,7 +127,7 @@ class Command(BaseCommand):
         try:
             _key, written, missing = bulk_archive.build(
                 rows, version, inputs['manifest_csv'], inputs['readme'],
-                progress=self._progress)
+                progress=self._progress, say=self._say)
         except bulk_archive.IncompleteArchive as exc:
             # CommandError exits non-zero, which is the whole point: the first
             # real run of this job read none of its 4,321 figures, wrote a zip

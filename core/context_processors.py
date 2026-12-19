@@ -128,3 +128,22 @@ def oga_tools(request):
     """
     from . import tools
     return {'oga_tools': tools.BY_KEY}
+
+
+def resource_citation(request):
+    """OGA's and YCharOS's RRIDs, as ``oga_cite.<name>``, for the footer, the
+    citation section of `/data-access/` and the portal's zip. From
+    `core/citing.py`, the one reader; a context processor because the footer
+    is on every public page and a view that forgot it would print a blank."""
+    from . import citing
+    return {'oga_cite': {
+        'oga_name': citing.OGA_NAME,
+        'oga_rrid': citing.OGA_RRID,
+        'oga_url': citing.resolver_url(citing.OGA_RRID),
+        'oga_citation': citing.OGA_CITATION,
+        'ycharos_name': citing.YCHAROS_NAME,
+        'ycharos_rrid': citing.YCHAROS_RRID,
+        'ycharos_url': citing.resolver_url(citing.YCHAROS_RRID),
+        'ycharos_citation': citing.YCHAROS_CITATION,
+        'line': citing.CITATION_LINE,
+    }}

@@ -1890,6 +1890,14 @@ async function downloadSelected() {
      the one join the CSV exists for. */
   if (failures.length) zip.file('missing.csv', S.missingCsv);
   if (up) { const um = manifest.filter(r=>r.target_url).map(r=>r.new_filename+'\t'+r.target_url).join('\n'); zip.file('url_mapping.tsv', 'filename\ttarget_url\n' + um); }
+  /* How to cite what is in the zip: each gene's report DOI, and the two
+     resources by RRID — from core/citing.py through the oga_cite context
+     processor, the same words as the footer and /data-access/#licence. */
+  zip.file('CITATION.txt',
+    'The data is CC BY 4.0. Cite the DOI of each gene\'s report: it is on the\n'
+    + 'gene\'s page and in the API. To cite the resource as well, use its RRIDs:\n\n'
+    + '  {{ oga_cite.oga_citation|escapejs }}\n'
+    + '  {{ oga_cite.ycharos_citation|escapejs }} -- generated the characterisation data\n');
   const content = await zip.generateAsync({type:'blob'}); const safeName = (S.consumer.consumer||'OGA').replace(/[^a-zA-Z0-9_-]/g,'_'); const date = new Date().toISOString().slice(0,10);
   triggerDownload(content, 'OGA_' + safeName + '_' + date + '.zip');
 

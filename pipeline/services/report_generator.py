@@ -40,6 +40,7 @@ from docx.enum.section import WD_ORIENT
 from docx.oxml.ns import qn, nsdecls
 from docx.oxml import parse_xml
 
+from core import citing
 from pipeline.services import depmap
 # Clonality from the enum and `is_recombinant` together — neither column
 # answers it alone. See pipeline/services/clonality.py.
@@ -1494,13 +1495,16 @@ def generate_report(target_pk, output_path=None):
     )
     _add_styled_paragraph(doc, intro_text, space_after=Pt(6))
 
-    # Standard YCharOS initiative paragraph
+    # Standard YCharOS initiative paragraph. The two resources are cited by
+    # RRID (`core/citing.py`), the way DepMap is cited a paragraph below — not
+    # as a claim that this gene's data is public yet, which a draft cannot know.
     initiative_para = (
         "This research is part of a broader collaborative initiative in "
         "which academics, funders and commercial antibody manufacturers are "
         "working together to address antibody reproducibility issues by "
         "characterizing commercial antibodies for human proteins using "
-        "standardized protocols, and openly sharing the data. Here we "
+        f"standardized protocols ({citing.YCHAROS_CITATION}), and openly "
+        f"sharing the data ({citing.OGA_CITATION}). Here we "
         f"evaluated the performance of {num_abs} commercial antibodies for "
         f"{protein} for use in {procedures_str} enabling biochemical and "
         f"cellular assessment of {protein} properties and function. The "

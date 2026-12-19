@@ -63,6 +63,25 @@ WB_THREE_RESULTS_RELEASE = {
 
 _RELEASED = [
     {
+        "version": "3.2.1",
+        "date": "2026-12-18",
+        "summary": "The methods text ends with a line citing YCharOS and "
+                   "Only Good Antibodies by RRID. No field, key or value "
+                   "changed.",
+        "changes": [
+            {"kind": "changed", "where": "oga_methods[].text, "
+                                         "oga_methods_text (manifest and "
+                                         "/pipeline-data/)",
+             "what": "After \"Method as published in ...\" the text has one "
+                     "more line: \"Antibody characterisation by YCharOS "
+                     "(RRID:SCR_021331); data from the Only Good Antibodies "
+                     "Project (RRID:SCR_029103).\" The manifest's ETag "
+                     "changes with it.",
+             "action": "None, unless you read the text's last line as the "
+                       "report DOI: read oga_methods[].source instead."},
+        ],
+    },
+    {
         "version": "3.2.0",
         "date": "2026-12-16",
         "summary": "When each result last changed: oga_result_changed_at on "

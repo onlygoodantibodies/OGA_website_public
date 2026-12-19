@@ -53,6 +53,7 @@ from .legacy_gene_ids import LEGACY_GENE_NAMES
 
 # The three-valued recommendation reader, the scope caveat and the licence —
 # one definition, shared with the API, the extension index and the MCP server.
+from . import citing
 from . import recommendations as R
 from .context_processors import emphasised_for
 from . import champions as champions_list
@@ -170,15 +171,19 @@ def _gene_jsonld(request, target, published_total, report_link):
         'url': request.build_absolute_uri(),
         'license': R.LICENCE_URL,
         'isAccessibleForFree': True,
+        # Each organisation's RRID (`core/citing.py`), so a machine that
+        # resolves research resources can tell which two these are.
         'creator': {
             '@type': 'Organization',
             'name': 'YCharOS',
             'url': 'https://onlygoodantibodies.co.uk/about/',
+            'identifier': citing.schema_identifier(citing.YCHAROS_RRID),
         },
         'publisher': {
             '@type': 'Organization',
             'name': 'Only Good Antibodies',
             'url': 'https://onlygoodantibodies.co.uk/',
+            'identifier': citing.schema_identifier(citing.OGA_RRID),
         },
         'keywords': [target.gene_name] + aliases + [
             'antibody validation', 'antibody characterisation',

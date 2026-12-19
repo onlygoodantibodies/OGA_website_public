@@ -889,3 +889,250 @@ class TheManifestStaysSerialisableTests(ArchiveCase):
         rows = list(csv.DictReader(io.StringIO(response.content.decode())))
         self.assertEqual(len(rows), 4)
         self.assertNotIn('_image', rows[0])
+
+
+class FakeBucket:
+    """An in-memory bucket that answers the calls the reuse path makes.
+
+    Unlike ``FakeS3Client`` it keeps objects, so an archive one build writes is
+    there for the next build to read the index of and copy from. It enforces
+    the rule R2 adds to S3's — every part but the last the same size — because
+    a copied run followed by a short read-back is exactly where that would
+    break. It cannot tell us R2 accepts ``UploadPartCopy``; the fallback is
+    what covers that.
+    """
+
+    def __init__(self):
+        self.objects = {}
+        self.order = []             # archive keys, oldest first
+        self.uploads = {}
+        self.sent = 0
+        self.copied_parts = 0
+        self.aborted = 0
+        self.refuse_copy = False
+
+    @staticmethod
+    def _range(spec):
+        first, last = spec.split('=', 1)[1].split('-')
+        return int(first), int(last)
+
+    def head_object(self, *, Bucket, Key):
+        return {'ContentLength': len(self.objects[Key])}
+
+    def get_object(self, *, Bucket, Key, Range=None):
+        data = self.objects[Key]
+        if Range:
+            first, last = self._range(Range)
+            data = data[first:last + 1]
+        return {'Body': io.BytesIO(data)}
+
+    def create_multipart_upload(self, *, Bucket, Key, **kw):
+        upload_id = f'upload-{len(self.uploads)}-{Key}'
+        self.uploads[upload_id] = (Key, {})
+        return {'UploadId': upload_id}
+
+    def upload_part(self, *, UploadId, PartNumber, Body, **kw):
+        self.uploads[UploadId][1][PartNumber] = bytes(Body)
+        self.sent += len(Body)
+        return {'ETag': f'"{PartNumber}"'}
+
+    def upload_part_copy(self, *, UploadId, PartNumber, CopySource,
+                         CopySourceRange, **kw):
+        if self.refuse_copy:
+            raise RuntimeError('NotImplemented')
+        first, last = self._range(CopySourceRange)
+        source = self.objects[CopySource['Key']]
+        assert last < len(source), 'copied past the end of the source'
+        self.uploads[UploadId][1][PartNumber] = source[first:last + 1]
+        self.copied_parts += 1
+        return {'CopyPartResult': {'ETag': f'"{PartNumber}"'}}
+
+    def complete_multipart_upload(self, *, UploadId, MultipartUpload, **kw):
+        key, parts = self.uploads.pop(UploadId)
+        numbers = [p['PartNumber'] for p in MultipartUpload['Parts']]
+        assert numbers == list(range(1, len(numbers) + 1)), numbers
+        sizes = [len(parts[n]) for n in numbers]
+        assert len(set(sizes[:-1])) <= 1, f'unequal parts: {sizes}'
+        self.objects[key] = b''.join(parts[n] for n in numbers)
+        if key in self.order:
+            self.order.remove(key)
+        self.order.append(key)
+
+    def abort_multipart_upload(self, *, UploadId, **kw):
+        self.uploads.pop(UploadId, None)
+        self.aborted += 1
+
+
+class AVerdictChangeDoesNotSendTheFiguresAgainTests(ArchiveCase):
+    """The bandwidth fix, and the three ways it must refuse to apply.
+
+    Through December 2026 every corrected judgement re-sent 392 MB of
+    unchanged figures, and that upload is what Render bills. Reusing the
+    earlier archive's bytes is only right while they are exactly today's
+    figure files — so the refusals are pinned as hard as the saving, because
+    a wrong reuse is a zip whose figure does not match its manifest, and
+    nothing on any screen would say so.
+    """
+
+    PART = 64 * 1024
+
+    def setUp(self):
+        super().setUp()
+        from unittest import mock
+
+        self.bucket = FakeBucket()
+        for key in self.all_keys:
+            blob = b'\x89PNG\r\n\x1a\n' + os.urandom(100 * 1024)
+            with open(os.path.join(self._media, key), 'wb') as fh:
+                fh.write(blob)
+            self.bucket.objects[key] = blob
+        self.figure_bytes = sum(len(self.bucket.objects[k])
+                                for k in self.all_keys)
+
+        for patcher in (
+            mock.patch.object(bulk_archive, '_s3_client',
+                              return_value=(self.bucket, 'test-bucket')),
+            mock.patch.object(bulk_archive, '_archive_names',
+                              side_effect=lambda: list(reversed(
+                                  self.bucket.order))),
+            mock.patch.object(bulk_archive, 'PART_SIZE', self.PART),
+        ):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def _build(self):
+        inputs = archive_inputs()
+        said = []
+        key, written, missing = bulk_archive.build(
+            inputs['rows'], inputs['version'], inputs['manifest_csv'],
+            inputs['readme'], say=said.append)
+        return inputs, key, written, said
+
+    def _flip_a_verdict(self):
+        antibody = self.ab_abcam
+        antibody.wb_recommended = not antibody.wb_recommended
+        antibody.save(update_fields=['wb_recommended'])
+
+    def _assert_complete(self, key, inputs):
+        archive = zipfile.ZipFile(io.BytesIO(self.bucket.objects[key]))
+        self.assertIsNone(archive.testzip(), 'The archive is a corrupt zip.')
+        self.assertEqual(archive.read('manifest.csv').decode(),
+                         inputs['manifest_csv'])
+        self.assertEqual(archive.read('README.txt').decode(), inputs['readme'])
+        figures = [n for n in archive.namelist() if n.startswith('figures/')]
+        self.assertEqual(len(figures), len(inputs['rows']))
+        for row in inputs['rows']:
+            self.assertEqual(archive.read(f'figures/{row["filename"]}'),
+                             self.bucket.objects[row['_image'].name])
+
+    def test_a_changed_verdict_copies_the_figures_and_sends_only_the_rest(self):
+        self._build()
+        first = self.bucket.order[-1]
+        self.bucket.sent = 0
+
+        self._flip_a_verdict()
+        inputs, key, written, said = self._build()
+
+        self.assertNotEqual(key, first, 'The key did not move with the verdict.')
+        self.assertGreater(self.bucket.copied_parts, 0)
+        self.assertLess(self.bucket.sent, self.figure_bytes / 2,
+                        'Most of the figure bytes were sent again.')
+        self.assertEqual(written, len(inputs['rows']))
+        self.assertTrue(any('reused' in line for line in said), said)
+        self._assert_complete(key, inputs)
+
+    def test_a_reused_archive_can_itself_be_reused(self):
+        self._build()
+        self._flip_a_verdict()
+        self._build()
+        self._flip_a_verdict()
+        self.bucket.copied_parts = 0
+
+        inputs, key, _written, _said = self._build()
+
+        self.assertGreater(self.bucket.copied_parts, 0)
+        self._assert_complete(key, inputs)
+
+    def test_a_recropped_figure_sends_every_figure(self):
+        """Same filename, new object: the stamp must see it."""
+        self._build()
+        image = PublicationImage.objects.get(image=self.WB_KEY)
+        new_key = self.WB_KEY.replace('.png', '_v2.png')
+        blob = b'\x89PNG\r\n\x1a\n' + os.urandom(100 * 1024)
+        with open(os.path.join(self._media, new_key), 'wb') as fh:
+            fh.write(blob)
+        self.bucket.objects[new_key] = blob
+        image.image = new_key
+        image.save(update_fields=['image'])
+        self.bucket.copied_parts = 0
+
+        inputs, key, _written, _said = self._build()
+
+        self.assertEqual(self.bucket.copied_parts, 0,
+                         'Figure bytes were reused across a re-crop.')
+        self._assert_complete(key, inputs)
+
+    def test_an_archive_that_lost_a_figure_is_not_reused(self):
+        """Its stamp matches, but the read that failed must be retried."""
+        lost = self.bucket.objects.pop(self.FC_KEY)
+        self._build()
+        self.bucket.objects[self.FC_KEY] = lost
+        self._flip_a_verdict()
+        self.bucket.copied_parts = 0
+
+        inputs, key, _written, said = self._build()
+
+        self.assertEqual(self.bucket.copied_parts, 0)
+        self.assertTrue(any('missing some' in line for line in said), said)
+        self._assert_complete(key, inputs)
+
+    def test_a_refused_copy_falls_back_to_sending_everything(self):
+        self._build()
+        self._flip_a_verdict()
+        self.bucket.refuse_copy = True
+
+        inputs, key, _written, said = self._build()
+
+        self.assertEqual(self.bucket.aborted, 1,
+                         'The failed reuse left its upload open.')
+        self.assertTrue(any('could not reuse' in line for line in said), said)
+        self._assert_complete(key, inputs)
+
+    def test_an_archive_from_before_this_change_is_not_reused(self):
+        """No stamp in the comment: the first run after deploy builds whole."""
+        self._build()
+        old = self.bucket.order[-1]
+        archive = zipfile.ZipFile(io.BytesIO(self.bucket.objects[old]))
+        out = io.BytesIO()
+        with zipfile.ZipFile(out, 'w') as rewritten:
+            for name in archive.namelist():
+                rewritten.writestr(name, archive.read(name))
+        self.bucket.objects[old] = out.getvalue()
+        self._flip_a_verdict()
+        self.bucket.copied_parts = 0
+
+        inputs, key, _written, _said = self._build()
+
+        self.assertEqual(self.bucket.copied_parts, 0)
+        self._assert_complete(key, inputs)
+
+    def test_an_index_longer_than_the_end_read_is_read_whole(self):
+        """The real archive's index is ~0.5 MB, past the first ranged read.
+
+        The fixture's four figures never reach that branch, so it is driven
+        here with an index of its own size.
+        """
+        out = io.BytesIO()
+        with zipfile.ZipFile(out, 'w') as archive:
+            archive.comment = b'oga-figures:abc'
+            for n in range(3000):
+                archive.writestr(f'figures/GENE{n:05d}_catalogue-number_WB.png',
+                                 b'x')
+        self.bucket.objects['bulk/big.zip'] = out.getvalue()
+
+        comment, infos = bulk_archive._read_index(self.bucket, 'test-bucket',
+                                                  'bulk/big.zip')
+
+        self.assertGreater(len(out.getvalue()), bulk_archive._TAIL)
+        self.assertEqual(comment, b'oga-figures:abc')
+        self.assertEqual(len(infos), 3000)

@@ -805,8 +805,12 @@ def _readme_for(version, count):
 
     from . import bulk_archive
 
+    from . import citing
+
     return bulk_archive.README_TEMPLATE.format(
         version=version,
+        oga_citation=citing.OGA_CITATION,
+        ycharos_citation=citing.YCHAROS_CITATION,
         built=timezone.now().strftime('%Y-%m-%d %H:%M UTC'),
         count=count,
         # Wrapped here rather than in the constant: SCOPE_NOTE is one sentence

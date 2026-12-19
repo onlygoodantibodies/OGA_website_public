@@ -16,7 +16,9 @@ Three rules, all the owner's (30 Sep 2026):
   the words around them are only the verbs of a methods section. The one
   exception is the heading.
 * **The report is the source** (`MethodsRecord`), and the paragraph ends by
-  citing it.
+  citing it — then by citing the two resources, YCharOS and OGA, by RRID
+  (`core/citing.py::CITATION_LINE`, 18 Dec 2026), so a paper that pastes the
+  text cites where it came from.
 
 The values arrive as the extraction wrote them, with the extractor's own notes
 to itself mixed in ("per Table 3", "methods text says …"). ``clean`` removes
@@ -767,16 +769,18 @@ def paragraph(app: str, conditions: dict, label: str = "", amount: str = "",
 
 def text(app: str, conditions: dict, label: str = "", amount: str = "",
          source: str = "", host: str = "") -> str:
-    """The whole of what the button copies: a heading, the paragraph and, when
-    there is one, the report it came from. ``host`` is the primary's host
-    species, which picks its secondary out of the report's list."""
+    """The whole of what the button copies: a heading, the paragraph, the
+    report it came from when there is one, and the two resources' RRIDs.
+    ``host`` is the primary's host species, which picks its secondary out of
+    the report's list."""
+    from core.citing import CITATION_LINE
     body = paragraph(app, conditions, label, amount, host)
     if not body:
         return ""
     out = f"{HEADINGS[app]}\n{body}"
     if source:
         out += f"\nMethod as published in {source}."
-    return out
+    return f"{out}\n{CITATION_LINE}"
 
 
 # ── Reading ─────────────────────────────────────────────────────────────────
@@ -857,7 +861,10 @@ def stamp() -> str:
         return ""
     from django.db.models import Count, Max
     from pipeline.models import AntibodyMethod, MethodsRecord
-    parts = []
+    # The words the code adds around the values are part of what a client
+    # holds, so a change to the closing citation breaks the ETag too.
+    from core.citing import CITATION_LINE
+    parts = [CITATION_LINE]
     for model in (MethodsRecord, AntibodyMethod):
         agg = model.objects.aggregate(n=Count("id"), at=Max("updated_at"))
         parts.append(f"{agg['n']}@{agg['at'].isoformat() if agg['at'] else ''}")

@@ -238,6 +238,13 @@ a URL that can move, and it is what makes your reuse traceable back to us.
 A gene we have not reported yet has no DOI. Attribute those to Only Good
 Antibodies and link the gene page.
 
+**To cite the resource as well as the data**, use its two Research Resource
+Identifiers beside the DOI: *Only Good Antibodies Project (RRID:SCR_029103)*,
+and *YCharOS (RRID:SCR_021331)*, which generated the characterisation data.
+Every `oga_methods[…].text` and `oga_methods_text` already ends with both, and
+the bulk archive's `README.txt` and the portal's zip (`CITATION.txt`) say the
+same.
+
 Two things that are **not** conditions, so nobody has to ask: there is no
 non-commercial restriction, and there is no share-alike. CC BY is the whole of
 it.
@@ -644,7 +651,7 @@ curl -s -H "X-API-Key: YOUR_API_KEY_HERE" \
       },
       "oga_methods": {
         "WB": {
-          "text": "Western blot\nSamples of SK-N-FI WT (ATCC CRL-2142) and ACE KO … were prepared (no cell lysis: culture medium centrifuged …). 40 µg of protein was resolved on precast midi 4-20% Tris-Glycine (WXP42012BOX) and transferred to nitrocellulose. Membranes were blocked with 5% milk, 1 hr. The primary antibody, Abcam ab254222 (RRID:AB_3073965), was diluted 1/10 000 and incubated O/N at 4°C in 5% milk in TBST. Detection used peroxidase-conjugated goat anti-rabbit (Thermo 65-6120) and anti-mouse (62-6520) at ~0.2 µg/ml in TBST with 5% milk, 1 hr RT. Signal was developed with Pierce ECL (Thermo 32106) and detected with iBright CL1500.\nMethod as published in https://doi.org/10.5281/zenodo.7971915.",
+          "text": "Western blot\nSamples of SK-N-FI WT (ATCC CRL-2142) and ACE KO … were prepared (no cell lysis: culture medium centrifuged …). 40 µg of protein was resolved on precast midi 4-20% Tris-Glycine (WXP42012BOX) and transferred to nitrocellulose. Membranes were blocked with 5% milk, 1 hr. The primary antibody, Abcam ab254222 (RRID:AB_3073965), was diluted 1/10 000 and incubated O/N at 4°C in 5% milk in TBST. Detection used peroxidase-conjugated goat anti-rabbit (Thermo 65-6120) and anti-mouse (62-6520) at ~0.2 µg/ml in TBST with 5% milk, 1 hr RT. Signal was developed with Pierce ECL (Thermo 32106) and detected with iBright CL1500.\nMethod as published in https://doi.org/10.5281/zenodo.7971915.\nAntibody characterisation by YCharOS (RRID:SCR_021331); data from the Only Good Antibodies Project (RRID:SCR_029103).",
           "amount": "1/10 000",
           "amount_basis": "report_named",
           "source": "https://doi.org/10.5281/zenodo.7971915",
@@ -709,7 +716,7 @@ supportive figure, on the gene page and in the portal.
 
 | Key | What it is |
 |---|---|
-| `text` | The methods paragraph, ready to paste: a heading line, the paragraph naming this antibody and its dilution, and the DOI of the report it was published in. |
+| `text` | The methods paragraph, ready to paste: a heading line, the paragraph naming this antibody and its dilution, the DOI of the report it was published in, and a last line citing YCharOS and Only Good Antibodies by RRID (3.2.1). |
 | `amount` | This antibody's dilution or amount as the source writes it — `1/500`, `2 µg`, `2 µg/ml` — or `null`. |
 | `amount_basis` | Where `amount` came from: `report_named` (the report names this antibody with its value), `report_protocol` (the amount the report's protocol gives every antibody, as for most IPs), `report_general` (a general statement in the report), or `lab_record` (the lab's own record, where the report gives none or its value was found to be an error). |
 | `source` | The report DOI the paragraph cites. |
@@ -1410,6 +1417,16 @@ until something actually changes.
 
 The version in `openapi.json` (`info.version`) is this API's, not the site's.
 It is **not** the `v1` in the URL — that is the path and has not moved.
+
+### 3.2.1 — 18 December 2026
+
+**Changed: the methods text ends by citing its two sources by RRID.** After
+*Method as published in …*, `oga_methods[application].text`, the manifest's
+`oga_methods_text` and `/pipeline-data/`'s `oga_methods_text` carry one more
+line: *Antibody characterisation by YCharOS (RRID:SCR_021331); data from the
+Only Good Antibodies Project (RRID:SCR_029103).* No field, key or value
+changed. The manifest's ETag changes with it. Nothing needs doing unless you
+parse the text line by line and read the last line as the DOI.
 
 ### 3.2.0 — 16 December 2026
 

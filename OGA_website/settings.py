@@ -221,6 +221,9 @@ TEMPLATES = [
                 # oga_tools: each public tool's name, one-liner and audience,
                 # so no page types its own. See core/tools.py.
                 'core.context_processors.oga_tools',
+                # oga_cite: OGA's and YCharOS's RRIDs, for the footer and
+                # the citation section. See core/citing.py.
+                'core.context_processors.resource_citation',
                 # nav_gene: the gene the page is about, so the Browse menu can
                 # carry it. See pipeline/context_processors.py for why this is
                 # not a template expression.

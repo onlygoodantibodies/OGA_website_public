@@ -53,6 +53,32 @@ is no archive for the new version. That is the honest failure — the endpoint
 says the archive is being rebuilt and hands over the manifest — rather than the
 dishonest one, which is serving yesterday's zip as if it were today's dataset.
 
+Why a changed verdict does not upload the figures again
+-------------------------------------------------------
+The fingerprint covers the verdicts, the methods text and the judgement log as
+well as the images, so a corrected judgement names a new archive exactly as a
+new figure does — and that is right, because ``manifest.csv`` inside it says
+what each figure shows. But the images have not changed, and uploading the zip
+is the one thing here Render bills: every byte this job sends to R2 leaves
+Render. Through December 2026 the western blot review moved the fingerprint
+almost nightly, each rebuild sent 392 MB of the same 4,802 figures, and the
+account went past its monthly bandwidth allowance on 18 Dec (DECISIONS.md).
+
+So the figures come first in the zip and the two small files last, and every
+archive records in its zip comment a stamp of the figures it holds
+(``figures_stamp``: each file's name in the zip and the object it came from).
+When a new archive has the same stamp as one already in the bucket, ``build``
+asks R2 to **copy** that archive's figure bytes into the new object, inside the
+bucket, and sends only the new ``manifest.csv``, ``README.txt`` and the zip's
+index — a few megabytes. The archive that results is the same complete,
+current zip under the same key; nothing a reader sees changes.
+
+Anything that does not check out is a full build, never a guess: no earlier
+archive with this stamp, an earlier archive whose figures are not exactly
+today's files (one that lost a figure to a failed read is rebuilt, so the read
+is retried), a layout this code did not write, or R2 refusing a copy. The log
+says which, so a run that quietly stopped saving is visible.
+
 Scope
 -----
 One shared object can only hold one scope, and the scope it holds is the
@@ -67,6 +93,8 @@ same 400 MB, each stale at a different moment.
 """
 from __future__ import annotations
 
+import hashlib
+import struct
 import tempfile
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
@@ -267,6 +295,35 @@ class _MultipartSink:
         """
         self._on_part = callback
 
+    def copy_from(self, source_key, length):
+        """Begin the object with the first ``length`` bytes of ``source_key``.
+
+        Copied by R2 from one object to another inside the bucket
+        (``UploadPartCopy``), so none of those bytes pass through this process
+        or leave Render. Only whole parts are copied — R2 wants every part but
+        the last to be the same size — and the number of bytes copied is
+        returned; the caller sends the rest of the prefix itself, which is less
+        than one part.
+        """
+        if self._parts or self._buffer:
+            raise RuntimeError('copy_from must come before anything is written')
+        whole = length // self._part_size
+        for index in range(whole):
+            start = index * self._part_size
+            number = len(self._parts) + 1
+            result = self._client.upload_part_copy(
+                Bucket=self._bucket, Key=self._key, UploadId=self._upload_id,
+                PartNumber=number,
+                CopySource={'Bucket': self._bucket, 'Key': source_key},
+                CopySourceRange=f'bytes={start}-{start + self._part_size - 1}')
+            # Not reported through on_part, whose line says "sent": these
+            # bytes were not sent from here, and saying so would put the
+            # bandwidth this exists to save back into the log.
+            self._parts.append({'ETag': result['CopyPartResult']['ETag'],
+                                'PartNumber': number})
+        self._written = whole * self._part_size
+        return self._written
+
     # -- the file-like surface zipfile needs -------------------------------
     def writable(self):
         return True
@@ -417,7 +474,7 @@ def _open_sink(key, client=None, bucket=None):
     filesystem, which has no multipart API.
     """
     if client is not None and bucket:
-        return _MultipartSink(client, bucket, key)
+        return _MultipartSink(client, bucket, key, part_size=PART_SIZE)
     return _StagedSink(key)
 
 
@@ -461,9 +518,55 @@ def _fetch_via_client(client, bucket):
     return fetch
 
 
+#: Opens every archive's zip comment; ``figures_stamp`` follows it.
+STAMP_PREFIX = 'oga-figures:'
+
+
+def figures_stamp(rows):
+    """A stamp of the figure files an archive of ``rows`` holds.
+
+    Each file's name in the zip **and** the stored object it is read from: a
+    re-cropped figure keeps its filename and lands on a new object
+    (``AWS_S3_FILE_OVERWRITE = False``), and a renamed supplier changes the
+    filename while the object stays put. Either one is a different zip, so
+    either one changes the stamp. The verdicts are deliberately not in it —
+    they live in ``manifest.csv``, which is always sent fresh.
+    """
+    digest = hashlib.sha256()
+    for row in rows:
+        digest.update(f'{row["filename"]}\t{row["_image"].name}\n'.encode())
+    return digest.hexdigest()
+
+
+def _comment(stamp):
+    return f'{STAMP_PREFIX}{stamp}'.encode()
+
+
 def build(rows, version, manifest_csv, readme, *, progress=None,
-          concurrency=READ_CONCURRENCY):
-    """Write the archive for ``version`` and return ``(key, bytes_written)``.
+          concurrency=READ_CONCURRENCY, say=None):
+    """Write the archive for ``version`` and return ``(key, written, missing)``.
+
+    On object storage, an earlier archive holding exactly these figure files
+    is reused — its figure bytes copied inside the bucket, only the manifest,
+    README and index sent (module docstring). Otherwise, or if that fails,
+    every figure is read and sent. ``say`` receives a line saying which, for
+    the cron log.
+    """
+    key = key_for(version)
+    stamp = figures_stamp(rows)
+    client, bucket = _s3_client(concurrency)
+    if client is not None:
+        reused = _build_from_earlier(client, bucket, key, rows, stamp,
+                                     manifest_csv, readme, say)
+        if reused is not None:
+            return reused
+    return _build_whole(rows, key, stamp, manifest_csv, readme, client, bucket,
+                        progress=progress, concurrency=concurrency)
+
+
+def _build_whole(rows, key, stamp, manifest_csv, readme, client, bucket, *,
+                 progress=None, concurrency=READ_CONCURRENCY):
+    """Read every figure and send the whole archive.
 
     ``rows`` are manifest rows — each needs ``filename`` and the stored image —
     so the names inside the zip are the manifest's names. A reader who has the
@@ -487,8 +590,6 @@ def build(rows, version, manifest_csv, readme, *, progress=None,
     missing = []
     done = 0
 
-    key = key_for(version)
-    client, bucket = _s3_client(concurrency)
     fetch = _fetch_via_client(client, bucket) if client else _fetch_via_storage
     sink = _open_sink(key, client, bucket)
     if progress:
@@ -496,8 +597,10 @@ def build(rows, version, manifest_csv, readme, *, progress=None,
 
     try:
         with zipfile.ZipFile(sink, 'w', _COMPRESSION) as archive:
-            archive.writestr('manifest.csv', manifest_csv)
-            archive.writestr('README.txt', readme)
+            # The stamp is what lets the next build reuse these figure bytes;
+            # the figures go first and the two small files last for the same
+            # reason — the figures are then one unbroken run from byte 0.
+            archive.comment = _comment(stamp)
 
             with ThreadPoolExecutor(max_workers=concurrency) as pool:
                 # Batched rather than one queue of every row: the batch size is
@@ -518,6 +621,9 @@ def build(rows, version, manifest_csv, readme, *, progress=None,
                         written += 1
                     if progress and done % PROGRESS_EVERY < concurrency:
                         progress(done, len(rows))
+
+            archive.writestr('manifest.csv', manifest_csv)
+            archive.writestr('README.txt', readme)
 
         # Checked before the upload is completed, never after. With multipart
         # the object does not exist until `commit`, so raising here leaves
@@ -543,6 +649,176 @@ def build(rows, version, manifest_csv, readme, *, progress=None,
 
     _forget(key)
     return key, written, missing
+
+
+def _build_from_earlier(client, bucket, key, rows, stamp, manifest_csv, readme,
+                        say=None):
+    """``(key, written, [])`` built by reusing an earlier archive, or ``None``.
+
+    ``None`` is never a failure the caller has to handle: it means build the
+    whole archive, which is what this job did every time before. Whatever goes
+    wrong here — R2 refusing the copy included — aborts the upload, says why,
+    and falls through to that.
+    """
+    say = say or (lambda message: None)
+    source = _earlier_with_figures(client, bucket, key, rows, stamp, say)
+    if source is None:
+        return None
+    source_key, figures_end, figures = source
+
+    sink = _open_sink(key, client, bucket)
+    try:
+        copied = sink.copy_from(source_key, figures_end)
+        if figures_end > copied:
+            # Less than one part: R2 wants equal parts, so the tail of the
+            # figure run is read back (inbound, not billed) and sent with the
+            # new files.
+            sink.write(_read_range(client, bucket, source_key,
+                                   copied, figures_end - 1))
+        with zipfile.ZipFile(sink, 'w', _COMPRESSION) as archive:
+            # zipfile writes every offset as the stream's own position, which
+            # starts at `figures_end` here — so the copied figures' index
+            # entries, which name offsets in the same bytes, stay true.
+            archive.comment = _comment(stamp)
+            archive.filelist.extend(figures)
+            archive.NameToInfo.update({info.filename: info for info in figures})
+            archive.writestr('manifest.csv', manifest_csv)
+            archive.writestr('README.txt', readme)
+        sent = sink.tell() - copied
+        sink.commit()
+    except BaseException as exc:
+        sink.abort()
+        if not isinstance(exc, Exception):
+            raise
+        say(f'  could not reuse the figures in {source_key} '
+            f'({exc.__class__.__name__}: {exc}), so every figure is sent '
+            f'instead.')
+        return None
+
+    _forget(key)
+    say(f'  reused the {len(figures)} figures already in {source_key}: '
+        f'copied inside the bucket, and {sent / 1_048_576:.1f} MB sent.')
+    return key, len(figures), []
+
+
+def _earlier_with_figures(client, bucket, key, rows, stamp, say):
+    """``(source_key, figures_end, infos)`` for an archive to reuse, or ``None``.
+
+    Only an archive this module wrote with the same stamp, holding exactly
+    today's figure files and nothing else before its manifest. One that lost a
+    figure to a failed read is passed over, so the rebuild retries the read.
+    """
+    names = _archive_names()
+    if not names:
+        return None
+    wanted = {f'figures/{row["filename"]}' for row in rows}
+    marker = _comment(stamp)
+    for candidate in names:
+        if candidate == key:
+            continue
+        try:
+            comment, infos = _read_index(client, bucket, candidate)
+        except Exception as exc:                             # noqa: BLE001
+            say(f'  could not read the index of {candidate} '
+                f'({exc.__class__.__name__}: {exc}), so it is not reused.')
+            continue
+        if comment != marker:
+            continue
+        figures = [i for i in infos if i.filename.startswith('figures/')]
+        others = [i for i in infos if not i.filename.startswith('figures/')]
+        if (len(figures) != len(wanted)
+                or {i.filename for i in figures} != wanted):
+            say(f'  {candidate} is missing some of these figures, so every '
+                f'figure is read again.')
+            continue
+        if not others:
+            continue
+        figures_end = min(i.header_offset for i in others)
+        if any(i.header_offset >= figures_end for i in figures):
+            continue
+        return candidate, figures_end, figures
+    say('  no earlier archive holds exactly these figure files, so every one '
+        'is sent.')
+    return None
+
+
+_EOCD = struct.Struct('<4s4H2LH')
+_EOCD_SIGNATURE = b'PK\x05\x06'
+#: The end record and the longest comment a zip can carry.
+_TAIL = _EOCD.size + 0xFFFF
+
+
+def _read_range(client, bucket, key, first, last):
+    return client.get_object(Bucket=bucket, Key=key,
+                             Range=f'bytes={first}-{last}')['Body'].read()
+
+
+def _read_index(client, bucket, key):
+    """``(comment, infos)`` of an archive in the bucket, from its index alone.
+
+    Two ranged reads — the end record, then the central directory — so a few
+    hundred kilobytes come in (not billed) rather than the whole zip.
+    """
+    size = client.head_object(Bucket=bucket, Key=key)['ContentLength']
+    tail_start = max(0, size - _TAIL)
+    tail = _read_range(client, bucket, key, tail_start, size - 1)
+    at = tail.rfind(_EOCD_SIGNATURE)
+    if at < 0 or len(tail) - at < _EOCD.size:
+        raise ValueError('no zip end record')
+    (_sig, disk, cd_disk, _here, count, _cd_size, cd_offset,
+     comment_len) = _EOCD.unpack_from(tail, at)
+    if disk or cd_disk or count == 0xFFFF or cd_offset == 0xFFFFFFFF:
+        raise ValueError('a zip64 or multi-disk layout, which this module '
+                         'does not write')
+    comment = tail[at + _EOCD.size:at + _EOCD.size + comment_len]
+    if cd_offset >= tail_start:
+        start, known = tail_start, tail
+    else:
+        start, known = cd_offset, _read_range(client, bucket, key,
+                                              cd_offset, size - 1)
+    infos = zipfile.ZipFile(_Window(known, start, size)).infolist()
+    return comment, infos
+
+
+class _Window:
+    """A read-only file of ``size`` bytes, of which only ``[start, size)`` is held.
+
+    Enough for ``zipfile`` to read an index without the figures in front of
+    it: opening a zip reads only the end record and the central directory.
+    Bytes before ``start`` read as zeros — zipfile looks there only while
+    searching backwards for the end record, which is in the held part.
+    """
+
+    def __init__(self, data, start, size):
+        self._data = data
+        self._start = start
+        self._size = size
+        self._pos = 0
+
+    def seekable(self):
+        return True
+
+    def seek(self, offset, whence=0):
+        base = {0: 0, 1: self._pos, 2: self._size}[whence]
+        self._pos = max(0, base + offset)
+        return self._pos
+
+    def tell(self):
+        return self._pos
+
+    def read(self, n=-1):
+        end = self._size if n is None or n < 0 else min(self._size,
+                                                         self._pos + n)
+        out = bytearray()
+        pos = self._pos
+        if pos < self._start and pos < end:
+            gap = min(end, self._start) - pos
+            out += bytes(gap)
+            pos += gap
+        if pos < end:
+            out += self._data[pos - self._start:end - self._start]
+        self._pos = max(self._pos, end)
+        return bytes(out)
 
 
 #: How many archives to keep, current one included. **This is what stops the
@@ -712,6 +988,14 @@ a decision or to put your own data in context.
 Archives built before 5 December 2026 (API 3.0.0) had an `oga_recommendation`
 column between `application_display` and `oga_display`. It was removed:
 `oga_support` carries the same result and tells the two negatives apart.
+
+How to cite
+-----------
+The data is CC BY 4.0. Cite the DOI of each gene's report: it is on the gene's
+page and in the API. To cite the resource as well, use its RRIDs:
+
+  {oga_citation}
+  {ycharos_citation} -- generated the characterisation data
 
 Staying up to date
 ------------------

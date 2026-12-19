@@ -51,7 +51,11 @@ def test_the_report_doi_is_always_cited():
     ab = _one(catalogue="ab212184")
     wb = ab["methods"]["WB"]
     assert wb["source"]
-    assert wb["text"].rstrip().endswith(f"Method as published in {wb['source']}.")
+    assert f"\nMethod as published in {wb['source']}.\n" in wb["text"]
+    # ...and then the two resources, by RRID (core/citing.py).
+    assert wb["text"].rstrip().endswith(
+        "data from the Only Good Antibodies Project (RRID:SCR_029103).")
+    assert "YCharOS (RRID:SCR_021331)" in wb["text"]
     assert wb["amount"] == "1/1000" and wb["amount_basis"] == "report_named"
     assert ab["report_dois"]
 

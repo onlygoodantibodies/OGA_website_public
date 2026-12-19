@@ -46,6 +46,19 @@ Pages that need the full-bleed variant ask for it by name:
         <img src="{% static 'core/bluesky.png' %}" alt="" class="social-icon">BlueSky
       </a>
     </div>
+    <div class="footer-column">
+      <h4>Cite Us</h4>
+      {% comment %}
+      The two resources' RRIDs, from core/citing.py through the oga_cite
+      context processor. The data itself is cited by its report's DOI, which
+      is what the last link explains.
+      {% endcomment %}
+      <p>{{ oga_cite.oga_name }}
+        <a href="{{ oga_cite.oga_url }}" target="_blank" rel="noopener">{{ oga_cite.oga_rrid }}</a></p>
+      <p>{{ oga_cite.ycharos_name }}
+        <a href="{{ oga_cite.ycharos_url }}" target="_blank" rel="noopener">{{ oga_cite.ycharos_rrid }}</a></p>
+      <a href="{% url 'data_access' %}#licence">How to cite the data</a>
+    </div>
   </div>
   <div class="footer-bottom">
     {% include 'core/copyright_line.html' %}

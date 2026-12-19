@@ -67,6 +67,12 @@ class TheScreenshotsEnlargeTests(StaticLiveServerTestCase):
     def test_pressing_it_opens_the_full_size_image(self):
         self.page.click(".bx-shot .bx-zoom")
         self.page.wait_for_selector("#bx-lightbox:not([hidden])", timeout=10000)
+        # Measured once it has loaded: an image still loading has no width,
+        # which failed this about one run in three with nothing wrong.
+        self.page.wait_for_function(
+            "() => { const i = document.querySelector('#bx-lightbox-img');"
+            " return i && i.complete && i.naturalWidth > 0"
+            " && i.getBoundingClientRect().width > 0; }", timeout=10000)
         # The enlarged image is the same file, drawn bigger than the thumbnail.
         big = self.page.query_selector("#bx-lightbox-img").bounding_box()
         small = self.page.query_selector(".bx-shot img").bounding_box()

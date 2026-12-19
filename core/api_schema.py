@@ -233,8 +233,9 @@ def _schemas():
                                 'The methods paragraph the website\'s "Copy '
                                 'methods" button copies: a heading line, the '
                                 'paragraph with this antibody and its '
-                                'dilution, and the DOI it was published '
-                                'under. A condition the report does not state '
+                                'dilution, the DOI it was published under, '
+                                'and a last line citing YCharOS and Only Good '
+                                'Antibodies by RRID (3.2.1). A condition the report does not state '
                                 'is left out, never written as "not '
                                 'recorded".')},
                         'amount': {
@@ -429,7 +430,8 @@ def _schemas():
                     'description': (
                         'How this figure was made: the methods paragraph the '
                         "website's Copy methods button copies, citing the "
-                        'report it was published in (2.5.0). The same text as '
+                        'report it was published in (2.5.0) and the two '
+                        'resources by RRID (3.2.1). The same text as '
                         '`oga_methods[application].text` on /antibodies/. '
                         'Empty where the result is not supportive or no '
                         'methods are on file; absent when results are not '

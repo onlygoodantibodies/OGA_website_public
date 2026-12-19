@@ -314,6 +314,14 @@ wget -i urls.txt -P images/</code></div>
            themselves, and will not move.</p>
         <p>A gene that has no report published yet has no DOI to cite. Attribute
            it to Only Good Antibodies and link its gene page.</p>
+        <p id="cite"><strong>To cite the resource as well</strong>, for example in
+           a methods section that names where you found the data, use the two
+           Research Resource Identifiers beside the DOI:
+           {{ oga_cite.oga_name }}
+           (<a href="{{ oga_cite.oga_url }}" target="_blank" rel="noopener">{{ oga_cite.oga_rrid }}</a>),
+           and {{ oga_cite.ycharos_name }}, which generated the characterisation
+           data (<a href="{{ oga_cite.ycharos_url }}" target="_blank" rel="noopener">{{ oga_cite.ycharos_rrid }}</a>).
+           Every <em>Copy methods</em> paragraph already ends with both.</p>
     </section>
 
     <section class="card edu-content da-section">

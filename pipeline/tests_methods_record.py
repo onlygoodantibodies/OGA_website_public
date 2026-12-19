@@ -96,6 +96,17 @@ class EachFigureCopiesItsOwnAntibodysMethodsTests(_Figures):
         self.assertIn("The primary antibody was Abcam ab222.", two)
         self.assertNotIn("1/500", two)
 
+    def test_the_text_ends_by_citing_both_resources_by_rrid(self):
+        # Pasted into somebody else's paper, so it names where it came from:
+        # the report's DOI, then YCharOS and OGA by RRID (core/citing.py).
+        one = M.for_antibodies([self.ab1])[self.ab1.pk]["WB"]["text"]
+        last_two = one.splitlines()[-2:]
+        self.assertEqual(last_two[0], f"Method as published in {DOI}.")
+        self.assertEqual(
+            last_two[1],
+            "Antibody characterisation by YCharOS (RRID:SCR_021331); data "
+            "from the Only Good Antibodies Project (RRID:SCR_029103).")
+
     def test_no_methods_without_both_a_figure_and_a_record(self):
         out = M.for_antibodies([self.ab3])
         # ab333 has an IP figure but IP has no record; it has a WB record but no WB figure.
