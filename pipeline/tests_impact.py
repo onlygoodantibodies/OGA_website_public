@@ -18,6 +18,7 @@ own. A section that throws is drawn as a named gap; the alternative is a
 reporting page that either 500s or, worse, silently omits a section and
 understates the total it exists to give.
 """
+import io
 from unittest import mock
 
 from django.contrib.auth.models import User
@@ -589,6 +590,86 @@ class InternalUsageIsExcludedButShownTests(TestCase):
         self.assertEqual(data['calls'], before['calls'])
         self.assertEqual(data['internal_calls'], before['internal_calls'])
         self.assertEqual(data['clients'], before['clients'])
+
+    def test_our_own_keyless_script_is_ours_and_not_reach(self):
+        """The owner's paper benchmark called the open feed with no key, so
+        nothing but its user agent said it was ours, and it was counted as
+        outside reach (16 Dec 2026). Driven through the real endpoint, so the
+        counter's own write is what is checked."""
+        from django.test import Client
+        from django.urls import reverse
+
+        from core.models import ApiUsageDay
+        from pipeline.services import impact
+
+        before = impact.api_usage()
+        Client().get(reverse('api:antibodies_feed'),
+                     HTTP_USER_AGENT='paper1-check/0.2')
+        Client().get(reverse('api:antibodies_feed'), HTTP_USER_AGENT='curl/8.5.0')
+        self.assertEqual(
+            ApiUsageDay.objects.filter(consumer=None, internal=True)
+            .values_list('count', flat=True).get(), 1)
+        data = impact.api_usage()
+        self.assertEqual(data['keyless_requests'],
+                         before['keyless_requests'] + 1)  # the curl one
+        self.assertEqual(data['own_script_requests'], 1)
+        self.assertEqual(data['internal_requests'],
+                         before['internal_requests'] + 1)
+
+    def test_our_own_script_on_the_no_sign_in_address_is_ours(self):
+        """A no-sign-in call has no sign-in to match, so the client name is
+        the only way it can be ours — and then it is ours, not the
+        'nobody knows whose' figure."""
+        import json
+
+        from django.test import Client, override_settings
+        from django.urls import reverse
+
+        from pipeline.services import impact
+
+        before = impact.mcp_server()
+        with override_settings(MCP_USAGE_TOKEN='t'):
+            for client in ('no-sign-in/OGA-benchmark-paper1',
+                           'no-sign-in/some-other-client'):
+                response = Client().post(
+                    reverse('mcp_usage_report'), content_type='application/json',
+                    data=json.dumps({'tool': 'search_antibodies',
+                                     'client': client, 'count': 4}),
+                    HTTP_AUTHORIZATION='Bearer t')
+                self.assertEqual(response.status_code, 204)
+        data = impact.mcp_server()
+        self.assertEqual(data['internal_calls'], before['internal_calls'] + 4)
+        self.assertEqual(data['open_calls'], before['open_calls'] + 4)
+        self.assertEqual(data['calls'], before['calls'])
+
+    def test_rows_counted_before_are_moved_by_the_command(self):
+        """Dry run writes nothing; --apply moves exactly the stated number of
+        keyless requests and marks our MCP rows, and the totals still add up."""
+        from django.core.management import call_command
+        from django.utils import timezone
+
+        from core.models import ApiUsageDay, McpUsageDay
+
+        today = timezone.localdate()
+        McpUsageDay.objects.create(date=today, tool='target_report',
+                                   client='no-sign-in/OGA-benchmark-paper1',
+                                   count=11)
+        args = ['--move', today.isoformat(), 'antibodies_feed', '3']
+        call_command('reclassify_own_usage', *args, stdout=io.StringIO())
+        self.assertFalse(ApiUsageDay.objects.filter(internal=True).exists())
+        self.assertFalse(McpUsageDay.objects.filter(
+            client__startswith='no-sign-in/', internal=True).exists())
+
+        call_command('reclassify_own_usage', *args, '--apply',
+                     stdout=io.StringIO())
+        keyless = dict(ApiUsageDay.objects.filter(consumer=None)
+                       .values_list('internal', 'count'))
+        self.assertEqual(keyless, {False: 4, True: 3})
+        self.assertTrue(McpUsageDay.objects.get(tool='target_report').internal)
+
+        with self.assertRaises(Exception):
+            call_command('reclassify_own_usage', '--move', today.isoformat(),
+                         'antibodies_feed', '5', stdout=io.StringIO())
 
     def test_the_full_history_file_holds_every_row_and_says_whose(self):
         """The download is the whole record, so it must not repeat the

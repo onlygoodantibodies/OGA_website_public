@@ -8,6 +8,18 @@
   if (window.OGA_COPY_METHODS) return;
   window.OGA_COPY_METHODS = true;
 
+  /* An early-release citation names the day the page was read
+     (core/citing.py::ACCESSED). Written here, not by the server: the page is
+     cached for a week. */
+  function dated(text) {
+    var today = new Date().toLocaleDateString('en-GB',
+      {day: 'numeric', month: 'long', year: 'numeric'});
+    return text.replace('[date accessed]', today);
+  }
+  document.querySelectorAll('.oga-citation-text').forEach(function (el) {
+    el.textContent = dated(el.textContent);
+  });
+
   function viaTextarea(text) {
     var ta = document.createElement('textarea');
     ta.value = text;
@@ -39,7 +51,7 @@
     if (!btn) return;
     event.preventDefault();
     event.stopPropagation();
-    var text = btn.getAttribute('data-methods') || '';
+    var text = dated(btn.getAttribute('data-methods') || '');
     if (!text) return;
     if (navigator.clipboard && window.isSecureContext) {
       navigator.clipboard.writeText(text).then(

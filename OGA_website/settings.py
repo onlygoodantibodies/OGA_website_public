@@ -582,7 +582,10 @@ if USE_R2:
 
     # Media moves to R2; static files stay on WhiteNoise either way, so only the
     # `default` half changes here.
-    STORAGES['default'] = {'BACKEND': 'storages.backends.s3.S3Storage'}
+    # Ours, not django-storages' own, which holds a full copy of botocore's S3
+    # model per thread per storage. See OGA_website/media_storage.py.
+    STORAGES['default'] = {
+        'BACKEND': 'OGA_website.media_storage.SharedSessionS3Storage'}
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 

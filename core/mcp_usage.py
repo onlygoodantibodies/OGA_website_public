@@ -46,6 +46,7 @@ from django.http import Http404, HttpResponse, JsonResponse
 from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
 
+from . import internal_callers
 from .models import McpUsageDay
 
 logger = logging.getLogger(__name__)
@@ -152,6 +153,12 @@ def report(request):
     # ours — over-reporting our own testing is the honest direction, inventing
     # somebody else's reach is not.
     internal = bool(payload.get('internal'))
+    # Or one of our own scripts by its client name — the only way a call
+    # through the no-sign-in address can say it was ours, since it carries no
+    # sign-in for the connector to match (`core/internal_callers.py`). Decided
+    # here rather than in the connector so the list is one list, beside the
+    # API's, and changing it needs no MCP deploy.
+    internal = internal or internal_callers.is_ours(client)
 
     record(tool, client, count, internal=internal)
     # No body: the reporter drops the reply on the floor by design, and a

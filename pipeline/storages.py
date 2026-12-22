@@ -51,8 +51,8 @@ def attachment_storage():
         # does not survive a deploy.
         return default_storage
 
-    from storages.backends.s3 import S3Storage
-    return S3Storage(
+    from OGA_website.media_storage import SharedSessionS3Storage
+    return SharedSessionS3Storage(
         bucket_name=(getattr(settings, "R2_ATTACHMENTS_BUCKET", "")
                      or settings.AWS_STORAGE_BUCKET_NAME),
         # Never the public route, whichever bucket this ends up on.

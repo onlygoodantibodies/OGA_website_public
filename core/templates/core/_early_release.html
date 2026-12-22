@@ -1,0 +1,35 @@
+{% comment %}
+A gene whose report has no DOI yet: why the results are here already, what is
+still to come, and a reference to use meanwhile. On the gene page and its IHC
+page; the words and the reference come from core/citing.py::early_release, which
+answers nothing once the gene has a report DOI, so the notice goes by itself.
+The page that includes it loads copy_methods.js, which works the button and
+writes in the date.
+{% endcomment %}
+{% if early_release %}
+<style>
+.oga-early { max-width: 900px; margin: 18px auto; padding: 16px 20px; box-sizing: border-box; background: #f7f9fd;
+  border: 1px solid #d5e0f0; border-left: 4px solid #4a8ec9; border-radius: 6px; color: #1e293b;
+  font-size: .95rem; line-height: 1.6; text-align: left; }
+.oga-early h2 { margin: 0 0 6px; font-size: 1.1rem; color: #10428a; text-align: left; }
+.oga-early p { margin: 0 0 10px; color: #1e293b; font-size: inherit; line-height: inherit; text-align: left; }
+.oga-early a { color: #10428a; text-decoration: underline; }
+.oga-early .oga-citation-text { background: #fff; border: 1px solid #e2e8f0; border-radius: 4px; padding: 10px 12px;
+  font-size: .88rem; overflow-wrap: anywhere; }
+.oga-early .copy-methods { background: #10428a; color: #fff; border: 0; border-radius: 6px; padding: 8px 14px;
+  font: inherit; font-size: .88rem; font-weight: 600; cursor: pointer; }
+@media (max-width: 940px) { .oga-early { margin: 14px 12px; } }
+</style>
+<section class="oga-early" id="early-release" aria-labelledby="early-release-title">
+  <h2 id="early-release-title">Early release</h2>
+  <p>We have published these {{ gene_name }} results before the full report, so you can use
+    them now. The report and its DOI are not available yet. We will add them here, with
+    further data, when they are ready.</p>
+  <p><strong>To cite the data in the meantime:</strong></p>
+  <p class="oga-citation-text">{{ early_release.citation }}</p>
+  <p><button type="button" class="copy-methods" data-methods="{{ early_release.citation }}">Copy citation</button></p>
+  <p style="margin:0">The <a href="{{ early_release.toolbox_url }}" target="_blank" rel="noopener">eLife paper</a>
+    describes how the antibodies are tested, not the {{ gene_name }} results, so please keep this
+    page's address in the reference.</p>
+</section>
+{% endif %}

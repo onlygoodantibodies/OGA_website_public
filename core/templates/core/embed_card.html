@@ -256,11 +256,12 @@
     {% comment %}
     The licence, and what attribution means, on the card that renders inside
     somebody else's page. A gene with no report yet has no DOI, so the line
-    stops after the licence rather than citing a URL.
+    points at the gene page's early-release notice, which says what to cite.
     {% endcomment %}
     <div class="embed-licence">
       <a href="{{ licence_url }}" target="_blank" rel="noopener license">{{ licence_name }}</a>{% if report_link %} —
-      cite <a href="{{ report_link }}" target="_blank" rel="noopener">doi</a>{% endif %}
+      cite <a href="{{ report_link }}" target="_blank" rel="noopener">doi</a>{% elif early_release %} —
+      early release, <a href="https://onlygoodantibodies.co.uk/antibodies/{{ antibody.gene.name }}/#early-release" target="_blank" rel="noopener">how to cite</a>{% endif %}
     </div>
 
   </div>

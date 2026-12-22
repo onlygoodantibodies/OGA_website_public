@@ -274,14 +274,14 @@
     .gene-list-areas a { color: #10428a; font-weight: 600; }
 
     /* ── Supporters strip ── */
-    /* White, not the page's #f4f4f4 and not a tint: five of these ten logo
+    /* White, not the page's #f4f4f4 and not a tint: five of these logo
        files carry their own opaque white background (NC3Rs, MJFF, MND-A,
-       YCharOS, CiteAb) while four are transparent. On any tinted ground the
+       YCharOS, CiteAb) while the others are transparent. On any tinted ground the
        first five draw as mismatched white cards and the rest do not. White
        makes both kinds sit on the same surface; the rules above and below are
        what separate the strip from the page.
 
-       NIHR is the tenth and a third kind: an opaque *navy* tile. That is the
+       NIHR is a third kind: an opaque *navy* tile. That is the
        mark itself — the NIHR logo is white on navy and has no transparent
        form — so it reads as a solid block rather than as a card, and white is
        the ground that suits it too. */
@@ -655,6 +655,12 @@
     about 18px tall beside logos filling all 82px. Cropped to 400x164, which is
     NIHR's own landscape lockup. Replace it with the square tile and nothing
     looks broken — it just draws small.
+
+    The UK Metascience Unit's mark is for UKRI6732, and is the unit's own
+    lockup with UKRI's, supplied by the owner (22 Dec 2026); UKRI's brand hub
+    does not list it. The grant agreement names ESRC as the council paying, so
+    About names both and says what the grant pays for, which is not the
+    antibody testing. No Partners copy, like NIHR, MRC and BBSRC.
     {% endcomment %}
     {% comment %}
     No visible "Supported by" heading: the team review asked for the three
@@ -693,6 +699,9 @@
                 </a>
                 <a class="sup-logo" href="https://www.ukri.org/councils/bbsrc/" target="_blank" rel="noopener">
                     <img src="{% static 'core/supporters/bbsrc.png' %}" alt="Biotechnology and Biological Sciences Research Council">
+                </a>
+                <a class="sup-logo" href="https://www.ukri.org/what-we-do/browse-our-areas-of-investment-and-support/uk-metascience-unit/" target="_blank" rel="noopener">
+                    <img src="{% static 'core/supporters/uk-metascience-unit.png' %}" alt="UK Metascience Unit, UK Research and Innovation">
                 </a>
                 <a class="sup-logo" href="https://www.nihr.ac.uk" target="_blank" rel="noopener">
                     <img src="{% static 'core/supporters/nihr.png' %}" alt="National Institute for Health and Care Research">

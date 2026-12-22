@@ -1895,7 +1895,9 @@ async function downloadSelected() {
      processor, the same words as the footer and /data-access/#licence. */
   zip.file('CITATION.txt',
     'The data is CC BY 4.0. Cite the DOI of each gene\'s report: it is on the\n'
-    + 'gene\'s page and in the API. To cite the resource as well, use its RRIDs:\n\n'
+    + 'gene\'s page and in the API. A gene with no DOI yet is an early release: its\n'
+    + 'page has the reference to use until the report is out. To cite the resource\n'
+    + 'as well, use its RRIDs:\n\n'
     + '  {{ oga_cite.oga_citation|escapejs }}\n'
     + '  {{ oga_cite.ycharos_citation|escapejs }} -- generated the characterisation data\n');
   const content = await zip.generateAsync({type:'blob'}); const safeName = (S.consumer.consumer||'OGA').replace(/[^a-zA-Z0-9_-]/g,'_'); const date = new Date().toISOString().slice(0,10);

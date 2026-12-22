@@ -230,6 +230,18 @@ class ApiUsageDay(models.Model):
                   "else did — a script, or somebody calling the API by hand. "
                   "Blank: recorded before the counter could tell.",
     )
+    #: One of our own scripts, recognised by its user agent
+    #: (`core/internal_callers.py`). A keyed request is ours through its key
+    #: (`APIConsumer.is_internal`); a keyless one has only its name, so the
+    #: owner's paper benchmark (`paper1-check`) was counted as outside reach
+    #: until this existed (21 Dec 2026). Part of both unique keys, for the
+    #: reason `via_portal` is: our request and a stranger's to one endpoint on
+    #: one day are two rows, or the flag is whichever arrived first.
+    internal = models.BooleanField(
+        default=False, db_default=False,
+        help_text="Yes: one of our own scripts made these requests, named by "
+                  "its user agent. Kept out of the impact page's headline.",
+    )
 
     class Meta:
         verbose_name = "API usage (day)"
@@ -241,14 +253,15 @@ class ApiUsageDay(models.Model):
         # it, and nothing writes a blank any more.
         constraints = [
             models.UniqueConstraint(
-                fields=['consumer', 'date', 'endpoint', 'via_portal'],
+                fields=['consumer', 'date', 'endpoint', 'via_portal',
+                        'internal'],
                 condition=models.Q(consumer__isnull=False),
-                name='one_usage_row_per_consumer_day_endpoint_route',
+                name='one_usage_row_per_consumer_day_endpoint_route_origin',
             ),
             models.UniqueConstraint(
-                fields=['date', 'endpoint', 'via_portal'],
+                fields=['date', 'endpoint', 'via_portal', 'internal'],
                 condition=models.Q(consumer__isnull=True),
-                name='one_usage_row_per_keyless_day_endpoint_route',
+                name='one_usage_row_per_keyless_day_endpoint_route_origin',
             ),
         ]
 

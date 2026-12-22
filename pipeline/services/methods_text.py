@@ -773,13 +773,15 @@ def text(app: str, conditions: dict, label: str = "", amount: str = "",
     report it came from when there is one, and the two resources' RRIDs.
     ``host`` is the primary's host species, which picks its secondary out of
     the report's list."""
-    from core.citing import CITATION_LINE
+    from core.citing import CITATION_LINE, EARLY_METHODS_LINE
     body = paragraph(app, conditions, label, amount, host)
     if not body:
         return ""
     out = f"{HEADINGS[app]}\n{body}"
     if source:
         out += f"\nMethod as published in {source}."
+    else:
+        out += f"\n{EARLY_METHODS_LINE}"
     return f"{out}\n{CITATION_LINE}"
 
 
@@ -863,8 +865,8 @@ def stamp() -> str:
     from pipeline.models import AntibodyMethod, MethodsRecord
     # The words the code adds around the values are part of what a client
     # holds, so a change to the closing citation breaks the ETag too.
-    from core.citing import CITATION_LINE
-    parts = [CITATION_LINE]
+    from core.citing import CITATION_LINE, EARLY_METHODS_LINE
+    parts = [CITATION_LINE, EARLY_METHODS_LINE]
     for model in (MethodsRecord, AntibodyMethod):
         agg = model.objects.aggregate(n=Count("id"), at=Max("updated_at"))
         parts.append(f"{agg['n']}@{agg['at'].isoformat() if agg['at'] else ''}")

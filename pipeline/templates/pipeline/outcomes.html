@@ -30,6 +30,10 @@
   #withdraw-bar.out-hidden, #withdraw-panel.out-hidden { display: none; }
   #withdraw-bar { margin: 0 0 14px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
   .withdraw-btn { background: #b91c1c; color: #fff; border: 0; border-radius: 6px; padding: 8px 14px; font-size: .9rem; font-weight: 600; cursor: pointer; }
+  .pull-row { padding: 0 14px 14px; }
+  .pull-btn { background: #fff; color: #b91c1c; border: 1px solid #fca5a5; border-radius: 6px; padding: 6px 12px; font-size: .85rem; font-weight: 600; cursor: pointer; }
+  .pull-btn:hover:not(:disabled) { background: #fef2f2; }
+  .pull-btn:disabled { background: #f4f4f5; color: #52525b; border-color: #d4d4d8; cursor: not-allowed; }
   .withdraw-btn:disabled { background: #d4d4d8; color: #52525b; cursor: not-allowed; }
   .withdraw-why { font-size: .82rem; color: #92400e; background: #fffbeb; border: 1px solid #fde68a; border-radius: 6px; padding: 6px 10px; max-width: 52ch; }
   #withdraw-panel { position: fixed; inset: 0; background: rgba(15,23,42,.55); display: flex; align-items: center; justify-content: center; z-index: 60; padding: 20px; }
@@ -232,12 +236,12 @@
   <div id="withdraw-panel" class="out-hidden" role="dialog" aria-modal="true"
        aria-labelledby="withdraw-title">
     <div class="withdraw-card">
-      <h2 id="withdraw-title">Withdraw <span id="withdraw-gene"></span>?</h2>
+      <h2 id="withdraw-title"><span id="withdraw-verb">Withdraw</span> <span id="withdraw-gene"></span>?</h2>
       <div id="withdraw-manifest"></div>
       <p class="withdraw-note">
-        This is not a delete. The figures go back to the
-        <a href="{% url 'pipeline:review_queue' %}">review queue</a>, where they
-        can be released again once the question is settled.
+        This is not a delete. What comes off goes back to the
+        <a href="{% url 'pipeline:review_queue' %}">review queue</a>, and can be
+        released again once the question is settled.
       </p>
       <div class="withdraw-actions">
         <button type="button" id="withdraw-cancel" class="withdraw-cancel">Cancel</button>
@@ -269,6 +273,7 @@ const URL_ANTIBODIES = "{% url 'pipeline:outcome_antibodies' %}";
 const URL_SAVE = "{% url 'pipeline:outcome_save' %}";
 const URL_RECOMMEND = "{% url 'pipeline:outcome_recommend' %}";
 const URL_WITHDRAW = "{% url 'pipeline:outcome_withdraw' %}";
+const CAN_WITHDRAW = {% if request.user.is_superuser %}true{% else %}false{% endif %};
 const URL_CONTROL = "{% url 'pipeline:outcome_control' %}";
 /* Resolved server-side to the target's own spelling, so `?gene=trpa1` and the
    eight mis-cased symbols still select the right option. Empty when nothing was
@@ -406,6 +411,8 @@ async function loadGenes(wanted) {
       await loadGene();
       return;
     }
+    /* A worklist whose last card has just gone has no option left. */
+    if (wanted.charAt(0) === '\u0000') { await loadGene(); return; }
     /* The server has already checked this gene is one of them for the
        application it was asked about, so a value that does not match here is a
        real answer — this application has no figures for it — not a normal miss.
@@ -551,6 +558,19 @@ function renderCard(ab) {
     + renderConflict(ab)
     + AXES.map(axis => renderAxis(ab, axis)).join('')
     + renderVerdict(ab)
+    + renderPullBack(ab)
+    + '</div>';
+}
+
+/* One figure off the public site and back to the queue. Drawn for everybody
+   and greyed for a member; the reason is on the page, beside the gene's own
+   Withdraw button, and here on a worklist, which has no such button. */
+function renderPullBack(ab) {
+  if (!ab.image_url) return '';
+  return '<div class="rec-row pull-row">'
+    + '<button type="button" class="pull-btn" data-pull="' + ab.id + '"'
+    + (CAN_WITHDRAW ? '' : ' disabled') + '>Pull this figure back to the queue</button>'
+    + (CAN_WITHDRAW ? '' : '<div class="ctl-note">Needs an administrator account.</div>')
     + '</div>';
 }
 
@@ -877,6 +897,8 @@ document.addEventListener('click', async e => {
     if (ab && ab.control !== ctl.dataset.ctlValue) await saveControl([ab.id], ctl.dataset.ctlValue);
     return;
   }
+  const pull = e.target.closest('button[data-pull]');
+  if (pull && !pull.disabled) { await openPullBack(Number(pull.dataset.pull)); return; }
   const all = e.target.closest('button[data-ctl-all]');
   if (all && !all.disabled) { await saveControl(antibodies.map(a => a.id), all.dataset.ctlAll); return; }
   const btn = e.target.closest('.axis-btns button');
@@ -995,23 +1017,59 @@ function drawWithdrawButton() {
   why.style.display = withdrawInfo.why_not ? '' : 'none';
 }
 
+/* What the open panel is asking about: the gene, or one figure of it. The
+   press sends this, so it cannot act on anything but what was printed. */
+let withdrawAsk = null;
+
 function openWithdraw() {
   if (!withdrawInfo || withdrawInfo.why_not) return;
-  const w = withdrawInfo;
+  drawWithdrawPanel(withdrawInfo, withdrawInfo.gene, 'Withdraw');
+}
+
+async function openPullBack(id) {
+  const ab = antibodies.find(a => a.id === id);
+  if (!ab) return;
+  let data = null, resp;
+  try {
+    resp = await fetch(URL_WITHDRAW + '?' + new URLSearchParams(
+      {gene: ab.gene, antibody_id: id, application: application}));
+    data = await resp.json();
+  } catch (err) { data = null; }
+  if (!resp || !resp.ok || !data || !data.ok) {
+    banner((data && data.error) || 'Could not check that figure. Nothing was changed.', true);
+    return;
+  }
+  data.label = ab.name;
+  drawWithdrawPanel(data, ab.name + '\u2019s ' + appWords() + ' figure', 'Pull back');
+}
+
+function appWords() {
+  return document.getElementById('out-app').selectedOptions[0].textContent.trim();
+}
+
+function drawWithdrawPanel(w, title, verb) {
+  withdrawAsk = w;
+  document.getElementById('withdraw-verb').textContent = verb;
   const s = (n, one, many) => n + ' ' + (n === 1 ? one : many);
-  document.getElementById('withdraw-gene').textContent = w.gene;
+  document.getElementById('withdraw-gene').textContent = title;
   const items = ['<li><b>' + s(w.figures, 'published figure', 'published figures')
     + '</b> come' + (w.figures === 1 ? 's' : '') + ' off the site, across <b>'
     + s(w.antibodies, 'antibody', 'antibodies') + '</b> ('
     + esc(w.applications.join(', ')) + ').</li>'];
   if (w.recommendations) {
     items.push('<li><b>' + s(w.recommendations, 'supportive mark', 'supportive marks')
-      + '</b> come off the antibodies and ride back with the figures.</li>');
+      + '</b> come' + (w.recommendations === 1 ? 's' : '') + ' off the '
+      + (w.antibodies === 1 ? 'antibody' : 'antibodies') + ' and go'
+      + (w.recommendations === 1 ? 'es' : '') + ' back with the '
+      + (w.figures === 1 ? 'figure' : 'figures') + '.</li>');
   }
   if (w.already_queued) {
     items.push('<li><b>' + w.already_queued + '</b> already '
       + (w.already_queued === 1 ? 'has' : 'have') + ' a newer crop queued; '
       + 'those crops are left as they are.</li>');
+  }
+  if (!w.leaves_public_site) {
+    items.push('<li>' + esc(w.gene) + '\u2019s page stays up with its other figures.</li>');
   }
   if (w.leaves_public_site) {
     items.push('<li>This was ' + esc(w.gene) + '\u2019s last published figure, so '
@@ -1026,7 +1084,7 @@ function openWithdraw() {
   document.getElementById('withdraw-manifest').innerHTML = '<ul>' + items.join('') + '</ul>';
   /* The number on the button is what is being consented to. */
   document.getElementById('withdraw-confirm').textContent =
-    'Withdraw ' + s(consentCount(w), 'figure', 'figures');
+    verb + ' ' + s(consentCount(w), 'figure', 'figures');
   document.getElementById('withdraw-panel').classList.remove('out-hidden');
   document.getElementById('withdraw-cancel').focus();
 }
@@ -1042,8 +1100,8 @@ function closeWithdraw() {
 }
 
 async function doWithdraw() {
-  if (!withdrawInfo) return;
-  const gene = withdrawInfo.gene;
+  if (!withdrawAsk) return;
+  const ask = withdrawAsk, gene = ask.gene, one = ask.antibody_id !== undefined;
   const btn = document.getElementById('withdraw-confirm');
   btn.disabled = true;
   let data, resp;
@@ -1051,7 +1109,8 @@ async function doWithdraw() {
     resp = await fetch(URL_WITHDRAW, {
       method: 'POST',
       headers: {'Content-Type': 'application/json', 'X-CSRFToken': CSRF},
-      body: JSON.stringify({gene: gene, count: consentCount(withdrawInfo)}),
+      body: JSON.stringify(Object.assign({gene: gene, count: consentCount(ask)},
+        one ? {antibody_id: ask.antibody_id, application: ask.application} : {})),
     });
     data = await resp.json();
   } catch (err) {
@@ -1061,6 +1120,17 @@ async function doWithdraw() {
   closeWithdraw();
   if (!resp || !resp.ok || !data || !data.ok) {
     banner((data && data.error) || ('Could not withdraw ' + gene + '. Nothing was changed.'), true);
+    return;
+  }
+  if (one) {
+    /* The picker and the grid are re-read, not the card dropped: the counts
+       beside each gene, the control bar and the gene's own Withdraw button all
+       move with it. The receipt comes after, since a load clears messages. */
+    await loadGenes(data.genes_leaving_public.length
+      ? '' : document.getElementById('out-gene').value);
+    banner(ask.label + '\u2019s ' + appWords() + ' figure is off the public website and waiting in the review queue, where it can be released again. '
+      + (data.genes_leaving_public.length ? gene + ' has no public page now. ' : '')
+      + (data.purge_note || ''), false);
     return;
   }
   /* The gene leaves the picker it was chosen from, so the picker is redrawn —

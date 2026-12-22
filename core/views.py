@@ -123,6 +123,15 @@ def _get_report_link(target):
     return None, 'Full Report'
 
 
+def _early_release(target, report_link):
+    """`citing.early_release` for this gene. The apex address, never the
+    request's own: an embed card is drawn inside somebody else's page."""
+    return citing.early_release(
+        target.gene_name,
+        f'https://onlygoodantibodies.co.uk/antibodies/{target.gene_name}/',
+        report_link)
+
+
 def _gene_jsonld(request, target, published_total, report_link):
     """schema.org ``Dataset`` for one gene's page, as a JSON string.
 
@@ -135,8 +144,9 @@ def _gene_jsonld(request, target, published_total, report_link):
     The DOI is the point of it. Reuse is free under CC BY 4.0 and what is owed
     in return is a citation of the report for the gene, so the one field a
     reuser most needs is the one hardest to find by reading a table. A gene with
-    no report published yet simply omits it rather than citing the site: there
-    is nothing to cite, and inventing an identifier is worse than having none.
+    no report published yet has no ``identifier``, since inventing one is worse
+    than having none; its ``citation`` is the paper that describes the approach
+    and it is marked early release (`core/citing.py::early_release`).
 
     ``published_total`` is the gene's published antibodies, not the rows drawn:
     a Dataset description is a claim about the dataset, and this one was built
@@ -220,6 +230,9 @@ def _gene_jsonld(request, target, published_total, report_link):
     if report_link:
         doc['identifier'] = report_link
         doc['citation'] = report_link
+    else:
+        doc['creativeWorkStatus'] = 'Early release'
+        doc['citation'] = citing.TOOLBOX_URL
 
     # `</script>` inside the block ends it early, so every `<` becomes its JSON
     # escape — that is what stops a supplier name or a free-text field from
@@ -1104,12 +1117,15 @@ def antibody_table(request, gene_name):
         # they were drawn identically to the ones that are.
         states, captions, tabs = {}, {}, {}
         verdicts = {}
+        supportive_apps = []
         for app in R.APPLICATIONS:
             key = _TEMPLATE_APP[app]
             axes = gene_axes.get((ab.pk, app))
             value, clause, tempers = R.verdict_with_qualifier(
                 ab, app, set(pub_images), gene_is_curated, axes)
             verdicts[app] = value
+            if R.support(value, tempers, app) == R.SUPPORTIVE:
+                supportive_apps.append(app)
             # One colour per cell: the verdict and its qualifier together pick
             # green, amber or red, so amber never sits inside a red border.
             states[key] = R.tone(value, tempers, app)
@@ -1143,12 +1159,13 @@ def antibody_table(request, gene_name):
             "tabs": tabs,
             "caveats": captions,
             # The "Recommended Applications:" line, in R.APPLICATIONS order.
-            "recommended_apps": [_APP_LABEL[app] for app in R.APPLICATIONS
-                                 if verdicts[app] == R.RECOMMENDED],
+            # Asked of the *result*, not the flag: a western blot with other
+            # bands present keeps its flag and is not a supportive result, and
+            # this line went on naming it (abx005518 on TFEB, 22 Dec 2026).
+            "recommended_apps": [_APP_LABEL[app] for app in supportive_apps],
             # What the client-side application filter matches on. It read the
             # AJAX payload; with nothing fetched it reads this off the row.
-            "filter_keys": ' '.join(_FILTER_APP[app] for app in R.APPLICATIONS
-                                    if verdicts[app] == R.RECOMMENDED),
+            "filter_keys": ' '.join(_FILTER_APP[app] for app in supportive_apps),
             # Three-valued, for the JSON-LD block only — the page itself draws
             # `recommended` and says nothing where an application is untested,
             # which is the distinction core/recommendations.py exists for.
@@ -1236,6 +1253,7 @@ def antibody_table(request, gene_name):
         "ihc_page_url": ihc_page_url,
         "report_link": report_link,
         "report_label": report_label,
+        "early_release": _early_release(target, report_link),
         # schema.org Dataset, in the <head> — see _gene_jsonld above.
         "jsonld": _gene_jsonld(request, target, published_total, report_link),
         # Said on the page as well as in the JSON-LD: a reader who copies a
@@ -1388,6 +1406,7 @@ def antibody_ihc(request, gene_name):
         'reading_notes': ihc_svc.reading_notes(figures),
         'report_link': report_link,
         'report_label': report_label,
+        'early_release': _early_release(target, report_link),
         'licence_name': R.LICENCE_NAME,
         'licence_url': R.LICENCE_URL,
         'canonical_url': request.build_absolute_uri(request.path),
@@ -2230,17 +2249,16 @@ def embed_antibody_card(request):
                 'methods': (card_methods.get(code) or {}).get('text', ''),
             })
 
-    applications = []
-    if antibody.wb_recommended:
-        applications.append('Western Blot')
-    if antibody.ip_recommended:
-        applications.append('IP')
-    if antibody.if_recommended:
-        applications.append('ICC-IF')
-    if antibody.fc_recommended:
-        applications.append('FC')
-
     gene_has_recommendations = _target_has_recommendations(antibody.target)
+
+    # The published result, not the flag, as on the gene page: a western blot
+    # with other bands present keeps its flag and is not a supportive result.
+    axes = R.capability_axes([antibody.pk])
+    applications = [
+        words for app, words in (('WB', 'Western Blot'), ('IP', 'IP'),
+                                 ('ICC-IF', 'ICC-IF'), ('FC', 'FC'))
+        if R.describe(antibody, app, set(pub_images), gene_has_recommendations,
+                      axes.get((antibody.pk, app)))['support'] == R.SUPPORTIVE]
 
     # The card is the one surface where this data leaves the site and renders
     # inside somebody else's page, so it is the surface attribution matters most
@@ -2260,6 +2278,7 @@ def embed_antibody_card(request):
         'gene_has_recommendations': gene_has_recommendations,
         'compact': compact,
         'report_link': report_link,
+        'early_release': _early_release(antibody.target, report_link),
         'licence_name': R.LICENCE_NAME,
         'licence_url': R.LICENCE_URL,
         # Temporary notices for the applications this card shows only.

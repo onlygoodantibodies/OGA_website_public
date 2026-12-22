@@ -146,4 +146,8 @@ def resource_citation(request):
         'ycharos_url': citing.resolver_url(citing.YCHAROS_RRID),
         'ycharos_citation': citing.YCHAROS_CITATION,
         'line': citing.CITATION_LINE,
+        # For a gene whose report has no DOI yet (`citing.early_release`).
+        'toolbox_url': citing.TOOLBOX_URL,
+        'toolbox_title': citing.TOOLBOX_TITLE,
+        'fairsharing_url': citing.FAIRSHARING_URL,
     }}

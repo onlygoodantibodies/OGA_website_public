@@ -234,6 +234,16 @@ def _shared_field_refusal(target, field, value, others) -> str:
             f"value is a superuser's, since it may be {names}'s.")
 
 
+def _show_the_doi_now(target):
+    """Drop the edge's copy of a public gene's page when its DOI changes. The
+    page says "early release, no DOI yet" until then, and is held for a week
+    (`core/citing.py::early_release`). After the save, never inside it."""
+    from OGA_website import edge_cache
+    from pipeline.public import public_targets
+    if public_targets().filter(pk=target.pk).exists():
+        edge_cache.purge_public_pages()
+
+
 def _save_report_field(target, field, value):
     """Write one dissemination cell onto the ``Report`` row the board is showing.
 
@@ -468,6 +478,8 @@ def target_board_patch(request):
 
         elif field in _REPORT_FIELDS:
             _save_report_field(target, field, value)
+            if field in ("zenodo_doi", "f1000_doi"):
+                _show_the_doi_now(target)
 
         elif field == "add_class":
             label = value.strip()[:80]

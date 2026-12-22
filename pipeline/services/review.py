@@ -898,8 +898,20 @@ def withdraw(images, *, actor: str = "", consented_count: int | None = None) -> 
     return result
 
 
-def withdraw_manifest(target_id) -> dict:
-    """What withdrawing this gene would do, before anybody presses it.
+def published_figures_of(target_id, *, antibody_id=None, application=None) -> list:
+    """The published crops one withdrawal is about: a gene's, or — with both
+    ``antibody_id`` and ``application`` — the one figure. The manifest and the
+    write both ask this, so the panel cannot describe a different set."""
+    qs = (PublicationImage.objects.using(DB)
+          .filter(antibody__target_id=target_id).select_related("antibody"))
+    if antibody_id is not None:
+        qs = qs.filter(antibody_id=antibody_id, application_type=application)
+    return list(qs)
+
+
+def withdraw_manifest(target_id, *, antibody_id=None, application=None) -> dict:
+    """What withdrawing this gene would do, before anybody presses it — or this
+    one figure of it, with ``antibody_id`` and ``application``.
 
     ``deletion.py``'s rule, applied to the other destructive press in this app:
     **a manifest, not a wall.** The counts are what the button prints, and
@@ -912,9 +924,10 @@ def withdraw_manifest(target_id) -> dict:
     ``already_queued`` (figures somebody has re-cropped since, whose queued crop
     is left exactly as it is).
     """
-    images = list(PublicationImage.objects.using(DB)
-                  .filter(antibody__target_id=target_id)
-                  .select_related("antibody"))
+    images = published_figures_of(target_id, antibody_id=antibody_id,
+                                  application=application)
+    leaves = bool(images) and target_id in _genes_left_with_nothing(
+        images, {target_id})
     queued = set(
         PendingPublicationImage.objects.using(DB)
         .filter(antibody__target_id=target_id, status=PENDING)
@@ -928,7 +941,7 @@ def withdraw_manifest(target_id) -> dict:
 
     from pipeline.models import IhcFigure
     whole = IhcFigure.objects.using(DB).filter(target_id=target_id).count() \
-        if images else 0
+        if leaves else 0
     return {
         "figures": len(images),
         # The gene's whole IHC figures leave with it (`withdraw`), so they are
@@ -941,10 +954,9 @@ def withdraw_manifest(target_id) -> dict:
         "already_queued": sum(
             1 for img in images
             if (img.antibody_id, img.application_type) in queued),
-        # Every figure on the gene is in `images`, so withdrawing them all is
-        # always the last one. Stated rather than assumed: a partial withdrawal
-        # would make this false, and this page does a whole gene at a time.
-        "leaves_public_site": bool(images),
+        # Always true for a whole gene; for one figure, only when it is the
+        # last the gene has.
+        "leaves_public_site": leaves,
     }
 
 
@@ -980,10 +992,10 @@ def withdraw_refusal(member, is_superuser) -> str:
     """
     if is_superuser:
         return ""
-    return ("Withdrawing takes a gene off the public website, and that is the "
+    return ("Withdrawing takes figures off the public website, and that is the "
             "review meeting's decision — it needs an administrator account. "
             "You can still set recommendations here; ask an administrator to "
-            "withdraw the gene.")
+            "withdraw them.")
 
 
 def set_recommended(rows, value: bool, *, actor: str = "") -> int:

@@ -47,6 +47,7 @@ from django.db import DatabaseError, IntegrityError
 from django.db.models import CharField, Case, Exists, F, OuterRef, Q, Value, When
 from django.utils import timezone
 
+from . import internal_callers
 from .models import ApiUsageDay
 
 logger = logging.getLogger(__name__)
@@ -145,8 +146,12 @@ def record(request, consumer=None):
     today = timezone.localdate()
     # Always True or False, never blank: a blank row means "recorded before the
     # counter could tell", and `route_of` reads those by inference.
+    # `internal`: one of our own scripts, by the name it sends
+    # (`core/internal_callers.py`). The only way a keyless request can say it
+    # was ours, so without it the owner's own benchmark read as outside reach.
     key = dict(consumer=consumer, date=today, endpoint=endpoint,
-               via_portal=from_portal(request))
+               via_portal=from_portal(request),
+               internal=internal_callers.request_is_ours(request))
 
     try:
         rows = ApiUsageDay.objects.filter(**key).update(count=F('count') + 1)

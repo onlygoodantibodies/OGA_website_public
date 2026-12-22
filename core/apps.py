@@ -15,6 +15,9 @@ class CoreConfig(AppConfig):
         register(_check_confusion_release_is_served, "core")
         _watch_for_snapshot_changes()
 
+        from OGA_website import memory
+        memory.connect()
+
 
 def _watch_for_snapshot_changes():
     """Clear the extension snapshot whenever what it reports changes.

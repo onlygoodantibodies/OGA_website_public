@@ -66,6 +66,7 @@ from django.db.models.functions import TruncMonth
 from django.utils import timezone
 
 from core import api_usage as _usage
+from core import internal_callers
 
 #: The window the "recently" figures use. A month is long enough that a quiet
 #: fortnight does not read as a dead service, and short enough to show a change.
@@ -158,7 +159,11 @@ def api_usage():
     # dropped: a headline that silently swallowed them could not tell a quiet
     # month from a broken counter.
     everything = ApiUsageDay.objects.all()
-    internal = everything.filter(consumer__is_internal=True)
+    # Ours two ways: an internal key, or one of our own scripts named by its
+    # user agent (`ApiUsageDay.internal`, `core/internal_callers.py`) — the only
+    # way a keyless request can be ours.
+    ours = Q(consumer__is_internal=True) | Q(internal=True)
+    internal = everything.filter(ours)
     # Spelled as an explicit OR, and NOT because `exclude(consumer__is_internal=
     # True)` is broken here — it was checked both ways and both keep the keyless
     # rows, since Django adds an `IS NULL` guard when it excludes across a
@@ -169,7 +174,8 @@ def api_usage():
     # is a headline number, so it is worth one line of clarity. `tests_impact.py`
     # pins the behaviour rather than the spelling.
     rows = everything.filter(Q(consumer__isnull=True)
-                             | Q(consumer__is_internal=False))
+                             | Q(consumer__is_internal=False)
+                             ).filter(internal=False)
     # Refused is not reach either, and on the same terms as internal: out of
     # every figure, and its size printed beside them.
     refused = rows.filter(usage.refused_without_key_q())
@@ -243,6 +249,12 @@ def api_usage():
         # rather than take the headline on trust.
         'internal_requests': internal.aggregate(n=Sum('count'))['n'] or 0,
         'internal_keys': APIConsumer.objects.filter(is_internal=True).count(),
+        # Of `internal_requests`, the ones our own named scripts made —
+        # printed apart, since "N internal keys … and M requests" would
+        # otherwise credit the keys with requests that carried none.
+        'own_script_requests': everything.filter(internal=True)
+            .aggregate(n=Sum('count'))['n'] or 0,
+        'own_scripts': internal_callers.OUR_SCRIPTS,
         'refused_without_key': refused.aggregate(n=Sum('count'))['n'] or 0,
         'served_without_key': usage.SERVED_WITHOUT_KEY,
         # A consumer with a key who has never called is a partnership that was
@@ -319,23 +331,24 @@ def api_usage_csv():
     rows = (usage.with_route(ApiUsageDay.objects.all())
             .values_list('date', 'consumer_id', 'consumer__name',
                          'consumer__consumer_type', 'consumer__is_internal',
-                         'endpoint', 'route', 'via_portal', 'count')
+                         'endpoint', 'route', 'via_portal', 'internal',
+                         'count')
             .order_by('date', 'consumer__name', 'consumer_id', 'endpoint',
-                      'via_portal'))
+                      'via_portal', 'internal'))
     return _csv_text(API_USAGE_CSV_COLUMNS, (
         [day.isoformat(),
          name if consumer_id else KEYLESS_CALLER,
          consumer_id or '',
          kind or '',
-         'yes' if internal else 'no',
+         'yes' if (internal_key or own_script) else 'no',
          endpoint,
          (REFUSED_WITHOUT_KEY
           if usage.refused_without_key(consumer_id, endpoint, day)
           else activity_label(endpoint)),
          ROUTE_WORDS[(route, via_portal is not None)],
          count]
-        for (day, consumer_id, name, kind, internal, endpoint, route,
-             via_portal, count) in rows))
+        for (day, consumer_id, name, kind, internal_key, endpoint, route,
+             via_portal, own_script, count) in rows))
 
 
 #: The columns of the MCP connector's full-history download, in order.
@@ -496,10 +509,15 @@ def mcp_server():
     # own figure (``core/mcp_usage.py::OPEN_CLIENT_PREFIX``).
     from core.mcp_usage import OPEN_CLIENT_PREFIX
 
+    # A no-sign-in call can still be ours when it came from one of our own
+    # scripts, named by its client (`core/internal_callers.py`, applied as the
+    # report arrives) — so `internal` is read on both routes, and "nothing says
+    # whose it was" is the unsigned calls that are *not* marked ours.
     everything = McpUsageDay.objects.all()
-    unsigned = everything.filter(client__startswith=OPEN_CLIENT_PREFIX)
+    ours = everything.filter(internal=True)
+    unsigned = everything.filter(client__startswith=OPEN_CLIENT_PREFIX,
+                                 internal=False)
     signed = everything.exclude(client__startswith=OPEN_CLIENT_PREFIX)
-    ours = signed.filter(internal=True)
     rows = signed.filter(internal=False)
     recent = rows.filter(date__gte=_recent_cutoff().date())
     series = _daily_series(rows)

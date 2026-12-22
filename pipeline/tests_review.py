@@ -1280,6 +1280,61 @@ class TheGenePageOffersTheWithdrawalTests(TestCase):
         self.assertEqual(PublicationImage.objects.using(DB).count(), 2,
                          "a set that grew underneath the panel was withdrawn anyway")
 
+    # --- one figure, not the gene (22 Dec 2026) ---
+
+    def _second_figure(self):
+        PublicationImage.objects.using(DB).create(
+            antibody=self.antibody, application_type="IP",
+            image=ContentFile(_png(), name="TRPA1_ab138501_IP.png"))
+
+    def _pull(self, **extra):
+        return self.client.post(
+            "/pipeline/outcomes/withdraw/",
+            data=json.dumps(dict({"gene": "TRPA1", "count": 1}, **extra)),
+            content_type="application/json")
+
+    def test_one_figure_comes_back_and_the_gene_stays_public(self):
+        self.client = self._superuser_client()
+        self._second_figure()
+        one = {"antibody_id": self.antibody.pk, "application": "WB"}
+        said = self.client.get("/pipeline/outcomes/withdraw/",
+                               dict(one, gene="TRPA1")).json()
+        self.assertEqual((said["consent_count"], said["leaves_public_site"],
+                          said["recommendations"]), (1, False, 1))
+
+        resp = self._pull(**one)
+        self.assertEqual(resp.status_code, 200, resp.content)
+        self.assertEqual(resp.json()["genes_leaving_public"], [])
+        self.assertEqual(
+            list(PublicationImage.objects.using(DB)
+                 .values_list("application_type", flat=True)), ["IP"])
+        pending = PendingPublicationImage.objects.using(DB).get()
+        self.assertEqual((pending.application_type, pending.recommended),
+                         ("WB", True))
+        self.antibody.refresh_from_db()
+        self.assertFalse(self.antibody.wb_recommended)
+
+    def test_the_last_figure_says_the_page_goes(self):
+        self.client = self._superuser_client()
+        said = self.client.get("/pipeline/outcomes/withdraw/", {
+            "gene": "TRPA1", "antibody_id": self.antibody.pk,
+            "application": "WB"}).json()
+        self.assertTrue(said["leaves_public_site"])
+
+    def test_half_a_figure_never_withdraws_the_gene(self):
+        """Read as "no figure named", either half would take every figure."""
+        self.client = self._superuser_client()
+        for half in ({"antibody_id": self.antibody.pk}, {"application": "WB"},
+                     {"antibody_id": None, "application": "WB"},
+                     {"antibody_id": self.antibody.pk, "application": "XX"}):
+            self.assertEqual(self._pull(**half).status_code, 400, half)
+        self.assertEqual(PublicationImage.objects.using(DB).count(), 1)
+
+    def test_a_member_cannot_pull_one_back(self):
+        self.assertEqual(self._pull(antibody_id=self.antibody.pk,
+                                    application="WB").status_code, 403)
+        self.assertEqual(PublicationImage.objects.using(DB).count(), 1)
+
 
 class OneObjectAtOnePublicKeyTests(TestCase):
     """Staged and published figures share one object, so deletes got dangerous.

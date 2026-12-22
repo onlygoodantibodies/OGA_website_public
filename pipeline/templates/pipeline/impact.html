@@ -150,15 +150,17 @@
       refusal{{ api.refused_without_key|pluralize }} {{ api.refused_without_key|pluralize:"is,are" }}
       left out of every figure above. Nothing was returned to
       {{ api.refused_without_key|pluralize:"it,them" }}.</span>
-      {% if api.internal_keys %}
-      <span class="block mt-1"><strong>{{ api.internal_keys }} internal
-      key{{ api.internal_keys|pluralize }}</strong> — ours, for testing and demos —
-      {{ api.internal_keys|pluralize:"is,are" }} left out of every figure above,
-      and {{ api.internal_requests }} request{{ api.internal_requests|pluralize }}
-      with {{ api.internal_requests|pluralize:"it,them" }}. Excluded rather than
-      deleted, and printed here: our own exercising of the API is not reach, but a
-      total that swallowed it silently could not tell a quiet month from a counter
-      that had stopped.</span>
+      {% if api.internal_requests %}
+      <span class="block mt-1"><strong>{{ api.internal_requests }} of our own
+      request{{ api.internal_requests|pluralize }}</strong>
+      {{ api.internal_requests|pluralize:"is,are" }} left out of every figure above{% if api.internal_keys %}:
+      those made with our {{ api.internal_keys }} internal
+      key{{ api.internal_keys|pluralize }}, for testing and demos{% endif %}{% if api.own_script_requests %}{% if api.internal_keys %}, and{% else %}:{% endif %}
+      {{ api.own_script_requests }} made without a key by our own scripts, recognised
+      by the name they send ({{ api.own_scripts|join:", " }}){% endif %}. Excluded
+      rather than deleted, and printed here: our own exercising of the API is not
+      reach, but a total that swallowed it silently could not tell a quiet month
+      from a counter that had stopped.</span>
       {% endif %}
     </p>
     <div class="text-sm text-gray-600 mb-4">
@@ -315,7 +317,9 @@
       excluded from everything above. The connector marks a call as ours by matching
       the caller against a list of our own sign-ins and sending a yes-or-no — it
       never sends who, so this page can hold the distinction without holding an
-      identity. A call it cannot place counts as somebody else's.</span>
+      identity. A call through the no-sign-in address is ours only when it comes
+      from one of our own scripts, named by its client. A call it cannot place
+      counts as somebody else's.</span>
       {% endif %}
       {% if mcp.open_calls %}
       <span class="block mt-1"><strong>{{ mcp.open_calls }} call{{ mcp.open_calls|pluralize }}

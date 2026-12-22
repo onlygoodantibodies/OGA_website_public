@@ -4135,6 +4135,32 @@ class FlowCaveatAndWithdrawInARealBrowserTests(_RealBrowserHarness):
         self.assertIn("administrator", self.page.text_content("#withdraw-why"))
         self.assertEqual(self._page_errors(), [])
 
+    def test_one_figure_is_pulled_back_and_the_page_says_so(self):
+        """The press, the panel's count and the receipt after the redraw — the
+        redraw clears messages, so a receipt posted first is never seen."""
+        from django.contrib.auth.models import User
+        from pipeline.models import PendingPublicationImage, PublicationImage
+        User.objects.using("academy_db").update(is_superuser=True)
+        gone, stays = self._fc("ab-gone", True), self._fc("ab-stays", False)
+        self.page.goto(f"{self.live_server_url}/pipeline/outcomes/?gene=SNCA&app=FC")
+        self.page.click(f'button[data-pull="{gone.pk}"]', timeout=20000)
+        self.page.wait_for_function(
+            "document.getElementById('withdraw-confirm').textContent === 'Pull back 1 figure'")
+        self.assertIn("stays up", self.page.text_content("#withdraw-manifest"))
+        shot = os.environ.get("OGA_SHOTS")
+        if shot:
+            self.page.screenshot(path=f"{shot}/pull.png")
+        self.page.click("#withdraw-confirm")
+        self.page.wait_for_function(
+            "document.getElementById('out-banner').textContent.includes('review queue')")
+        self.assertEqual(self.page.locator(f"#out-card-{gone.pk}").count(), 0)
+        self.assertEqual(self.page.locator(f"#out-card-{stays.pk}").count(), 1)
+        self.assertEqual(list(PublicationImage.objects.using(DB)
+                              .values_list("antibody_id", flat=True)), [stays.pk])
+        self.assertEqual(PendingPublicationImage.objects.using(DB)
+                         .get().antibody_id, gone.pk)
+        self.assertEqual(self._page_errors(), [])
+
 
 @unittest.skipUnless(HAVE_PLAYWRIGHT and CHROME,
                      "needs playwright and the bundled Chromium")

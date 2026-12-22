@@ -72,6 +72,8 @@ own words; OGA's result sits in its own column, from the one verdict reader.
   </div>
 </section>
 
+{% include 'core/_early_release.html' %}
+
 <main class="ihc-main">
   <a class="ihc-back" href="{% url 'antibody_table' gene_name %}">← {{ gene_name }} antibody characterisation</a>
 
@@ -146,5 +148,6 @@ own words; OGA's result sits in its own column, from the one verdict reader.
 </main>
 
 {% include 'core/footer.html' %}
+<script src="{% static 'core/copy_methods.js' %}" defer></script>
 </body>
 </html>

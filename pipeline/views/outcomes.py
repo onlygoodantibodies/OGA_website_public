@@ -32,7 +32,7 @@ import logging
 
 from django.http import JsonResponse
 from django.shortcuts import render
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_http_methods, require_POST
 
 from pipeline.decorators import pipeline_member_required
 from pipeline.models import Antibody, PublicationImage, Target
@@ -572,9 +572,16 @@ def outcome_recommend(request):
 
 
 @pipeline_member_required
-@require_POST
+@require_http_methods(["GET", "POST"])
 def outcome_withdraw(request):
-    """Take this gene's published figures off the public site, into the queue.
+    """Take this gene's published figures off the public site, into the queue —
+    or **one** of them, when the request names an antibody and an application
+    (owner, 22 Dec 2026: an early release is out so it can be used now, so a
+    single figure somebody spots a problem with has to come back on its own
+    without taking the gene's page down).
+
+    ``GET`` answers what the press would do for that one figure, asked when the
+    panel opens rather than carried on every card.
 
     Moved here from Set recommendations when that page retired (25 Sep 2026):
     this is the screen where a gene's figures are judged, and "none of this
@@ -589,10 +596,13 @@ def outcome_withdraw(request):
     from OGA_website import edge_cache
     from pipeline.views.review import _asker
 
-    try:
-        payload = json.loads(request.body or "{}")
-    except (json.JSONDecodeError, ValueError):
-        return JsonResponse({"ok": False, "error": "Invalid JSON"}, status=400)
+    if request.method == "GET":
+        payload = request.GET
+    else:
+        try:
+            payload = json.loads(request.body or "{}")
+        except (json.JSONDecodeError, ValueError):
+            return JsonResponse({"ok": False, "error": "Invalid JSON"}, status=400)
 
     member, is_superuser = _asker(request)
     why_not = review_svc.withdraw_refusal(member, is_superuser)
@@ -605,14 +615,36 @@ def outcome_withdraw(request):
         return JsonResponse(
             {"ok": False, "error": f"There is no gene called {gene}."}, status=404)
 
-    images = list(PublicationImage.objects.using(DB)
-                  .filter(antibody__target_id=target.pk)
-                  .select_related("antibody"))
+    # One figure needs both halves named. Half of it must be a refusal: read as
+    # "no figure named", it would withdraw the whole gene.
+    one = {}
+    if "antibody_id" in payload or "application" in payload:
+        application = (payload.get("application") or "").strip()
+        try:
+            antibody_id = int(payload.get("antibody_id"))
+        except (TypeError, ValueError):
+            antibody_id = None
+        if antibody_id is None or application not in APPLICATION_LABELS:
+            return JsonResponse(
+                {"ok": False, "error": "Say which antibody and which "
+                 "application the figure is for. Nothing was changed."},
+                status=400)
+        one = {"antibody_id": antibody_id, "application": application}
+
+    images = review_svc.published_figures_of(target.pk, **one)
     if not images:
         return JsonResponse(
             {"ok": False,
-             "error": f"{target.gene_name} has no published figures, so there "
-                      f"is nothing to withdraw."}, status=409)
+             "error": ("That figure is not on the public site any more, so "
+                       "there is nothing to pull back. Load the gene again."
+                       if one else
+                       f"{target.gene_name} has no published figures, so there "
+                       f"is nothing to withdraw.")}, status=409)
+
+    if request.method == "GET":
+        return JsonResponse(dict(
+            review_svc.withdraw_manifest(target.pk, **one),
+            ok=True, gene=target.gene_name, why_not="", **one))
 
     try:
         result = review_svc.withdraw(images, actor=request.user.username,

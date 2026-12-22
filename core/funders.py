@@ -47,6 +47,8 @@ from dataclasses import dataclass, field
 
 from django.db.models import Count, Exists, OuterRef, Q
 
+from core import citing
+
 from pipeline.public import control_kinds, public_targets
 
 from core import recommendations as R
@@ -157,12 +159,12 @@ ALS_RAP = FunderPage(
     paper=Paper(
         authors="Ayoubi R, MacDougall EJ, McDowell I, et al.",
         year=2026,
-        title="A validated antibody toolbox for ALS research",
+        title=citing.TOOLBOX_TITLE,
         journal="eLife",
         # The Version of Record (3 Nov 2026). Version 2 was the revised
         # Reviewed Preprint (9 Oct 2026); the all-versions DOI is
         # 10.7554/eLife.111349.
-        doi="10.7554/eLife.111349.3",
+        doi=citing.TOOLBOX_DOI,
         journal_logo="core/supporters/elife.png",
         reported=("303 antibodies against 33 ALS-associated proteins, tested in "
                   "western blot, immunoprecipitation and immunofluorescence"),

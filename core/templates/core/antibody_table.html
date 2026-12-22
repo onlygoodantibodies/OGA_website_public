@@ -643,17 +643,20 @@ body {
       page's JSON-LD, which is the right place for a machine and no place at all
       for the person copying a figure into a slide deck — who is the reuser this
       is actually addressed to. A gene with no report published yet has no DOI to
-      cite, so the sentence stops after the licence rather than naming this page.
+      cite, so the sentence points at the early-release notice below instead.
       {% endcomment %}
       <p class="oga-licence">
         Free to reuse under
         <a href="{{ licence_url }}" target="_blank" rel="noopener license">{{ licence_name }}</a>{% if report_link %} —
-        please cite <a href="{{ report_link }}" target="_blank" rel="noopener">the {{ gene_name }} report</a>{% endif %}.
+        please cite <a href="{{ report_link }}" target="_blank" rel="noopener">the {{ gene_name }} report</a>{% elif early_release %} —
+        early release, <a href="#early-release">how to cite it</a>{% endif %}.
       </p>
     </div>
   </div>
 </section>
 
+
+  {% include 'core/_early_release.html' %}
 
   <!-- NOTICE -->
   <div class="beta-test-notice">
