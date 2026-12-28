@@ -273,12 +273,16 @@ class TheSentenceStatesOnlyWhatWasRecordedTests(SimpleTestCase):
         self.assertFalse(
             rec.is_capable(_axes(selective="no_selective_signal"), "ICC-IF"))
 
-    def test_flow_cytometry_has_no_capability_to_read(self):
-        """`histogram_shift` is blank on all 22 live rows, so FC verdicts stay
-        two-state. A gap in the data, not a judgement about the assay."""
-        self.assertNotIn("FC", rec.CAPABILITY_WORDS)
+    def test_flow_cytometry_is_limited_only_where_somebody_judged_it(self):
+        """Limited support for flow (owner, 28 Dec 2026) is a judgement from the
+        figure; a figure nobody has judged stays plainly not supportive."""
         self.assertEqual(rec.qualifier("FC", rec.NOT_RECOMMENDED, _axes()), "")
         self.assertEqual(rec.qualifier("FC", rec.RECOMMENDED, _axes()), "")
+        seen = _axes(detects="yes")
+        self.assertEqual(rec.qualifier("FC", rec.NOT_RECOMMENDED, seen),
+                         rec.FC_LIMITED_CLAUSE)
+        self.assertEqual(rec.qualifier_code("FC", rec.NOT_RECOMMENDED, seen), "fo")
+        self.assertEqual(rec.qualifier("FC", rec.RECOMMENDED, seen), "")
 
 
 class TheCardSaysWhatEachResultIsNotWhatItMayStillMeanTests(SimpleTestCase):

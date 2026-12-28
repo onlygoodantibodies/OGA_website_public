@@ -3,6 +3,14 @@
 Starts at 0.1.7. Earlier releases predate this file; 0.1.5 and 0.1.6 exist as
 signed builds in `signed/` and the repository history is the record for them.
 
+## 0.4.11
+
+**Flow cytometry can read *limited support*.** The rule for flow changed on
+28 Dec 2026: clearly different wild-type and knockout peaks with a large
+overlap are now a result of their own, marked `fo` in the index. The index
+carries the sentence, so installs from 0.3.1 on already draw it on the card;
+this release adds it to the built-in copy and to the mark's screen-reader label.
+
 ## 0.4.10
 
 **The toolbar panel counts a western blot's *Other bands present* as itself.**

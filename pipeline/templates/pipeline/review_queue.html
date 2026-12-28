@@ -42,8 +42,9 @@ the press and the server refuses a mismatch (`services/review.py::release`).
       target</em> and <em>is it selective</em>; for IF, how selective; for IP, does it
       capture the target — a distinct band of the target in the IP lane, even one
       weaker than the starting material, and not a trace or a heavy- or
-      light-chain band (supportive needs more: the unbound lane lighter than the
-      starting material); for IHC, how selective, judged by eye from the HAP1 pellet figure —
+      light-chain band (supportive needs more: the IP band at least as strong as
+      the starting material, whatever the unbound lane shows); for flow, does it detect the target (yes on a figure not marked supportive is
+      Limited support: clearly different peaks with a large overlap); for IHC, how selective, judged by eye from the HAP1 pellet figure —
       staining in wild-type cells and none in the knockout is selective, and in a
       mosaic pellet stained and unstained cells share one field. Beside the name: the <strong>supportive / not supportive</strong>
       button, which starts from the antibody's own mark (or, for a figure
@@ -522,13 +523,15 @@ boolean and then silently do nothing.{% endcomment %}
   }
 
   /* The questions on a card nobody has answered yet — flow's caveat only on
-     a recommended figure, where the card offers it. */
+     a recommended figure, where the card offers it, and its "detects" only on
+     one that is not, where it is what makes Limited support. */
   function openAxes(r) {
     var j = r.judgement;
     if (!j) return [];
     var caveats = VOCAB.caveat_axes || [];
     return (VOCAB.axes[r.application] || []).filter(function (a) {
       if (caveats.indexOf(a) !== -1 && !r.recommended) return false;
+      if (r.recommended && ((VOCAB.negative_axes || {})[r.application] || []).indexOf(a) !== -1) return false;
       return !((j.axes[a] || {}).value);
     });
   }

@@ -224,6 +224,20 @@ class FlowsBackgroundCaveatTests(_Base):
         # The extension draws it from a code; one it cannot read draws nothing.
         self.assertEqual(recs.qualifier_code("FC", recs.RECOMMENDED, axes), "nb")
 
+    def test_detects_on_a_figure_not_supportive_is_limited_support(self):
+        # Another antibody makes the gene one OGA has judged.
+        Antibody.objects.using(DB).create(
+            target=self.target, company=self.company, catalogue_number="ab9",
+            site=self.site, wb_recommended=True)
+        resp = self._post(self.client, "/pipeline/outcomes/save/",
+                          {"antibody_id": self.ab.pk, "application": "FC",
+                           "axis": "detects", "value": "yes"})
+        self.assertEqual(resp.status_code, 200, resp.content)
+        self.assertEqual(resp.json()["public_sentence"],
+                         "Limited support under the consensus protocols — "
+                         + recs.FC_LIMITED_CLAUSE)
+        self.assertIsNone(resp.json()["conflict_direction"])
+
     def test_the_fast_pass_lists_only_recommended_flow_figures(self):
         other = Antibody.objects.using(DB).create(
             target=self.target, company=self.company, catalogue_number="ab2",

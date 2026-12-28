@@ -232,6 +232,8 @@ RULES: list[tuple[str, str, str]] = [
      "The western blot calibration study's answer key (expected results, and "
      "which published blot each item is); published while the study runs, it "
      "would let raters look the answers up. The item images ship: raters see them."),
+    ("bin/ip_rerating/", DROP,
+     "OWNER'S CALL. Proposed IP and FC re-ratings the owner has not reviewed yet."),
     ("bin/wb_rating/data/figures.json", DROP,
      "A working snapshot of every live WB judgement with internal review "
      "flags; the published results are served by the site and the API."),

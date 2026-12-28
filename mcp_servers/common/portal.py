@@ -365,8 +365,8 @@ def _factual_summary(ab, assessment, dois, metadata=None):
     # for an IP it means captured, not enriched.
     if "IP" in limited:
         parts.append("Limited support for IP — the target was captured in the "
-                     "immunoprecipitate but the unbound fraction was not "
-                     "depleted. This is limited evidence that the antibody "
+                     "immunoprecipitate, with a weaker band than in the "
+                     "starting material. This is limited evidence that the antibody "
                      "binds its target under the consensus protocols; it does "
                      "not show enrichment.")
         limited = [a for a in limited if a != "IP"]

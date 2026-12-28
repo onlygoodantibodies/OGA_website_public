@@ -254,6 +254,52 @@ class ThePublicFormsAreNeverCachedTests(SimpleTestCase):
                 self.assertTrue(reverse(name).startswith(NEVER_CACHED_PREFIXES), reverse(name))
 
 
+class AChangedDefinitionIsNotNewsTests(_Fixture):
+    """Owner, 28 Dec 2026: "dont email manufacturers when changes are only about
+    definition changes rather than actual data added removed"."""
+
+    def _update(self, *, ordinary=False, results=None):
+        from pipeline.models import JudgementChange
+        from pipeline.services import judgement_log
+        JudgementChange.objects.all().delete()  # the fixture's own flag
+        ab = Antibody.objects.get(catalogue_number="ab-good")
+        with judgement_log.definition_change("rules"):
+            judgement_log.log(ab.pk, "WB", "recommended", "no", "yes")
+        if ordinary:
+            judgement_log.log(ab.pk, "WB", "recommended", "yes", "no", actor="harv")
+        bad = Antibody.objects.get(catalogue_number="ab-bad")
+        prev = SupplierMailing(
+            consumer=self.abcam, kind="launch", subject="s", recipients="r",
+            sent_at=timezone.now() - timedelta(days=8),
+            fingerprint={"results": {f"{ab.pk}:WB": "not_supportive",
+                                     f"{bad.pk}:WB": "not_supportive",
+                                     **(results or {})}, "pending": []})
+        digest = SD.build(self.abcam, prev)
+        return digest, decide(digest, prev, timezone.now(), True)[0]
+
+    def test_a_re_rating_under_a_new_definition_sends_nothing(self):
+        digest, kind = self._update()
+        self.assertEqual(len(digest.changes["redefined"]), 1)
+        self.assertIsNone(kind)
+
+    def test_a_second_look_at_the_same_result_is_news(self):
+        digest, kind = self._update(ordinary=True)
+        self.assertEqual(digest.changes["redefined"], [])
+        self.assertEqual(kind, "update")
+
+    def test_an_email_sent_for_other_news_names_the_re_rating_apart(self):
+        digest, kind = self._update(results={"999999:IP": "supportive"})
+        self.assertEqual(kind, "update")
+        body = "\n".join(v for _, v in SM.paragraphs(digest, None, False))
+        self.assertIn("1 result removed", body)
+        self.assertNotIn("changed result", body)
+        self.assertIn("1 result re-rated because we changed what a rating means", body)
+        sheet = load_workbook(io.BytesIO(SD.workbook(digest)))["What's new"]
+        kinds = [r[0].value for r in sheet.iter_rows()]
+        self.assertIn("Definition changed", kinds)
+        self.assertNotIn("Changed", kinds)
+
+
 class AnUpdateSaysWhatChangedAndWhatWentTests(_Fixture):
     """A count with nothing under it invents the noun (a manufacturer, 2 Dec 2026:
     "when you mention 6 changed results, what does this mean?")."""

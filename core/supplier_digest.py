@@ -30,6 +30,14 @@ gets forwarded is the thing ``PRE_RELEASE_NOTE`` exists to stop.
 **The fingerprint is what was reported**, stored on ``SupplierMailing``, so an
 update says exactly what is new and a week with nothing new sends nothing.
 
+**A changed definition is not news** (owner, 28 Dec 2026: "dont email
+manufacturers when changes are only about definition changes rather than
+actual data added removed"). A result that moved only because what a rating
+means changed (``judgement_log.definition_only``) never causes an email. If
+one goes out for another reason, the email and sheet name those results apart,
+as ``redefined``, so the spreadsheet does not differ from the last one in
+silence.
+
 **Untested is not failed.** ``All results`` lists only applications with a
 published figure. An application nobody ran is absent, as on every other
 surface.
@@ -156,6 +164,12 @@ def build(consumer, previous=None, base_url=BASE_URL):
                     since=previous, before=before)
     digest.changes = diff(previous.fingerprint if previous else None, fingerprint)
     if previous is not None:
+        from pipeline.services import judgement_log
+        redefined = judgement_log.definition_only(digest.changes['changed'],
+                                                  previous.sent_at)
+        digest.changes['redefined'] = sorted(redefined)
+        digest.changes['changed'] = [k for k in digest.changes['changed']
+                                     if k not in redefined]
         digest.gone = _gone(digest.changes.get('gone', []), before)
     return digest
 
@@ -344,6 +358,7 @@ def workbook(digest, review=None):
     today = timezone.localdate()
     new_keys = set(digest.changes.get('new', [])) if digest.since else set()
     changed_keys = set(digest.changes.get('changed', [])) if digest.since else set()
+    redefined_keys = set(digest.changes.get('redefined', [])) if digest.since else set()
 
     # ── Summary
     ws = wb.active
@@ -361,6 +376,9 @@ def workbook(digest, review=None):
         ws[f'A{ws.max_row}'].font = bold
         ws.append(['New results', len(c.get('new', []))])
         ws.append(['Results that changed', len(c.get('changed', []))])
+        if c.get('redefined'):
+            ws.append(['Results re-rated under a changed definition (no new data)',
+                       len(c['redefined'])])
         ws.append(['Results no longer published', len(digest.gone)])
         ws.append(['New figures awaiting review', len(c.get('new_pending', []))])
         ws.append(['The "What\'s new" sheet lists them.'])
@@ -416,6 +434,8 @@ def workbook(digest, review=None):
                      'in this application.',
                      'Changed: we looked at it again and the result is different. '
                      '"Previously" shows the old result, "Now" the new one.',
+                     *(['Definition changed: the data is the same; what the '
+                        'rating means changed.'] if redefined_keys else []),
                      'Removed: no longer on our website.',
                      'Awaiting review: a new figure, not published yet.'):
             ws.append([line])
@@ -427,8 +447,9 @@ def workbook(digest, review=None):
                 rows.append(['New', r['gene'], r['catalogue_number'], r['application'],
                              '', _WORDS.get(r['oga_support'], r['result']),
                              r['sentence'], r['gene_page_url']])
-            elif key in changed_keys:
-                rows.append(['Changed', r['gene'], r['catalogue_number'], r['application'],
+            elif key in changed_keys or key in redefined_keys:
+                rows.append(['Changed' if key in changed_keys
+                             else 'Definition changed', r['gene'], r['catalogue_number'], r['application'],
                              digest.was(key), _WORDS.get(r['oga_support'], r['result']),
                              r['sentence'], r['gene_page_url']])
         for g in digest.gone:
@@ -468,7 +489,8 @@ def workbook(digest, review=None):
     rows = []
     for r in digest.results:
         key = f"{r['antibody_id']}:{r['application']}"
-        flag = 'New' if key in new_keys else 'Changed' if key in changed_keys else ''
+        flag = ('New' if key in new_keys else 'Changed' if key in changed_keys
+                else 'Definition changed' if key in redefined_keys else '')
         rows.append([r['gene'], r['catalogue_number'], r['rrid'], r['clone_id'],
                      r['application'], _WORDS.get(r['oga_support'], r['result']),
                      r['sentence'], r['oga_support'], flag,

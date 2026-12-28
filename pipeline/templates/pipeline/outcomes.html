@@ -150,11 +150,17 @@
     number and immunoprecipitation one call: <b>captures the target</b> is a distinct
     band of the target in the IP lane, even one weaker than the starting
     material (a trace, or a heavy- or light-chain band, is not), and the
-    supportive mark is for an antibody that also enriches it: the unbound lane
-    lighter than the starting material. Most of the dataset sits in between
+    supportive mark is for an antibody that also enriches it: the IP band at
+    least as strong as the starting material, by eye, whatever the unbound lane
+    shows. A band off the target's height is unlikely to be the target when good
+    immunoprecipitations for the gene run on height. Most of the dataset sits in between
     the two verdicts a boolean can hold.
-    Flow cytometry records no outcome, so there the one thing to judge is a
-    caveat on an antibody marked supportive: <b>non-specific background</b>.
+    Flow cytometry is marked supportive where the wild-type and knockout
+    histograms are cleanly separated, with one caveat to judge:
+    <b>non-specific background</b>, where the knockout sits clearly off the
+    secondary-only control. On a flow figure not marked supportive, <b>detects
+    the target</b> answered yes is Limited support: clearly different peaks
+    with a large overlap.
     Immunohistochemistry is judged by eye from the HAP1 pellet figure:
     staining in wild-type cells and none in the knockout is <b>selective</b>;
     in a mosaic pellet, stained and unstained cells share one field.
@@ -298,6 +304,7 @@ const REVIEW = '\u0000review';
 const UNUSED = '\u0000unused';
 const FCREVIEW = '\u0000fcreview';
 let caveatAxes = [];
+let gapAxes = [];
 /* The control-type picker: why it is greyed (empty for a superuser), and what
    the gene page's heading says about its controls now. */
 let controlWhyNot = '';
@@ -475,6 +482,7 @@ async function loadGene() {
   axisValues = data.axis_values || {};
   thresholds = data.thresholds || thresholds;
   caveatAxes = data.caveat_axes || [];
+  gapAxes = data.gap_axes || AXES;
   withdrawInfo = data.withdraw || null;
   drawWithdrawButton();
   controlWhyNot = data.control_why_not || '';
@@ -511,9 +519,9 @@ function renderGrid() {
   /* Every row on the conflicts list is there because somebody has to look at
      it, and most of them already carry an answer — filtering to "still to
      judge" would empty the screen you just asked for. */
-  /* Nor on an application whose only question is a caveat (flow): a caveat
-     is never "still to judge", so the filter would hide every card. */
-  const caveatOnly = AXES.length && AXES.every(a => caveatAxes.includes(a));
+  /* Nor on an application where no blank is "still to judge" (flow): the
+     filter would hide every card. */
+  const caveatOnly = AXES.length && !gapAxes.length;
   const gapsOnly = !conflictsView && !caveatOnly
     && document.getElementById('out-gaps-only').checked;
   if (!antibodies.length) {
@@ -778,8 +786,8 @@ function renderVerdict(ab) {
   const app = document.getElementById('out-app').selectedOptions[0].textContent;
   const words = ab.verdict
     ? (verdictLabels[ab.verdict] || ab.verdict)
-    : (AXES.length > 1 ? 'Both answers needed before this reads as anything.'
-       : caveatAxes.includes(AXES[0]) ? 'No caveat set.'
+    : (!gapAxes.length ? 'Nothing recorded beside the supportive mark.'
+       : AXES.length > 1 ? 'Both answers needed before this reads as anything.'
        : 'Nothing judged yet.');
   const on = v => ' class="' + (ab.recommended === v ? (v ? 'on-yes' : 'on-no') : '') + '"';
   const button = (v, label) =>

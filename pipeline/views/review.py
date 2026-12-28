@@ -86,6 +86,8 @@ def _vocabulary():
             for axis in outcome_svc.axes_for(app)},
         "verdict_labels": outcome_svc.VERDICT_LABELS,
         "caveat_axes": sorted(outcome_svc.CAVEAT_AXES),
+        "negative_axes": {app: list(axes) for app, axes
+                          in outcome_svc.NEGATIVE_AXES.items()},
     }
 
 

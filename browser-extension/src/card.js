@@ -50,6 +50,7 @@
     sl: "selective",
     xs: "strongly selective",
     nb: "with non-specific background",
+    fo: "detects the target, but wild-type and knockout cells overlap",
   };
 
   /* Immunoprecipitation names what each result means (owner, 13 Dec 2026):

@@ -944,13 +944,13 @@ class EachApplicationKeepsItsOwnRowsTests(_Fixture):
         self.assertFalse(
             AntibodyOutcome.objects.using(DB).filter(antibody=ab).exists())
 
-    def test_fc_offers_only_its_caveat(self):
-        """`histogram_shift` is blank on all 22 live rows, so flow has no
-        outcome axis — only the background caveat, which is never a gap."""
+    def test_a_blank_on_flow_is_never_a_gap(self):
+        """Flow's two questions each apply to one side of the verdict, so a
+        blank is not something still to judge."""
         from pipeline.views.outcomes import APPLICATIONS
         self.assertIn("FC", APPLICATIONS)
-        self.assertEqual(outcome_svc.axes_for("FC"), ("background",))
-        blank = {"background": {"value": None}}
+        self.assertEqual(outcome_svc.axes_for("FC"), ("detects", "background"))
+        blank = {"detects": {"value": None}, "background": {"value": None}}
         self.assertFalse(outcome_svc.is_gap(blank, "FC"))
 
 

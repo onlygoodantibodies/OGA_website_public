@@ -10,9 +10,28 @@ full of them hides the ones that were.
 """
 from __future__ import annotations
 
+from contextlib import contextmanager
+from contextvars import ContextVar
+
 from pipeline import saved_by
 
 DB = "pipeline_db"
+
+#: How a change says it was made because **what a rating means changed**, and
+#: not because of new data or a second look. Manufacturers are not emailed
+#: about those (owner, 28 Dec 2026; ``definition_only``).
+DEFINITION_PREFIX = "definition:"
+_definition: ContextVar = ContextVar("judgement_definition", default="")
+
+
+@contextmanager
+def definition_change(name: str):
+    """Mark every judgement logged inside as a change of definition."""
+    token = _definition.set(f"{DEFINITION_PREFIX}{name}"[:200])
+    try:
+        yield
+    finally:
+        _definition.reset(token)
 
 
 def flag_application(field: str) -> str:
@@ -41,6 +60,8 @@ def yes_no(value) -> str:
 
 
 def _source() -> str:
+    if _definition.get():
+        return _definition.get()
     request = saved_by._request.get()
     if request is not None:
         return (getattr(request, "path", "") or "")[:200]
@@ -82,6 +103,8 @@ def log(antibody, application, field, old, new, *, queued=False, actor=None):
 
 def door(source: str) -> str:
     """Where a change came from, in words."""
+    if source.startswith(DEFINITION_PREFIX):
+        return "Re-rated when the rating rules changed"
     if source.startswith(saved_by.SCRIPT_PREFIX):
         return saved_by.who(source)
     for prefix, label in _DOORS:
@@ -132,6 +155,30 @@ def last_changed(antibody_ids):
             .values("antibody_id", "application_type")
             .annotate(last=Max("changed_at")))
     return {(r["antibody_id"], r["application_type"]): r["last"] for r in rows}
+
+
+def definition_only(keys, since):
+    """Which of ``keys`` (``"<antibody pk>:<application>"``) moved since
+    ``since`` only because a rating's definition changed.
+
+    One ordinary change in the same stretch is enough to leave a key out: that
+    is news whatever else happened to it. So is a key with no recorded change.
+    """
+    from pipeline.models import JudgementChange
+
+    keys = set(keys)
+    ids = {int(k.split(":", 1)[0]) for k in keys if k.split(":", 1)[0].isdigit()}
+    if not ids:
+        return set()
+    redefined, ordinary = set(), set()
+    for pk, app, source in (
+            JudgementChange.objects.using(DB)
+            .filter(antibody_id__in=ids, queued=False, changed_at__gt=since)
+            .exclude(field="note")
+            .values_list("antibody_id", "application_type", "source")):
+        (redefined if source.startswith(DEFINITION_PREFIX) else ordinary).add(
+            f"{pk}:{app}")
+    return (redefined - ordinary) & keys
 
 
 def since_published(changes, antibody_id, application, published_at):

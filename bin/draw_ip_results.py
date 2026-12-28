@@ -4,9 +4,11 @@ core/static/core/Edu-table.png is adapted from Table 3 of the YCharOS reports
 (Ayoubi et al., eLife 2023). Its immunoprecipitation panel was headed
 "Successful antibody / Successful antibody / Unsuccessful antibody"; the site
 prints Supportive / Limited support / Not supportive, and words them as the
-target enriched, captured, or not captured (owner, 7 and 13 Dec 2026;
+target enriched, captured, or not captured (owner, 13 and 28 Dec 2026;
 core/recommendations.py::IP_RESULT_MEANINGS). This rewrites the three headings
-and the three captions and leaves the drawn lanes alone. Running it again
+and the three captions, and draws the Limited support blot's IP band thinner
+than its starting material (it was drawn equal, which is Supportive), by
+copying the thin band already drawn in the first blot. Running it again
 draws the same picture.
 Run: python3 bin/draw_ip_results.py
 """
@@ -61,5 +63,7 @@ for band in (HEADINGS, CAPTIONS):
     box = (PANEL[0], band[0], PANEL[1] + 1, band[1] + 1)
     source.paste(im.crop(box).quantize(palette=source,
                                        dither=Image.Dither.NONE), box)
+THIN, WEAKER = (1808, 706, 1888, 736), (2483, 706)
+source.paste(source.crop(THIN), WEAKER)
 source.save(PATH, optimize=True)
 print("wrote", PATH)

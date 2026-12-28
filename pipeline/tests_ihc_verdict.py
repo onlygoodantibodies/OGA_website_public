@@ -45,10 +45,7 @@ class EveryApplicationIsRegisteredEverywhereTests(TestCase):
             with self.subTest(app=app):
                 self.assertIn(app, R._FLAG)
                 self.assertIn(app, outcome_svc.REC_FIELD)
-                if app != "FC":
-                    # FC alone records no outcome axis, so no capability —
-                    # deliberately (`outcomes.CAPABILITY_AXIS`).
-                    self.assertIn(app, outcome_svc.CAPABILITY_AXIS)
+                self.assertIn(app, outcome_svc.CAPABILITY_AXIS)
                 self.assertTrue(outcome_svc.APPLICATION_AXES.get(app))
                 self.assertIn(app, review_svc.RECOMMENDATION_FIELD)
                 self.assertIn(app, review_svc.APPLICATIONS)

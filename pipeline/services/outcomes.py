@@ -59,13 +59,16 @@ AXES = ("detects", "selective", "enriches", "background")
 #:   in the IF schema records "is there any signal at all" separately.
 #: * **IP** has one — ``enrichment``, did it pull the target down: a distinct
 #:   band of the target in the IP lane, at any strength against the starting
-#:   material (owner, 7 and 13 Dec 2026; the rule
+#:   material (owner, 13 and 28 Dec 2026; the rule
 #:   is beside ``core/recommendations.py::IP_RESULT_MEANINGS``). The
 #:   three-fraction columns (``sm_``/``ub_``/``ip_assessment``) exist on the
 #:   model and are blank in all 1,754 live rows, so there is no second axis to
 #:   read (owner, 28 Aug 2026).
-#: * **FC** has no outcome axis — ``histogram_shift`` is blank on all 22 live
-#:   rows — and one **caveat**: non-specific background, which a person sets
+#: * **FC** has one the bench never recorded — ``histogram_shift`` is blank on
+#:   all 22 live rows — so it is judged by eye from the figure: ``detects``,
+#:   which on a figure not marked supportive is Limited support, clearly
+#:   different wild-type and knockout peaks with a large overlap (owner,
+#:   28 Dec 2026). And one **caveat**: non-specific background, which a person sets
 #:   from the figure and only on a recommended antibody (owner, 25 Sep 2026).
 #:   It never makes a figure a gap and never decides a verdict; it qualifies a
 #:   supportive one (``core/recommendations.py::qualified``).
@@ -84,7 +87,7 @@ APPLICATION_AXES = {
     "WB": ("detects", "selective"),
     "ICC-IF": ("selective",),
     "IP": ("enriches",),
-    "FC": ("background",),
+    "FC": ("detects", "background"),
     "IHC": ("selective",),
 }
 
@@ -92,6 +95,20 @@ APPLICATION_AXES = {
 #: offered only while the antibody is recommended for that application, and
 #: never counted as something still to judge.
 CAVEAT_AXES = {"background"}
+
+#: Axes that only matter on a figure **not** marked supportive, per
+#: application: the answer is what separates Limited support from Not
+#: supportive. A supportive flow figure has nothing left to ask, so an
+#: unanswered one is never a gap there (``is_gap``), nor an open question in
+#: the review queue.
+NEGATIVE_AXES = {"FC": ("detects",)}
+
+
+def gap_axes(application):
+    """The axes whose blank means there is still something to judge."""
+    return [a for a in axes_for(application)
+            if a not in CAVEAT_AXES
+            and a not in NEGATIVE_AXES.get(application, ())]
 
 #: Human wording for each axis — one name per fact, so the page, the receipt and
 #: any future public surface all call it the same thing.
@@ -156,6 +173,7 @@ AXIS_VALUES = {
     ("ICC-IF", "selective"): BANDS + ("unclear",),
     # By eye, on the same bands ICC-IF is graded on where it has no ratio.
     ("IHC", "selective"): BANDS + ("unclear",),
+    ("FC", "detects"): _YES_NO,
     ("FC", "background"): ("yes", "no"),
 }
 
@@ -643,10 +661,10 @@ def by_gene(application="WB"):
 
 #: Which axis carries "did it do the thing this application is for" — the half
 #: of the outcome a recommendation is layered over. WB asks whether it detects,
-#: IP whether it enriches, ICC-IF and IHC whether it is selective. FC is absent
-#: because nothing records an outcome for it.
+#: IP whether it enriches, ICC-IF and IHC whether it is selective, FC whether
+#: the wild-type and knockout peaks are clearly different (``detects``).
 CAPABILITY_AXIS = {"WB": "detects", "IP": "enriches", "ICC-IF": "selective",
-                   "IHC": "selective"}
+                   "IHC": "selective", "FC": "detects"}
 
 
 def for_antibodies(antibody_ids, application="WB"):
@@ -697,6 +715,7 @@ def strongest_evidence(axes, application="WB"):
       significantly*) on its only axis, so "enriches but not flagged" is the
       ordinary amber and there is no stronger evidence to disagree with.
     * **IHC** — as ICC-IF: judged *strongly selective* by eye.
+    * **FC** — nothing: "detects, not flagged" is Limited support itself.
     """
     if application in ("ICC-IF", "IHC"):
         return (axes.get("selective") or {}).get("value") == "strongly_selective"
@@ -983,8 +1002,7 @@ def is_gap(axes, application="WB"):
     is a thing to look at, counted separately, because filling it in is not what
     resolves it.
     """
-    wanted = [a for a in (axes_for(application) or tuple(axes))
-              if a not in CAVEAT_AXES]
+    wanted = gap_axes(application) if axes_for(application) else tuple(axes)
     return any(axes[axis]["value"] is None for axis in wanted)
 
 
@@ -1028,6 +1046,8 @@ def label(axes, application="WB"):
             return "nonspecific_background"
         if value == NO:
             return "clean_background"
+        if (axes.get("detects") or {}).get("value") == YES:
+            return "detects_target"
         return None
 
     if application == "IP":
@@ -1062,6 +1082,7 @@ VERDICT_LABELS = {
     "does_not_enrich": "Does not capture the target",
     "nonspecific_background": "Non-specific background",
     "clean_background": "No non-specific background",
+    "detects_target": "Detects the target",
     # The button wording for the plain yes/no axes, so one dict answers both
     # "what does this verdict say" and "what goes on this control".
     "yes": "Yes",

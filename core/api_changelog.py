@@ -63,6 +63,32 @@ WB_THREE_RESULTS_RELEASE = {
 
 _RELEASED = [
     {
+        "version": "3.3.0",
+        "date": "2026-12-28",
+        "summary": "What decides an immunoprecipitation and a flow cytometry "
+                   "result changed, and published results were re-read "
+                   "against it. No field or value was added or removed.",
+        "changes": [
+            {"kind": "changed", "where": "oga_support[IP] (meaning of "
+                                         "supportive and limited_support)",
+             "what": "Decided by the target band in the immunoprecipitate "
+                     "lane against the starting-material lane, by eye, on "
+                     "the blot as loaded: supportive is at least as strong, "
+                     "limited_support is there but weaker, not_supportive is "
+                     "no band of the target or only a trace. The unbound "
+                     "fraction no longer decides it.",
+             "action": "None, unless you cache oga_support: re-read it. "
+                       "oga_result_changed_at dates each result that moved."},
+            {"kind": "changed", "where": "oga_support[FC]",
+             "what": "A flow cytometry result can now be limited_support: "
+                     "the wild-type and knockout histograms are clearly "
+                     "different peaks with a large overlap. It was only ever "
+                     "supportive or not_supportive before.",
+             "action": "If you treat a flow cytometry result as two-valued, "
+                       "add a case for limited_support."},
+        ],
+    },
+    {
         "version": "3.2.1",
         "date": "2026-12-18",
         "summary": "The methods text ends with a line citing YCharOS and "

@@ -142,6 +142,12 @@ def paragraphs(digest, review, with_screenshot):
                 f"{_plural(len(changed), 'changed result')}: we looked at "
                 f"{'this one' if len(changed) == 1 else 'these'} again and the "
                 f"result is now different. Listed below.")))
+        if c.get('redefined'):
+            n = len(c['redefined'])
+            out.append(('li', (
+                f"{_plural(n, 'result')} re-rated because we changed what a "
+                f"rating means, with no new data. The spreadsheet marks "
+                f"{'it' if n == 1 else 'them'} \"Definition changed\".")))
         if digest.gone:
             out.append(('li', (
                 f"{_plural(len(digest.gone), 'result')} removed: no longer on "

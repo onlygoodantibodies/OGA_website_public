@@ -475,6 +475,13 @@ IP_RESULTS_FACT = (
     'target; Limited support, captures the target but does not enrich it; or '
     'Not supportive, does not capture the target. What each means: '
     'onlygoodantibodies.co.uk/using-the-data/')
+#: The same for flow cytometry, which has had a middle result since the owner's
+#: rule of 28 Dec 2026.
+FC_RESULTS_FACT = (
+    'A flow cytometry result is one of three: Supportive, wild-type and '
+    'knockout cells cleanly separated; Limited support, clearly different '
+    'peaks with a large overlap; or Not supportive. What each means: '
+    'onlygoodantibodies.co.uk/using-the-data/')
 USING_THE_DATA_URL = '/using-the-data/'
 
 APPLICATION_FACT = {
@@ -482,6 +489,7 @@ APPLICATION_FACT = {
     'IP': IP_RESULTS_FACT,
     'ICC-IF': ('Immunofluorescence results are fixation and permeabilisation '
                'dependent.'),
+    'FC': FC_RESULTS_FACT,
     # Drawn only on a gene page that draws an IHC column (`core/views.py`
     # filters by the columns), and never in `APPLICATION_SCOPE` below, which
     # lists WB and ICC-IF alone and so never reaches `index.json`.
@@ -508,7 +516,7 @@ APPLICATION_FACT = {
 #:
 #: IP and IHC are absent on purpose: IP's three-results sentence is the gene
 #: page's (owner, 13 Dec 2026 — on a 330px card each IP chip already names its
-#: result), and IHC's figures are not in ``index.json``. FC has no fact.
+#: result), as is FC's; and IHC's figures are not in ``index.json``.
 APPLICATION_SCOPE = {app: APPLICATION_FACT[app] for app in ('WB', 'ICC-IF')}
 
 #: ``SCOPE_NOTE`` compressed for a surface that cannot hold the whole sentence.
@@ -622,34 +630,31 @@ MEANINGS = {
 # the middle state as "NOT_RECOMMENDED and capable" when it is ready to, and one
 # that has not been taught about it goes on behaving exactly as before.
 #
-# FC is absent by construction: `histogram_shift` is blank on all 22 live rows,
-# so there is no capability to read and its verdicts stay two-state. That is a
-# gap in the data rather than a judgement about flow cytometry, and it is worth
-# saying out loud wherever the counts are shown.
+# FC joined on 28 Dec 2026, by eye: the bench never recorded one
+# (`histogram_shift` is blank on all 22 live rows), so its capability is only
+# ever a judgement made from the figure (`FC_RESULT_MEANINGS`).
 
-#: Immunoprecipitation's three results, by what the three lanes show (owner,
-#: 7 Dec 2026; worded by enrichment and capture, 13 Dec 2026). The
-#: starting-material (SM) and unbound (UB) lanes each hold a small, equal
-#: fraction of the sample (4–5%); the IP lane holds the whole eluate. So an IP
-#: band equal to SM is about a twentieth of the target captured, and only a UB
-#: lane lighter than SM shows the target was taken out of the sample — the
-#: published protocol's own test (Ayoubi et al., Nature Protocols 2024, step
-#: 30: "should enrich the target in the IP fraction and deplete it from the
-#: unbound fraction").
+#: Immunoprecipitation's three results, by the target band in the IP lane
+#: against the starting-material (SM) lane (owner, 28 Dec 2026, after Carl
+#: Laflamme's comments; it replaces the 7 and 13 Dec rules, which asked for
+#: the unbound lane to be depleted).
 #:
-#: * **Supportive** — *enriches the target*: the target is in the IP and UB is
-#:   depleted against SM (the flag).
+#: * **Supportive** — *enriches the target*: the target band in the IP lane is
+#:   at least as strong as in SM (the flag).
 #: * **Limited support** — *captures the target*: a distinct band of the
-#:   target is in the IP, at any strength against SM, and UB is not visibly
-#:   depleted (flag off, ``enriches`` yes).
+#:   target is in the IP lane, weaker than in SM (flag off, ``enriches`` yes).
 #: * **Not supportive** — *does not capture the target*: no band of the
-#:   target in the IP, or only a trace (flag off, ``enriches`` no). Bands the
-#:   figure marks HC/LC, or that sit off the target's height, are not it.
+#:   target in the IP lane, or only a trace (flag off, ``enriches`` no).
 #:
-#: **Capture is a distinct band at the target, not a band as strong as SM**
-#: (owner, 13 Dec 2026, from his calls on the does-not-capture review: a band
-#: a third or half of SM is a capture). Supportive and Limited support differ
-#: by enrichment — whether UB is depleted — not by the IP band against SM.
+#: **By eye, on the blot as loaded.** No adjustment for the share of the
+#: sample in the SM lane: the loading was set per target so that the target
+#: could be seen, and every antibody against that target shares it.
+#: **The unbound lane does not decide the result**: an abundant protein is
+#: hard to deplete even with a very good antibody.
+#: **A band off the target's height is not the target** where good IPs for the
+#: same gene run on height ("unlikely to be the target", owner, 28 Dec 2026):
+#: compare a doubtful blot with a supportive one for that gene. HC/LC bands
+#: are the antibody's own chains, never the target.
 #:
 #: ``IP_PHRASES`` is the phrase each result prints, followed by
 #: ``CONDITIONS_QUALIFIER`` (``cell_caption``); ``IP_RESULT_MEANINGS`` is what
@@ -665,18 +670,39 @@ IP_PHRASES = {
 }
 IP_RESULT_MEANINGS = (
     ('Supportive',
-     'Enriches the target under the consensus protocols: the target is in '
-     'the immunoprecipitate, and the unbound fraction is depleted against '
-     'the starting material.'),
+     'Enriches the target under the consensus protocols: the target band in '
+     'the immunoprecipitate lane is at least as strong as in the '
+     'starting-material lane.'),
     ('Limited support',
      'Captures the target but does not enrich it, under the consensus '
-     'protocols: a distinct band of '
-     'the target is in the immunoprecipitate, even if weaker than in the '
-     'starting material, but the unbound fraction is not visibly depleted.'),
+     'protocols: a distinct band of the target is in the immunoprecipitate '
+     'lane, weaker than in the starting-material lane.'),
     ('Not supportive',
      'Does not capture the target under the consensus protocols: no band of '
-     'the target in the immunoprecipitate, or only a trace.'),
+     'the target in the immunoprecipitate lane, or only a trace.'),
 )
+
+#: Flow cytometry's three results, by how far the wild-type and knockout
+#: histograms separate, read by eye from the published figure (owner, 28 Dec
+#: 2026). *With non-specific background* is a caveat on a supportive result:
+#: the knockout sits clearly off the secondary-only control, judged against
+#: the size of the wild type's own shift.
+FC_RESULT_MEANINGS = (
+    ('Supportive',
+     'The wild-type and knockout histograms are cleanly separated. Where the '
+     'knockout sits clearly to the right of the secondary-only control, the '
+     'result adds "with non-specific background".'),
+    ('Limited support',
+     'The wild-type and knockout histograms are clearly different peaks, but '
+     'they overlap to a large extent.'),
+    ('Not supportive',
+     'The wild-type and knockout histograms are not clearly different.'),
+)
+
+#: What a flow result at Limited support prints after the dash.
+FC_LIMITED_CLAUSE = ('detects the target, but wild-type and knockout cells '
+                     'overlap')
+
 
 def ip_phrase(verdict, axes):
     """The phrase an immunoprecipitation result prints, or ``''``.
@@ -702,6 +728,7 @@ CAPABILITY_WORDS = {
     'WB': 'detect the target',
     'IP': 'capture the target',
     'ICC-IF': 'give a selective signal',
+    'FC': 'detect the target',
 }
 
 
@@ -967,6 +994,7 @@ def qualified(application, verdict, axes):
         return '', False
     clause = {'WB': 'detects the target',
               'IP': IP_LIMITED_CLAUSE,
+              'FC': FC_LIMITED_CLAUSE,
               'ICC-IF': 'some selective signal',
               'IHC': 'some selective signal'}.get(application, '')
     return clause, bool(clause)
@@ -999,6 +1027,7 @@ QUALIFIER_CODES = {
     'sl': ('selective', False),
     'xs': ('strongly selective', False),
     'nb': ('with non-specific background', True),
+    'fo': (FC_LIMITED_CLAUSE, True),
 }
 _CODE_OF = {clause: code for code, (clause, _) in QUALIFIER_CODES.items()}
 

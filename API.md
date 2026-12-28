@@ -168,6 +168,20 @@ per application, one of which only a western blot takes:
 | `not_supportive` | Not supportive | Tested, and nothing on-target was seen. |
 | `not_tested` | Not tested | Nobody has run it. |
 
+**What decides an immunoprecipitation.** The target band in the
+immunoprecipitate (IP) lane against the starting-material (SM) lane, by eye, on
+the blot as loaded: `supportive` where it is at least as strong,
+`limited_support` where it is there but weaker, `not_supportive` where there is
+no band of the target or only a trace. The unbound lane does not decide it. A
+band at a different height from the target, or the heavy or light chain of the
+antibody used, does not count as the target.
+
+**What decides a flow cytometry result.** How far the wild-type and knockout
+histograms separate, by eye: `supportive` where they are cleanly separated,
+`limited_support` where they are clearly different peaks with a large overlap,
+`not_supportive` otherwise. A supportive result carries *with non-specific
+background* where the knockout sits clearly off the secondary-only control.
+
 These are the four rungs every OGA page, the browser extension and the AI
 connector print. `oga_support` is the field to **switch on**; `oga_display`
 carries the same four as the words to **print**, so you never have to hard-code
@@ -1417,6 +1431,25 @@ until something actually changes.
 
 The version in `openapi.json` (`info.version`) is this API's, not the site's.
 It is **not** the `v1` in the URL — that is the path and has not moved.
+
+### 3.3.0 — 28 December 2026
+
+**Changed: what decides an immunoprecipitation and a flow cytometry result.**
+No field or value is added or removed; what each value means has changed, and
+the published results have been re-read against it.
+
+- **Immunoprecipitation** is decided by the target band in the
+  immunoprecipitate lane against the starting-material lane, by eye, on the
+  blot as loaded: `supportive` is at least as strong, `limited_support` is
+  there but weaker, `not_supportive` is no band or only a trace. Before this,
+  `supportive` asked for the unbound fraction to be depleted, which an abundant
+  protein rarely shows even with a very good antibody.
+- **Flow cytometry** can now be `limited_support`: the wild-type and knockout
+  histograms are clearly different peaks with a large overlap. Before this it
+  was only ever `supportive` or `not_supportive`.
+
+Re-read `oga_support` if you cache it. `oga_result_changed_at` dates each
+result that moved.
 
 ### 3.2.1 — 18 December 2026
 

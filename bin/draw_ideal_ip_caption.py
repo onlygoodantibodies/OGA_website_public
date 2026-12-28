@@ -3,8 +3,9 @@
 core/static/core/Ideal-IP.png is the drawn "ideal" immunoprecipitation shown
 at the top of every gene page's IP column (`core/views.py::_EXAMPLE_IMAGE`).
 Its caption read "Target protein captured in the IP"; an IP that only captures
-its target is Limited support, and the figure shows the unbound lane depleted,
-which is Supportive. So the caption names enrichment (owner, 13 Dec 2026).
+its target is Limited support, and the figure shows an IP band stronger than
+the starting material, which is Supportive. So the caption names enrichment,
+and what decides it (owner, 13 and 28 Dec 2026).
 This rewrites the caption band only and leaves the drawn lanes alone. Running
 it again draws the same picture.
 Run: python3 bin/draw_ideal_ip_caption.py
@@ -22,8 +23,8 @@ BLACK = (26, 21, 22)
 BAND = (414, 500)            # under the blot box, to the foot of the picture
 CENTRE = 252                 # the blot box's centre line (verticals at 187, 318)
 LINES = ("Target protein enriched:",
-         "strong in the IP lane,",
-         "depleted in the unbound lane")
+         "IP band at least as strong",
+         "as the starting material")
 
 im = Image.open(PATH).convert("RGBA")
 draw = ImageDraw.Draw(im)

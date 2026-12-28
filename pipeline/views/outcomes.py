@@ -237,6 +237,8 @@ def _payload(rows, summary, application, **extra):
         # Axes that are a caveat on a recommendation: drawn as buttons only on
         # a recommended card, a sentence otherwise — the save refuses the rest.
         "caveat_axes": sorted(outcome_svc.CAVEAT_AXES),
+        # Axes a blank on which is still to judge; empty for flow.
+        "gap_axes": outcome_svc.gap_axes(application),
         # Printed on the page beside the bands, because a band with no cut-off
         # under it is a verdict the reader cannot check.
         "thresholds": {"floor": str(outcome_svc.SELECTIVE_FLOOR),

@@ -4118,7 +4118,7 @@ class FlowCaveatAndWithdrawInARealBrowserTests(_RealBrowserHarness):
                                     timeout=20000)
         self.page.wait_for_selector(f"#out-card-{plain.pk}", state="attached")
         self.assertEqual(self.page.locator(
-            f'#out-card-{plain.pk} .axis-btns button').count(), 0)
+            f'#out-card-{plain.pk} button[data-axis="background"]').count(), 0)
         self.assertIn("caveat on a supportive result",
                       self.page.text_content(f"#out-card-{plain.pk}"))
 
@@ -4128,6 +4128,13 @@ class FlowCaveatAndWithdrawInARealBrowserTests(_RealBrowserHarness):
             f".textContent.includes('non-specific background')", timeout=10000)
         self.assertEqual(AntibodyOutcome.objects.using(DB).get(antibody=rec).background,
                          "yes")
+
+        # On the card that is not supportive, "detects" is what makes it
+        # Limited support (owner, 28 Dec 2026).
+        self.page.click(f'#out-card-{plain.pk} button[data-axis="detects"][data-value="yes"]')
+        self.page.wait_for_function(
+            f"document.querySelector('#out-card-{plain.pk} .public-line')"
+            f".textContent.includes('Limited support')", timeout=10000)
 
         self.assertNotIn("out-hidden",
                          self.page.get_attribute("#withdraw-bar", "class"))
