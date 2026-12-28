@@ -10,6 +10,7 @@ All queries use .using('pipeline_db') as required by the multi-database setup.
 import io
 import os
 
+from django.conf import settings
 from django.shortcuts import render, get_object_or_404, redirect
 from django.urls import reverse
 from django.utils import timezone
@@ -867,31 +868,18 @@ def master_dashboard(request):
 
 
 def pipeline_login(request):
-    """Pipeline-specific login with redirect to overview."""
-    from django.contrib.auth import authenticate, login
-    from pipeline.models import Member
-    from django.contrib.auth.models import User
+    """The old address of the pipeline's sign-in page; it checks no password.
 
+    It called ``authenticate()`` itself, so allauth's limit on wrong passwords
+    never saw an attempt made here, and it took the same passwords as every
+    other door. The site has one sign-in page, and this is a way to it.
+    """
+    hub = reverse('pipeline:hub')
     if request.user.is_authenticated:
-        try:
-            pipe_user = User.objects.using('pipeline_db').get(username=request.user.username)
-            Member.objects.using('pipeline_db').get(user_id=pipe_user.pk, is_active=True)
-            return redirect('pipeline:hub')
-        except (User.DoesNotExist, Member.DoesNotExist):
-            pass
+        return redirect(hub)
+    return redirect(f'{settings.LOGIN_URL}?next={hub}')
 
-    error = None
-    if request.method == 'POST':
-        username = request.POST.get('username')
-        password = request.POST.get('password')
-        user = authenticate(request, username=username, password=password)
-        if user is not None:
-            login(request, user)
-            return redirect('pipeline:hub')
-        else:
-            error = 'Invalid username or password.'
 
-    return render(request, 'pipeline/login.html', {'error': error})
 @require_http_methods(["GET", "POST"])
 def pipeline_logout(request):
     """Signing out is a POST. A GET asks the question instead of answering it.

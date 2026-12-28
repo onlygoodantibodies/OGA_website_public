@@ -620,6 +620,12 @@ CSRF_COOKIE_HTTPONLY = True
 SESSION_COOKIE_SECURE = True
 CSRF_COOKIE_SECURE = True
 
+# Tells a browser that has visited once to use HTTPS for the next 30 days
+# without being told, so its first request cannot be intercepted on plain HTTP.
+# A browser keeps this promise until it expires, whatever is deployed since.
+# Subdomains are left out: this speaks only for the hostnames Django answers.
+SECURE_HSTS_SECONDS = 30 * 24 * 60 * 60
+
 # Restrict Cookie Access to Your Website (Prevents Cross-Site Attacks)
 SESSION_COOKIE_SAMESITE = 'Lax'
 CSRF_COOKIE_SAMESITE = 'Strict'
@@ -660,6 +666,9 @@ SOCIALACCOUNT_PROVIDERS = {
     }
 }
 
+# Tells allauth who the visitor is behind Cloudflare and Render, which is what
+# its sign-in limits count. Without it every visitor shares one allowance.
+ACCOUNT_ADAPTER = 'academy.adapter.AccountAdapter'
 ACCOUNT_FORMS = {
     'signup': 'academy.forms.CustomSignupForm',
     # Labels the sign-in field with what to type in it. allauth calls it "Login"

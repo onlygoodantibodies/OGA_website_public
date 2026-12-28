@@ -74,6 +74,10 @@ RULES: list[tuple[str, str, str]] = [
     ("figures/snapshot/", DROP,
      "The paper figures' snapshot of the whole pipeline database: unpublished "
      "results, and lab members' names on records. Same class as access_csvs/."),
+    ("figures/assets/usage/", DROP,
+     "Usage records naming manufacturers and what each did on the API and the "
+     "portal, day by day. Stays DROP when the figure code ships: publish the "
+     "totals fig5_connector.py works out from it instead."),
     ("figures/", DROP,
      "The resource paper's figures, legends and build scripts, until the paper "
      "is out: an unpublished manuscript, and Figure 4 draws a manufacturer's "
@@ -270,6 +274,7 @@ RULES: list[tuple[str, str, str]] = [
     ("pipeline/services/tests/fixtures/*.xlsx", SHIP, "Test fixture workbooks."),
     ("mcp_servers/content/plan_schema.json", SHIP, "Content schema."),
     ("mcp_servers/content/quizzes.json", SHIP, "Academy quiz content."),
+    ("mcp_servers/requirements.txt", SHIP, "The connector's dependencies."),
     ("mcp_servers/mcp.example.json", SHIP, "Example client config, placeholders only."),
     ("mcp_servers/roles.sql", SHIP, "Role definitions; passwords are CHANGE_ME placeholders."),
     ("core/static/core/docs/*.docx", SHIP, "Public teaching material served by the site."),
@@ -402,6 +407,20 @@ DATA_SUFFIXES = (
 )
 
 
+#: Lists of packages somebody else will install. The site's own two are looked
+#: at because they are deployed; one that only a side script uses is not, and
+#: figures/requirements.txt sat on a pypdf with 104 published vulnerabilities
+#: (28 Dec 2026). Harmless while private, but a public copy asks strangers to
+#: install it. So each one needs an exact-path SHIP rule, and the manifest
+#: prints the audit to run before pushing.
+DEPENDENCY_LISTS = ("requirements*.txt", "package.json", "pyproject.toml")
+
+
+def is_dependency_list(path: str) -> bool:
+    name = path.rsplit("/", 1)[-1]
+    return any(fnmatch.fnmatch(name, pattern) for pattern in DEPENDENCY_LISTS)
+
+
 def classify(path: str):
     """Return (decision, reason, pattern, by_prefix) for the first match."""
     for pattern, decision, reason in RULES:
@@ -474,8 +493,10 @@ def main() -> int:
         decision, reason, _, by_prefix = classify(rel)
         if decision is None:
             unmatched.append(rel)
-        elif decision == SHIP and by_prefix and rel.endswith(DATA_SUFFIXES):
-            # A broad directory rule tried to ship a data file. Refuse.
+        elif decision == SHIP and by_prefix and (
+                rel.endswith(DATA_SUFFIXES) or is_dependency_list(rel)):
+            # A broad directory rule tried to ship a data file or a list of
+            # packages. Refuse.
             needs_exact.append(rel)
         elif decision == SHIP:
             ship.append(rel)
@@ -484,7 +505,7 @@ def main() -> int:
 
     # ---- The loud failure -------------------------------------------------
     if needs_exact:
-        print("EXPORT REFUSED: data files reached a broad SHIP rule.\n")
+        print("EXPORT REFUSED: data files or package lists reached a broad SHIP rule.\n")
         for rel in needs_exact:
             print(f"    {rel}")
         print(
@@ -492,7 +513,8 @@ def main() -> int:
             "Every leak in this repo's history was a data file that arrived\n"
             "inside a directory somebody had already decided was safe.\n"
             "Add an exact-path rule for each file above -- SHIP with a reason if\n"
-            "it is genuinely public, DROP if it is not."
+            "it is genuinely public, DROP if it is not. A package list ships only\n"
+            "once its versions have been checked for known vulnerabilities."
         )
         return 1
 
@@ -578,6 +600,12 @@ def main() -> int:
     print("-" * 66)
     for rel, kb in sorted(sizes.items(), key=lambda kv: -kv[1])[:10]:
         print(f"  {human(kb):>9}  {rel}")
+
+    print("\nPackage lists people will install: check each before pushing")
+    print("-" * 66)
+    for rel in filter(is_dependency_list, ship):
+        tool = "npm audit, in its folder" if rel.endswith(".json") else f"pip-audit -r {rel}"
+        print(f"  {rel:<34} {tool}")
 
     if args.manifest:
         Path(args.manifest).write_text("\n".join(ship) + "\n", encoding="utf-8")

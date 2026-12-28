@@ -15,6 +15,7 @@ Including another URLconf
     2. Add a URL to urlpatterns:  path('blog/', include('blog.urls'))
 """
 from django.contrib import admin
+from allauth.account.decorators import secure_admin_login
 from django.urls import path, include, re_path
 from core import views as core_views  #  Alias core views
 from academy import views as academy_views  #  Alias academy views
@@ -29,6 +30,12 @@ from django.contrib.sitemaps.views import sitemap
 from core.sitemaps import (StaticViewSitemap, GeneSitemap, GeneIhcSitemap,
                            FunderSitemap)
 from core.views import robots_txt, root_icon, ROOT_ICONS
+
+# Django's own admin sign-in has no limit on wrong passwords. This sends anyone
+# signed out to the site's sign-in page, which allauth limits, and refuses a
+# signed-in account that is not staff. No other view may check a password:
+# academy/tests_login_limits.py.
+admin.site.login = secure_admin_login(admin.site.login)
 
 sitemaps = {
     'static': StaticViewSitemap,

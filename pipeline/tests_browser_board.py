@@ -214,8 +214,8 @@ class _RealBrowserHarness(StaticLiveServerTestCase):
         Every test paid a page load, two fills, a form round trip and a
         `networkidle` wait to reach the same state — 37 times, in `setUp`, which
         is the shape that cost this repo sixteen of its seventeen test minutes
-        once already. `pipeline_login` calls plain `login(request, user)` and
-        puts nothing else in the session, so a forged one is the same session.
+        once already. Nothing in the pipeline reads what else signing in puts
+        in a session, so a forged one serves as well.
 
         `test_the_login_form_signs_you_in` still walks the real form. Without
         it this shortcut would silently retire the only browser coverage the
@@ -329,7 +329,7 @@ class BoardInARealBrowserTests(_RealBrowserHarness):
         the shortcut is invisible until somebody breaks the form.
         """
         page = self._new_visitor()
-        page.fill("input[name=username]", "vera")
+        page.fill("input[name=login]", "vera")
         page.fill("input[name=password]", "pw")
         page.click("button[type=submit], input[type=submit]")
         # `nav a`, not a bare `[href*='/pipeline/']`: the stylesheet is served
@@ -337,15 +337,15 @@ class BoardInARealBrowserTests(_RealBrowserHarness):
         # head — which is never visible, so the wait sat there for 30s and
         # reported a timeout about the login form.
         page.wait_for_selector("#task-hub, nav a[href*='/pipeline/']")
-        self.assertNotIn("/pipeline/login/", page.url,
+        self.assertNotIn("/login/", page.url,
                          "a correct password left us on the login page")
 
         # And a wrong one is refused in words, on the page.
         page = self._new_visitor()
-        page.fill("input[name=username]", "vera")
+        page.fill("input[name=login]", "vera")
         page.fill("input[name=password]", "not-the-password")
         page.click("button[type=submit], input[type=submit]")
-        page.wait_for_selector("text=Invalid username or password")
+        page.wait_for_selector("text=password you specified are not correct")
 
     def _new_visitor(self):
         """The login page in a browser context of its own — never `clear_cookies`.
