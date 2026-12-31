@@ -85,3 +85,19 @@ class TheReadingGuideOnThePageTests(SimpleTestCase):
         self.assertNotContains(response, 'id="ait-guide-text"')
         self.assertNotContains(response, 'id="ait-guide-copy"')
         self.assertContains(response, 'reading guide is not available')
+
+
+class BothConnectorAddressesTests(SimpleTestCase):
+    """The connector answers at two addresses and only one needs a sign-in. The
+    page printed that one alone until 30 Dec 2026."""
+
+    def test_the_page_gives_the_address_with_and_without_a_sign_in(self):
+        response = self.client.get(reverse('connect_your_ai'))
+        self.assertContains(response, 'https://oga-mcp.onrender.com/readonly/mcp')
+        self.assertContains(response, 'https://oga-mcp.onrender.com/open/mcp')
+
+    def test_the_example_links_to_the_gene_page_as_the_gene_is_spelled(self):
+        """The gene page matches case exactly, so `/antibodies/C9ORF72/` was a
+        404 from this page until 30 Dec 2026."""
+        response = self.client.get(reverse('connect_your_ai'))
+        self.assertContains(response, 'href="/antibodies/C9orf72/"')

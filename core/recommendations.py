@@ -866,12 +866,9 @@ OTHER_BANDS_MODEL_NOTE = (
     "'Other bands present, interpret data with care'): a distinct band is "
     "lost in the knockout and other clear bands stay. It is a result of its "
     "own, neither supportive nor not supportive — never report it as either. "
-    "The antibody detects its target, which is enough to confirm a knockout, "
-    "and it detects other proteins too, so its use needs care: check the band "
-    "is the right one, use a knockout or knockdown control, and allow for the "
-    "other proteins when quantifying. A western blot is never "
-    "`limited_support`. Examples: "
-    "https://onlygoodantibodies.co.uk/western-blot-results/")
+    "The antibody detects its target and also detects other proteins, so it "
+    "matters which band was read. The result may still be usable. A western "
+    "blot is never `limited_support`.")
 
 #: Where the three western blot results are explained, with example blots.
 WB_RESULTS_URL = '/western-blot-results/'

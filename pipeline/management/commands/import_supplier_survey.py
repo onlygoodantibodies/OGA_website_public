@@ -1,7 +1,13 @@
 """Apply a supplier page survey: discontinued flags, never-released flags and product links.
 
-Two files so far, same shape. The default is the newest:
+Same shape each time. The 6 Dec file is the default; name any other:
 
+  ``antibody_site_updates_2026_12_29.csv``  the 28-29 Dec weekly check (7 rows:
+      three withdrawals, three links, and 2664, whose withdrawal rests on a
+      catalogue-search miss and is meant to be held back while its dead link is
+      cleared). Kept out of the public copy, since it names queued figures.
+      Applied 29 Dec from a session through live admin and the antibodies
+      board; loading it now answers "already" for all but 2664's held flag.
   ``antibody_site_updates_2026_12_06.csv``  the 6 Dec recheck (43 rows). It
       added ``set_never_released`` and ``evidence_type`` to the file as
       delivered: the delivered file marked IPI's eight never-released clones

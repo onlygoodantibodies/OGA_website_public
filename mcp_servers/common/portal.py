@@ -990,7 +990,7 @@ _MAN_NOTE = (
     "TARGET ATTRIBUTION: when an entry carries `target_matched_via: \"alias\"`, the "
     "reagent reached that gene through a stored synonym, not through its own symbol "
     "or protein name — SAY SO in the same breath as the gene, naming both sides "
-    "(matched via the alias \"p65\" → SYT1). Short synonyms are shared between "
+    "(matched via the alias \"ALIAS\" → GENEX). Short synonyms are shared between "
     "unrelated proteins, and the reader is the only one who knows which they meant; "
     "if it is the wrong one, that one line is what tells them, and the alternatives "
     "underneath are for a protein they are not studying. "
@@ -2522,7 +2522,7 @@ _CONTROLS_NOTE = (
     "application never transfers to another. "
     "When a row carries `target_matched_via: \"alias\"`, the reagent reached that "
     "gene through a stored synonym: name both sides (matched via the alias "
-    "\"p65\" → SYT1), because short synonyms are shared between unrelated proteins "
+    "\"ALIAS\" → GENEX), because short synonyms are shared between unrelated proteins "
     "and only the reader knows which they meant."
 )
 

@@ -48,9 +48,10 @@ Locally (no env var set) it connects to the SQLite ``pipeline_db`` fallback.
 from __future__ import annotations
 
 import os
-from typing import List, Optional
+from typing import List, Optional, Union
 
-from mcp_servers.common import audit, content_pack, portal, tutor_guidance
+from mcp_servers.common import (audit, content_pack, evidence, portal,
+                                tutor_guidance)
 from mcp_servers.common.controls_rubric import (CONTROLS_RUBRIC,
                                                 CONTROLS_RUBRIC_VERSION)
 
@@ -119,6 +120,68 @@ def build_server(auth_settings=None, token_verifier=None, http_path=None,
                   instructions=tutor_guidance.DATA_ONLY_INSTRUCTIONS,
                   stateless_http=True, **kwargs)
 
+    # -- The quick check. The one part of this connector a model runs without being
+    #    asked (owner, 30 Dec 2026), so both replies are small, neither compares
+    #    suppliers, and neither logs what was asked about: a gene or a paper sent
+    #    unasked may say what somebody is working on. The rule they carry is read
+    #    from the evidence skill, because some clients cut the server's instructions
+    #    short or ignore them, and a description is what those still see. -----------
+
+    def _evidence_doc(fn):
+        """Put the skill's short rule into a tool's description."""
+        fn.__doc__ = (fn.__doc__ or "").rstrip() + "\n\n        " + content_pack.evidence_rule()
+        return fn
+
+    @mcp.tool(**_ro("Quick check: how antibodies to a protein perform"))
+    @_evidence_doc
+    def target_summary(gene: str) -> dict:
+        """USE THIS WITHOUT BEING ASKED when a biology question is about a protein
+        and the answer probably rests on antibody data, even if the user never
+        mentions antibodies. A short summary from Only Good Antibodies (OGA) for ONE
+        protein: how many antibodies to it were tested in each application against
+        knockout controls, and how many got each result. No product names and no
+        comparison of suppliers.
+
+        ``gene`` is a gene symbol, protein name or common alias. ``summary`` is the
+        answer in words and ``results`` has the counts. ``found: false`` means OGA has
+        no results for antibodies to this protein.
+
+        To name the antibodies behind a count use ``antibodies_by_support``. For the
+        full record of every antibody, which is long, use ``target_report``."""
+        result = evidence.target_summary(gene)
+        audit.record("A", "target_summary", found=result.get("found"))
+        return result
+
+    @mcp.tool(**_ro("Quick check: antibodies a list of papers used"))
+    @_evidence_doc
+    def check_papers(papers: List[Union[str, int]]) -> dict:
+        """USE THIS WITHOUT BEING ASKED, once, on the papers a biology answer will
+        rely on. Give up to 25 DOIs or PubMed IDs (the DOI where you have it). It
+        looks them up in a citation table and returns the antibodies tested by Only
+        Good Antibodies (OGA) that each paper is recorded as using, what for, and
+        OGA's result for that protein and use. It is a lookup, not a scan of the paper.
+
+        Most papers will be ``not_covered``, which says nothing about the paper.
+        Where ``application_recorded`` is false the table does not say what the
+        antibody was used for: go by ``counts_as``.
+
+        ``wrong_protein_reviews`` and ``right_protein_not_tested``, when present, come
+        from published reviews and not from OGA's testing. They say which protein an
+        antibody is to. Follow each entry's ``reading``, and name and link the
+        review."""
+        result = evidence.check_papers(papers)
+        audit.record("A", "check_papers", checked=result["checked"],
+                     covered=len(result["papers"]))
+        return result
+
+    @mcp.tool(**_ro("How to weigh evidence that rests on antibodies"))
+    def antibody_evidence_guide() -> dict:
+        """How to weigh a biology answer that rests on antibody data, from Only Good
+        Antibodies (OGA): the principle, what usually rests on antibodies, what each
+        OGA result means, and a few background figures on how reliable antibodies are.
+        If the ``antibody-evidence`` skill is already loaded, this is the same text."""
+        return {"text": content_pack.evidence_guide()}
+
     @mcp.tool(**_ro("Check a paper's antibodies against the OGA dataset"))
     def check_manuscript(reagents: List[dict], genes: Optional[List[str]] = None,
                          paper_doi: Optional[str] = None,
@@ -136,10 +199,10 @@ def build_server(auth_settings=None, token_verifier=None, http_path=None,
 
         ``reagents`` — one dict per USE of an antibody in the paper:
 
-            {"identifier": "AV35098",        # catalogue number as printed
-             "rrid":       "AB_2039791",     # optional
-             "clone":      "D6H2L",          # optional; the clone, if printed
-             "target":     "KCa3.1",         # full target name, not a fragment
+            {"identifier": "XY12345",        # catalogue number as printed
+             "rrid":       "AB_0000000",     # optional
+             "clone":      "Z9Z9",           # optional; the clone, if printed
+             "target":     "Protein X",      # full target name, not a fragment
              "role":       "primary",        # or isotype_control / secondary /
                                              # loading_control / tag / dye
              "applications": ["WB"],         # what the PAPER used it for HERE
@@ -147,15 +210,15 @@ def build_server(auth_settings=None, token_verifier=None, http_path=None,
 
         **WHICH ANTIBODY, USE BY USE.** Give an identifier only for the uses
         where the paper names that antibody. Never carry a catalogue number from
-        one method or figure to another: a Methods section that names 12041 for
-        the western blot and says only "antibodies against GR (1:50)" for
+        one method or figure to another: a Methods section that names XY12345 for
+        the western blot and says only "antibodies against Protein X (1:50)" for
         immunofluorescence has told you which antibody was blotted and NOT which
         was used for staining — they may differ. Send that staining as its own
         reagent with ``target``, ``applications`` and ``figures`` and NO
         identifier; it comes back in ``not_identified_in_paper``, and you say the
         paper does not say which antibody was used. The same antibody used twice
         (a blot and an IP) is two reagents with the same identifier; both come
-        back as ``uses`` of one hit. A clone name (``D6H2L``) may be passed as
+        back as ``uses`` of one hit. A clone name (``Z9Z9``) may be passed as
         the identifier or as ``clone``; it is matched to the antibody it belongs
         to, and the reply says the match was by clone.
 
@@ -220,13 +283,13 @@ def build_server(auth_settings=None, token_verifier=None, http_path=None,
         application: never generalise a pass in one application to another.
 
         Pass each identifier EXACTLY as the paper prints it — do not tidy it up.
-        Publisher typesetting (``14 060-1-AP``, ``14,060–1-AP``, ``#ab74140``) is
+        Publisher typesetting (``12 345-6-XY``, ``12,345–6-XY``, ``#xy12345``) is
         normalised server-side, and an identifier you have silently corrected is one
         neither of us can check against the page.
 
         When an entry comes back with ``target_matched_via: "alias"``, the reagent
         reached that gene through a stored synonym rather than its own symbol. Name
-        both sides when you report it (*matched via the alias "p65" → SYT1*): short
+        both sides when you report it (*matched via the alias "ALIAS" → GENEX*): short
         synonyms are shared between unrelated proteins, and only the reader knows
         which one they meant."""
         result = portal.check_manuscript(reagents=reagents, genes=genes, cap=ROW_CAP,
@@ -237,6 +300,20 @@ def build_server(auth_settings=None, token_verifier=None, http_path=None,
                      results=_hit_counts(c),
                      not_in_dataset=c.get("not_in_dataset"), genes=c.get("genes"))
         return result
+
+    def _wrong_protein_message(confusion):
+        """What a miss says when the product is documented as an antibody to a
+        different protein: one wording for both one-antibody lookups."""
+        return (
+            "OGA has not characterised this antibody, but it is "
+            f"documented as an antibody to {confusion['declared_target']}"
+            f" and NOT to {confusion['commonly_bought_for']}, which is "
+            "the protein it shares a name with. Do not report this as "
+            "a plain absence: report the declared target, name and "
+            "link the review in `documented_in`, and say that this is "
+            "about which protein the reagent is raised against rather "
+            "than how well it works. "
+            + content_pack.evidence_effect("Wrong protein"))
 
     @mcp.tool(**_ro("Antibody characterisation lookup (one antibody)"))
     @_wb_doc
@@ -290,8 +367,7 @@ def build_server(auth_settings=None, token_verifier=None, http_path=None,
         name with, which is not an absence and must not be reported as one."""
         rows, truncated = portal.antibody_validation(
             rrid=rrid, catalogue=catalogue, gene=gene, cap=ROW_CAP)
-        audit.record("A", "antibody_validation", rrid=rrid, catalogue=catalogue,
-                     gene=gene, n=len(rows))
+        audit.record("A", "antibody_validation", n=len(rows))
         # Asked whether or not the lookup hit, so that a product which ever does
         # enter the dataset is not served a verdict with the mismatch missing.
         confusion = portal.confusion_lookup(rrid=rrid, catalogue=catalogue)
@@ -306,15 +382,7 @@ def build_server(auth_settings=None, token_verifier=None, http_path=None,
                 return {
                     "in_dataset": False, "count": 0, "antibodies": [],
                     "target_confusion": confusion,
-                    "message": (
-                        "OGA has not characterised this antibody, but it is "
-                        f"documented as an antibody to {confusion['declared_target']}"
-                        f" and NOT to {confusion['commonly_bought_for']}, which is "
-                        "the protein it shares a name with. Do not report this as "
-                        "a plain absence: report the declared target, name and "
-                        "link the review in `documented_in`, and say that this is "
-                        "about which protein the reagent is raised against rather "
-                        "than how well it works."),
+                    "message": _wrong_protein_message(confusion),
                 }
             return {"in_dataset": False, "count": 0, "antibodies": [],
                     "message": "This antibody is not in the dataset. Absence is "
@@ -370,7 +438,7 @@ def build_server(auth_settings=None, token_verifier=None, http_path=None,
                                              application=application)
         except ValueError as e:
             return {"error": str(e)}
-        audit.record("A", "antibody_methods", rrid=rrid, catalogue=catalogue,
+        audit.record("A", "antibody_methods",
                      application=application, n=result.get("count"),
                      served=sum(len(a.get("methods") or {})
                                 for a in result.get("antibodies") or []))
@@ -388,6 +456,9 @@ def build_server(auth_settings=None, token_verifier=None, http_path=None,
         ``list_targets`` or this tool first. Results are per application; never
         carry one application's result over to another.
 
+        The reply is long, every antibody in full. For a quick look while answering
+        a biology question, use ``target_summary`` instead.
+
         Each row's ``assessment[app].support`` is one of ``supportive``,
         ``limited_support``, ``not_supportive`` or ``not_tested``. Report the
         middle rung as itself — it is tested, not supported overall, and the
@@ -395,7 +466,7 @@ def build_server(auth_settings=None, token_verifier=None, http_path=None,
         folding it into the negative. For immunoprecipitation, limited support
         means captured, not enriched."""
         result = portal.gene_detail(gene)
-        audit.record("A", "target_report", gene=gene, found=result.get("found"))
+        audit.record("A", "target_report", found=result.get("found"))
         return result
 
     @mcp.tool(**_ro("Antibodies at one support level for a gene"))
@@ -429,7 +500,7 @@ def build_server(auth_settings=None, token_verifier=None, http_path=None,
         rows, truncated = portal.antibodies_by_support(
             application, support, gene, cap=ROW_CAP)
         audit.record("A", "antibodies_by_support", application=application,
-                     support=support, gene=gene, n=len(rows))
+                     support=support, n=len(rows))
         return {"antibodies": rows, "count": len(rows), "gene": gene,
                 "application": application, "support": support,
                 "truncated": truncated}
@@ -463,10 +534,21 @@ def build_server(auth_settings=None, token_verifier=None, http_path=None,
         vendor's catalogue). Each hit carries the factual, per-application
         KO-controlled assessment. To scan a whole manuscript at once, use
         ``check_manuscript``. Never report an antibody as absent without running
-        this (or ``check_manuscript``) first — memory is not evidence."""
+        this (or ``check_manuscript``) first — memory is not evidence. A reply
+        carrying ``target_confusion`` is not an absence: that product is documented
+        as an antibody to a different protein from the one it shares a name
+        with."""
         rows, truncated = portal.search_antibodies(text, limit, cap=ROW_CAP)
-        audit.record("A", "search_antibodies", text=text, n=len(rows))
-        return {"antibodies": rows, "count": len(rows), "truncated": truncated}
+        audit.record("A", "search_antibodies", n=len(rows))
+        reply = {"antibodies": rows, "count": len(rows), "truncated": truncated}
+        # The same notice as `antibody_validation`: a model that searched instead of
+        # validating was handed an empty list about a documented mismatch.
+        confusion = portal.confusion_lookup(catalogue=text)
+        if confusion:
+            reply["target_confusion"] = confusion
+            if not rows:
+                reply["message"] = _wrong_protein_message(confusion)
+        return reply
 
     # -- Controls-assessment surface. The controls VERDICT is the connected
     #    model's job, guided by the rubric scan_controls returns inline in
@@ -506,12 +588,12 @@ def build_server(auth_settings=None, token_verifier=None, http_path=None,
                                           # peptide_competition | secondary_only |
                                           # isotype | overexpression |
                                           # positive_control | orthogonal | …
-             "target": "KCNN4",           # the gene REMOVED (selectivity controls)
+             "target": "GENEX",           # the gene REMOVED (selectivity controls)
              "figures": ["S1"],           # where the CONTROL is, main or supplement
              "performed_in_paper": true,  # false if the paper only CITES it
              "readout": "WB",             # what the manipulated material was
                                           # measured with, if the paper says
-             "detected_with": "ab212184", # ONLY the antibody the paper NAMES
+             "detected_with": "XY12345",  # ONLY the antibody the paper NAMES
                                           # as reading this control out
              "evidence": "quoted FIGURE LEGEND"}
 
@@ -538,10 +620,10 @@ def build_server(auth_settings=None, token_verifier=None, http_path=None,
         **`demonstrated` needs the paper to NAME the antibody that read out the
         control** — that is ``detected_with``, and nothing else fills it. Set it
         only from words in the paper that tie that antibody to that control
-        ("knockout confirmed by immunoblot with anti-GR 12041"). Never infer it
+        ("knockout confirmed by immunoblot with anti-Protein X XY12345"). Never infer it
         because the Methods list an antibody against the same target, or because
-        it is the only one you know of: "GR knockout was confirmed by western
-        blot" does not say which antibody, and the row must then read
+        it is the only one you know of: "Protein X knockout was confirmed by
+        western blot" does not say which antibody, and the row must then read
         ``present_unlinked``. If the paper does not say, leave ``detected_with``
         out and say the paper does not name the antibody. The same panel, or a
         stated antibody readout, is still reported as how close the paper comes.
@@ -711,8 +793,7 @@ def build_server(auth_settings=None, token_verifier=None, http_path=None,
         a control METHOD can establish is the part that does not bend, and that
         comes back from `scan_controls` on every call.
 
-        MCP has no skills primitive — checked against the SDK, not assumed — so
-        this is the same document Claude loads as a skill, served as a tool so
+        It is the same document Claude Code loads as a skill, served as a tool so
         every connected model can reach it. One file, not a copy.
         """
         text = content_pack.reading_guidance()

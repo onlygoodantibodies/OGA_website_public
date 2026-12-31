@@ -16,11 +16,12 @@
     fieldset.feature { border-color: #bcd6ea; background: #f7fbfe; }
     legend { font-weight: 650; padding: 0 6px; font-size: 13px; }
     .row { display: flex; gap: 11px; align-items: flex-start; margin-bottom: 14px; }
+    [hidden] { display: none !important; }
     .row:last-child { margin-bottom: 0; }
     .row input { margin-top: 3px; flex: 0 0 auto; }
-    .row label { flex: 1; }
-    .row label b { display: block; font-weight: 600; }
-    .row label span { color: #5d6b7a; font-size: 12.5px; }
+    .row label, .row .text { flex: 1; }
+    .row label > b, .row .text > b { display: block; font-weight: 600; }
+    .row label > span, .row .text > span { display: block; color: #5d6b7a; font-size: 12.5px; }
     .row label code { background: #eef2f6; border-radius: 3px; padding: 0 4px; font-size: .92em; }
     button {
       font: inherit; font-weight: 600; padding: 8px 15px; border-radius: 7px;
@@ -33,7 +34,7 @@
     a { color: #12639e; }
     @media (prefers-color-scheme: dark) {
       body { background: #1b2027; color: #e7edf3; }
-      .sub, .row label span, .stamp { color: #9fadbb; }
+      .sub, .row label > span, .row .text > span, .stamp { color: #9fadbb; }
       fieldset { border-color: #333d48; }
       fieldset.feature { border-color: #2d4a63; background: #1e242c; }
       button.secondary { color: #6fb6ec; border-color: #6fb6ec; }
@@ -54,7 +55,7 @@
   <fieldset class="feature">
     <legend>Where it runs</legend>
     <div class="row">
-      <input type="checkbox" id="allSites">
+      <input type="checkbox" id="allSites" disabled>
       <label for="allSites"><b>Run on any site</b><span>Recommended. Without it,
         the extension only runs on a fixed list of publisher domains — so papers
         read through an <b>institutional proxy</b> (those rewrite the address, so
@@ -66,8 +67,16 @@
         carries no data cost.</span></label>
     </div>
     <div class="row">
-      <input type="checkbox" id="vendorSites">
-      <label for="vendorSites"><b>Also run on supplier catalogue pages</b><span>Shows the same results while you are choosing what to buy. Off by default — grant the extra site access when you turn it on.</span></label>
+      <input type="checkbox" id="vendorSites" disabled>
+      <label for="vendorSites"><b>Also run on supplier catalogue pages</b><span>Shows the same results while you are choosing what to buy. Off by default — your browser will ask
+        you to allow the extra sites when you save.</span>
+        <span id="vendorIncluded" hidden>Included in <b>Run on any site</b>.</span></label>
+    </div>
+    <div class="row" id="journals" hidden>
+      <div class="text"><b>Some journal sites are waiting for your permission</b><span>An
+        update added journals to our list, and your browser does not allow new
+        sites until you say so. Until then nothing on them is marked.</span>
+        <button type="button" id="allowJournals" class="secondary">Allow the journal sites</button></div>
     </div>
   </fieldset>
 

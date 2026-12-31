@@ -91,9 +91,9 @@ TOOLS = (
          url='extension', action='Get the browser extension', icon='🔎',
          status='Early release'),
     Tool('connector', TOOL, 'OGA AI Connector',
-         'Connects the OGA database to your own AI assistant, so it can report '
-         'how the antibodies in a paper performed and which specificity '
-         'controls the paper shows.',
+         'Connects the OGA database to your own AI assistant, so it can check '
+         'how antibodies performed when it answers a biology question or reads '
+         'a paper, and report which specificity controls a paper shows.',
          'Readers, reviewers, editors and funding panels',
          url='connect_your_ai', action='Connect your AI', icon='🤖',
          status='Early release'),

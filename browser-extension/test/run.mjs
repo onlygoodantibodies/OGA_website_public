@@ -12,8 +12,9 @@
  *            are opt-in rather than a broken `npm test` on a fresh checkout.
  *            CHROMIUM_PATH being set is taken as opting in.
  *
- * Chromium only. Playwright can load extensions in Chromium and nowhere else,
- * so Firefox has no automated coverage — see README.md.
+ *   --firefox  the same extension in a real Firefox, through test/lib/firefox.mjs
+ *            (Playwright can load an extension in Chromium and nowhere else).
+ *            FIREFOX_PATH chooses the build, and setting it opts in.
  */
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -24,6 +25,8 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 
 const wantBrowser = process.argv.includes("--browser") || Boolean(process.env.CHROMIUM_PATH);
 
+const wantFirefox = process.argv.includes("--firefox") || Boolean(process.env.FIREFOX_PATH);
+
 const ALWAYS = ["matcher.test.mjs", "paper.test.mjs", "pages.test.mjs", "card.test.mjs",
                 "confusions.test.mjs", "popup.test.mjs",
                 "vocabulary.test.mjs"];
@@ -31,7 +34,7 @@ const BROWSER = ["e2e.mjs", "tabs.mjs", "focus.mjs", "modal.mjs", "settings.mjs"
 
 // xvfb-run, when there is no display. Chrome will not load an extension
 // headlessly, so the browser suites need aframebuffer one way or another.
-const needsXvfb = wantBrowser && !process.env.DISPLAY && hasBinary("xvfb-run");
+const needsXvfb = (wantBrowser || wantFirefox) && !process.env.DISPLAY && hasBinary("xvfb-run");
 
 function hasBinary(name) {
   return spawnSync("which", [name], { encoding: "utf8" }).status === 0;
@@ -59,6 +62,9 @@ if (wantBrowser) {
 } else {
   console.log(`\n[skipped] ${BROWSER.length} browser suites — rerun with --browser or set CHROMIUM_PATH.`);
 }
+
+if (wantFirefox) results.push(run("firefox.mjs", true));
+else console.log("[skipped] the Firefox suite — rerun with --firefox or set FIREFOX_PATH.");
 
 const failed = results.filter((r) => r.status);
 const skipped = results.filter((r) => r.skipped);

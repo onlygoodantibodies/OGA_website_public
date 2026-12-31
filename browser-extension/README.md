@@ -286,20 +286,28 @@ so it runs on every commit and gates CI on every push.
   README for what each fixture reproduces and why they are reconstructions of
   house style rather than saved pages.
 
-**Browser tier** (`e2e`, `focus`, `modal`, `settings`, `vendor`) loads the real
+**Browser tier** (`e2e`, `focus`, `modal`, `settings`, `vendor`, `tabs`, `late_identity`) loads the real
 unpacked extension into Chromium. Opt in with `--browser` or by setting
 `CHROMIUM_PATH`; `run.mjs` reaches for `xvfb-run` itself when `DISPLAY` is
 unset, because Chrome will not load an unpacked extension headlessly. These
 catch the class the fast tier cannot see — the page renders and the script
 never wires up.
 
-CI is `.github/workflows/browser-extension.yml`: both tiers plus the Mozilla
+CI is `.github/workflows/browser-extension.yml`: all three tiers plus the Mozilla
 linter, scoped by path so a change to the Django site does not run them.
 
-**Chromium only.** Playwright can load extensions in Chromium and nowhere else,
-so Firefox has no automated coverage at all. Firefox support is currently
-*inferred* from the manifest (`background.scripts` + a gecko id) and has never
-been run. `web-ext run` is the tool for that when someone has a Firefox to hand.
+**Firefox tier** (`firefox`) is the same extension in a real Firefox. Playwright
+can load an extension in Chromium and nowhere else, so `test/lib/firefox.mjs`
+speaks Marionette, the remote control built into Firefox, and needs nothing
+installed but Firefox. It serves its own pages under the real hostnames
+(`www.abcam.com`), answers Firefox's own permission prompt by pressing its
+buttons, and starts two of its three scenarios from an old signed build, because
+an update is how most copies arrive. CI runs it on the oldest version the
+manifest admits and on a pinned current one.
+
+```bash
+FIREFOX_PATH=/path/to/firefox npm run test:firefox
+```
 
 `package.json` is a dev harness and is excluded from the packaged zip
 (`core/extension_index.py::build_zip_bytes`), along with `test/` and
@@ -321,20 +329,9 @@ What genuinely differs, and needs a look in each:
 | Area | Why it differs |
 | --- | --- |
 | Background lifecycle | Chrome runs a service worker, Firefox an event page. Different termination and restart behaviour, so the daily index refresh is the thing most likely to behave differently. Highest risk. |
-| Vendor-sites toggle | Optional host permissions have different UI and grant semantics; `chrome.scripting.registerContentScripts` has had behavioural differences. |
-| Card rendering | Shadow DOM, `box-decoration-break` on wrapped highlights, `all: unset` on `<mark>`. |
-| Staying installed | A Firefox temporary add-on unloads when the browser closes, so anything spanning a restart is awkward to test there. |
-
-A short per-browser smoke pass covers the table: load it, open the test paper,
-confirm highlights appear and are the right colours, hover one and check the
-card renders with its four application chips and image, open the options page,
-toggle supplier sites and confirm the permission prompt appears and is accepted.
-
-Note the asymmetry when deciding where to spend time: Chromium has 78 unit
-tests, 55 page-level checks and 32 end-to-end checks run against it, and
-Firefox has none. Chrome is also where most users are and where store review is
-strictest, so it should stay the primary target — but Firefox is currently the
-*less* verified of the two.
+| Site access | Firefox resolves registered script paths against the calling page, withholds sites an update adds, and lets a reader revoke any site. Chrome answers `permissions.contains` "no" for a host only a content script names. |
+| Card rendering | A publisher's security policy applies to parsed-in styles in Firefox. Shadow DOM, `box-decoration-break` on wrapped highlights, `all: unset` on `<mark>`. |
+| Staying installed | A Firefox temporary add-on unloads when the browser closes, so nothing here tests a restart. |
 
 The e2e test loads the extension into Chromium, opens a methods section, and
 asserts on the colours a reader sees, the hover card contents, and stability

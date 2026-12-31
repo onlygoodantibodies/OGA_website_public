@@ -282,7 +282,17 @@
     // The card must sit above publisher chrome but must not affect layout.
     host.style.cssText = "position:absolute;top:0;left:0;width:0;height:0;z-index:2147483647;";
     shadow = host.attachShadow({ mode: "open" });
-    shadow.innerHTML = `<style>${CARD_CSS}</style><div class="card" part="card"></div>`;
+    // An ELEMENT with its text set, never `<style>` inside innerHTML. Firefox
+    // applies the publisher's content security policy to parsed-in styles, so
+    // on a site that bans inline CSS the card arrived with no styling at all:
+    // unboxed text run into the page. A style element the extension builds
+    // itself is exempt there, and is the same thing in Chrome.
+    const css = document.createElement("style");
+    css.textContent = CARD_CSS;
+    const box = document.createElement("div");
+    box.className = "card";
+    box.setAttribute("part", "card");
+    shadow.append(css, box);
     document.documentElement.appendChild(host);
 
     const card = shadow.querySelector(".card");

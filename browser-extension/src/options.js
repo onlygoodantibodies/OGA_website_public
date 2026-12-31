@@ -1,165 +1,136 @@
 "use strict";
 
-const FIELDS = ["enabled", "showBlue", "showGrey", "patterns", "allSites", "vendorSites"];
+const PREFERENCES = ["enabled", "showBlue", "showGrey", "patterns"];
 
 /**
- * Supplier catalogue pages. Kept behind an explicit opt-in: showing a verdict
- * on a vendor's own product page is useful at the point of purchase, but it is
- * a deliberate choice the reader makes rather than something we switch on for
- * them at install time.
+ * Where it runs: opt-in, and each box shows what the BROWSER has granted rather
+ * than anything saved here (background.js::applySiteAccess).
  *
- * Read from the manifest so the list exists in exactly one place — what we ask
- * for can never drift from what we declare. The all-sites pattern lives in the
- * same manifest key but is a separate, separately-granted setting, so it is
- * filtered out here: ticking "supplier sites" must never request everything.
+ * Read from the manifest so the supplier list exists in exactly one place. The
+ * all-sites pattern lives in the same manifest key but is separately granted,
+ * so it is filtered out: ticking "supplier sites" must never request everything.
  */
-const ALL_SITES = ["*://*/*"];
-const VENDOR_HOSTS = (chrome.runtime.getManifest().optional_host_permissions || [])
-  .filter((h) => !ALL_SITES.includes(h));
+const ALL_SITES = "*://*/*";
+const MANIFEST = chrome.runtime.getManifest();
+const ACCESS = {
+  allSites: [ALL_SITES],
+  vendorSites: (MANIFEST.optional_host_permissions || []).filter((h) => h !== ALL_SITES),
+};
 
-const VENDOR_SCRIPT_ID = "oga-vendor-sites";
-const ALL_SITES_SCRIPT_ID = "oga-all-sites";
+const box = (id) => document.getElementById(id);
 
+let statusTimer = null;
 function setStatus(msg, ms = 2200) {
-  const el = document.getElementById("status");
-  el.textContent = msg;
-  if (ms) setTimeout(() => { el.textContent = ""; }, ms);
+  clearTimeout(statusTimer);
+  box("status").textContent = msg;
+  if (ms) statusTimer = setTimeout(() => { box("status").textContent = ""; }, ms);
 }
 
-/**
- * Call a browser API without caring whether it answers with a promise or a
- * callback, and without ever throwing.
- *
- * Chrome and Firefox do not agree on which of the two `chrome.*` uses for which
- * API, and a mismatch here is invisible: the call rejects, the click handler
- * unwinds, and the settings write that came after it never happens. The Save
- * button appears to do nothing at all. Never let a permissions or scripting
- * call decide whether a preference is remembered.
- */
-function call(fn, arg) {
-  return new Promise((resolve) => {
-    let settled = false;
-    const ok = (value) => { if (!settled) { settled = true; resolve({ ok: true, value }); } };
-    const bad = (error) => { if (!settled) { settled = true; resolve({ ok: false, error }); } };
-    // Some paths answer neither way; a stuck settings page is worse than a
-    // reported failure.
-    setTimeout(() => bad(new Error("timed out")), 5000);
-    try {
-      const out = fn(arg, ok);
-      if (out && typeof out.then === "function") out.then(ok, bad);
-    } catch (error) {
-      bad(error);
-    }
-  });
+/** Supplier pages are part of "any site", so that box follows the first one
+ *  while it is on, rather than offering a choice that changes nothing. */
+let vendorOwn = false;
+function lockVendor() {
+  const all = box("allSites").checked;
+  box("vendorSites").disabled = all;
+  box("vendorSites").checked = all || vendorOwn;
+  box("vendorIncluded").hidden = !all;
 }
 
-/**
- * Everything, on request. Institutional proxies rewrite the hostname of every
- * journal — nature.com becomes nature-com.ezproxy.<institution> — so no list of
- * publisher domains can reach them. This is the only way to cover that, which
- * is why it exists; it stays opt-in and off by default.
- */
-async function registerScript(id, matches) {
-  const existing = await call((a, cb) => chrome.scripting.getRegisteredContentScripts(a, cb), { ids: [id] });
-  if (existing.ok && existing.value && existing.value.length) return { ok: true };
-
-  const res = await call((a, cb) => chrome.scripting.registerContentScripts(a, cb), [{
-    id,
-    matches,
-    js: ["src/matcher.js", "src/card.js", "src/content.js"],
-    css: ["src/content.css"],
-    runAt: "document_idle",
-  }]);
-  if (!res.ok) return res;
-
-  // Ask the browser what it actually holds rather than trusting the call to
-  // have done what it said. This is the one setting whose effect is invisible
-  // until you happen to visit a supplier page, so "it registered" has to mean
-  // the browser agrees, not that no error was thrown.
-  const confirm = await call((a, cb) => chrome.scripting.getRegisteredContentScripts(a, cb), { ids: [id] });
-  if (confirm.ok && confirm.value && confirm.value.length) return { ok: true };
-  return { ok: false, error: new Error("the browser did not keep the registration") };
-}
-
-function unregisterScript(id) {
-  return call((a, cb) => chrome.scripting.unregisterContentScripts(a, cb), { ids: [id] });
+/** Draw the boxes from what is really running. Returns that, or null. */
+async function showAccess() {
+  const access = await chrome.runtime.sendMessage({ type: "oga:site-access" });
+  // Shipped disabled: the browser's answer arrives after the page is drawn, and
+  // would undo a tick made before it.
+  box("allSites").disabled = false;
+  box("vendorSites").disabled = false;
+  if (!access || !access.ok) {
+    console.error("[OGA] site access:", access && access.error);
+    return null;
+  }
+  box("allSites").checked = access.running.allSites;
+  vendorOwn = access.running.vendorSites;
+  lockVendor();
+  box("journals").hidden = access.journals;
+  return access.running;
 }
 
 async function load() {
   const settings = await chrome.runtime.sendMessage({ type: "oga:get-settings" });
-  for (const key of FIELDS) {
-    document.getElementById(key).checked = Boolean(settings[key]);
-  }
+  for (const key of PREFERENCES) box(key).checked = Boolean(settings[key]);
+  await showAccess();
   const { indexFetchedAt } = await chrome.storage.local.get("indexFetchedAt");
   if (indexFetchedAt) {
-    document.getElementById("stamp").textContent =
+    box("stamp").textContent =
       "Characterisation data last refreshed " + new Date(indexFetchedAt).toLocaleString();
   }
+  // Last, so a test (or a reader on a slow machine) can tell filled in from not
+  // yet filled in.
+  document.body.dataset.ready = "true";
 }
 
 /**
- * Turn one site-access setting on or off.
+ * Ask the browser for access. MUST be called straight from a click: Firefox
+ * refuses a prompt raised after an await.
  *
- * permissions.request has to be called synchronously from the click, so this
- * runs before anything is awaited. Returns what was actually achieved, which is
- * not always what was asked for -- the user can decline the browser's prompt.
+ * One request however many boxes are ticked, because a second prompt raised
+ * while the first is open is easily missed. And NO TIME LIMIT: this waits on a
+ * person reading a list of fifteen sites. It gave up after five seconds until
+ * 0.4.12, unticked the box and reported a failure, while the reader was still
+ * looking at the prompt.
  */
-function requestSiteAccess(wanted, origins, scriptId) {
-  if (!wanted) {
-    return { granted: false, work: (async () => {
-      await unregisterScript(scriptId);
-      await call((a, cb) => chrome.permissions.remove(a, cb), { origins });
-      return { ok: true };
-    })() };
-  }
-  const pending = call((a, cb) => chrome.permissions.request(a, cb), { origins });
-  return { granted: true, work: (async () => {
-    const res = await pending;
-    if (!res.ok) return { ok: false, error: res.error };
-    if (res.value === false) return { ok: false, declined: true };
-    return registerScript(scriptId, origins);
-  })() };
+function ask(origins) {
+  if (!origins.length) return Promise.resolve(true);
+  setStatus("Answer your browser's question to finish…", 0);
+  return chrome.permissions.request({ origins }).catch((err) => {
+    console.error("[OGA] permission request:", err);
+    return false;
+  });
 }
 
-document.getElementById("save").addEventListener("click", async () => {
-  const wanted = {};
-  for (const key of FIELDS) wanted[key] = document.getElementById(key).checked;
+box("allSites").addEventListener("change", lockVendor);
+box("vendorSites").addEventListener("change", () => { vendorOwn = box("vendorSites").checked; });
 
-  // Both requests are started here, still inside the click, because Firefox
-  // refuses a permissions prompt raised after an await.
-  const all = requestSiteAccess(wanted.allSites, ALL_SITES, ALL_SITES_SCRIPT_ID);
-  const vendor = requestSiteAccess(wanted.vendorSites, VENDOR_HOSTS, VENDOR_SCRIPT_ID);
+box("save").addEventListener("click", async () => {
+  const wanted = { allSites: box("allSites").checked, vendorSites: vendorOwn };
+  const settings = {};
+  for (const key of PREFERENCES) settings[key] = box(key).checked;
 
-  const [allRes, vendorRes] = await Promise.all([all.work, vendor.work]);
+  // Both of these start inside the click, and nothing is awaited before them.
+  const drop = Object.keys(ACCESS).filter((k) => !wanted[k]).flatMap((k) => ACCESS[k]);
+  const dropped = drop.length
+    ? chrome.permissions.remove({ origins: drop }).catch(() => {}) : null;
+  const asked = ask(Object.keys(ACCESS).filter((k) => wanted[k]).flatMap((k) => ACCESS[k]));
 
-  // Site access can fail; the preference itself is ours to keep either way, and
-  // it is written before anything is allowed to report a problem.
-  const settings = { ...wanted };
-  if (wanted.allSites && !allRes.ok) settings.allSites = false;
-  if (wanted.vendorSites && !vendorRes.ok) settings.vendorSites = false;
+  // The preferences do not wait for the prompt: they need no permission, and a
+  // reader may close this page without answering it.
+  const saved = await chrome.runtime.sendMessage({ type: "oga:set-settings", settings })
+    .catch((err) => ({ ok: false, error: err.message }));
+  await dropped;
+  const allowed = await asked;
+  const running = await showAccess();
 
-  const saved = await call((a, cb) => chrome.runtime.sendMessage(a, cb),
-    { type: "oga:set-settings", settings });
-
-  for (const key of FIELDS) document.getElementById(key).checked = Boolean(settings[key]);
-
-  if (!saved.ok || !(saved.value && saved.value.ok)) {
+  if (!saved || !saved.ok) {
     setStatus("Could not save — see the browser console.", 6000);
-    console.error("[OGA] settings save failed:", saved.error || (saved.value && saved.value.error));
+    console.error("[OGA] settings save failed:", saved && saved.error);
     return;
   }
-  const notes = [];
-  if (wanted.allSites && !allRes.ok) {
-    notes.push(allRes.declined ? "running everywhere needs site access" : "site access failed");
-    console.error("[OGA] all-sites permission:", allRes.error);
+  const missing = [];
+  if (wanted.allSites && !(running && running.allSites)) missing.push("any site");
+  else if (wanted.vendorSites && !(running && running.vendorSites)) missing.push("supplier pages");
+  if (missing.length) {
+    setStatus(allowed
+      ? `Saved, but running on ${missing[0]} could not be turned on.`
+      : `Saved, but not running on ${missing[0]}: your browser was not given permission. `
+        + "Press Save again and choose Allow.", 0);
+    return;
   }
-  if (wanted.vendorSites && !vendorRes.ok) {
-    notes.push(vendorRes.declined ? "supplier sites need site access" : "supplier site access failed");
-    console.error("[OGA] vendor permission:", vendorRes.error);
-  }
-  setStatus(notes.length
-    ? `Saved, but ${notes.join(" and ")}.`
-    : "Saved. Reload any open pages to apply.", notes.length ? 6000 : 2200);
+  setStatus("Saved. Reload any open pages to apply.", 6000);
+});
+
+box("allowJournals").addEventListener("click", async () => {
+  const allowed = await ask(MANIFEST.content_scripts[0].matches);
+  await showAccess();
+  setStatus(allowed ? "Done. Reload any open pages to apply." : "Not changed.", 6000);
 });
 
 document.getElementById("refresh").addEventListener("click", async () => {

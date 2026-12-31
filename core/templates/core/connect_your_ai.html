@@ -71,7 +71,7 @@
     .ait-shots figcaption { font-size: .88rem; color: #333; margin-top: .4rem; }
     .ait-btn { display: inline-block; background: #2a7de1; color: #fff;
       padding: .8rem 1.6rem; border-radius: .5rem; text-decoration: none;
-      font-weight: 700; }
+      font: inherit; font-weight: 700; border: none; cursor: pointer; margin: .3rem; }
   </style>
 </head>
 <body>
@@ -81,12 +81,11 @@
   <div class="eyebrow"><span class="ait-proto">{{ oga_tools.connector.status }}</span>{{ oga_tools.connector.name }} · free · uses your own AI</div>
   <h1>Check the antibodies in a paper — with your own AI</h1>
   <p>Connect the Only Good Antibodies database to Claude, ChatGPT, Gemini, or any
-     MCP-capable assistant. Then, when you ask it to read or summarise a manuscript, preprint, or
-     methods section, it checks every antibody the paper cites against independent,
-     knockout-controlled characterisation data from YCharOS (produced to community
-     consensus protocols) — and tells you how each one performed, application by
-     application. Ask, and it also reports which specificity controls the paper itself
-     shows for those antibodies.</p>
+     MCP-capable assistant. Ask a biology question, and it can check how antibodies to that
+     protein performed in independent, knockout-controlled tests from YCharOS (produced to
+     community consensus protocols), and take the result into account. Give it a paper, and
+     it can check the antibodies the paper used, application by application. Ask, and it
+     also reports which specificity controls the paper itself shows.</p>
 </section>
 
 <div class="ait-wrap">
@@ -108,8 +107,9 @@
 
   <div class="ait-section">
     <h2>The connector URL</h2>
-    <p>Add this once in your assistant's connector settings. It runs on your own
-       usage.</p>
+    <p>Add one of these once in your assistant's connector settings. It runs on your own
+       usage. Both give the same tools and the same data.</p>
+    <p><strong>With sign-in.</strong> You sign in to OGA when you add it.</p>
   </div>
 
   <div class="ait-url">
@@ -117,14 +117,27 @@
     <button class="ait-copy" onclick="navigator.clipboard.writeText(document.getElementById('ait-mcp-url').textContent);this.textContent='Copied!'">Copy</button>
   </div>
 
+  <p><strong>Without sign-in.</strong> No account is needed. Everyone using this address
+     shares a limit on requests per minute, so at a busy moment it may ask your assistant
+     to wait and try again.</p>
+
+  <div class="ait-url">
+    <code id="ait-mcp-open-url">https://oga-mcp.onrender.com/open/mcp</code>
+    <button class="ait-copy" onclick="navigator.clipboard.writeText(document.getElementById('ait-mcp-open-url').textContent);this.textContent='Copied!'">Copy</button>
+  </div>
+
   <div class="ait-section">
     <h2>Add it to your assistant</h2>
     <p>The OGA database is a <strong>custom connector (MCP server)</strong>. You add it once,
-       sign in to OGA when asked, and then switch it on in the chats where you want it.
+       sign in to OGA if you chose the address with sign-in, and then switch it on in the
+       chats where you want it.
        It worked on free ChatGPT and Gemini accounts.</p>
-    <p class="ait-dated">Menus as they were on 28 November 2026. These assistants rename
+    <p class="ait-dated">Claude's menus are as they were on 28 November 2026. ChatGPT's and
+       Gemini's are as they were on 30 December 2026, when we tested the address without
+       sign-in on free accounts. These assistants rename
        their settings often; if a name below has moved, look for “connectors”, “plugins” or
-       “apps” and an option to add a custom one by URL.</p>
+       “apps” and an option to add a custom one by URL. With the
+       address without sign-in, skip the steps about signing in or allowing access.</p>
 
     <div class="ait-three">
       <div class="ait-card">
@@ -148,6 +161,8 @@
           <li>Go to <strong>chatgpt.com/plugins</strong> › <strong>Add</strong> ›
               <strong>Add custom MCP server</strong>.</li>
           <li>Name it and paste the connector URL.</li>
+          <li>With the address without sign-in, set <strong>Authentication</strong> to
+              <strong>No authentication</strong>. It starts as OAuth.</li>
           <li>Tick <strong>I understand</strong> and choose <strong>Create as a
               plugin</strong>.</li>
           <li>Press <strong>Connect</strong> and sign in to OGA.</li>
@@ -167,6 +182,11 @@
         </ol>
         <p class="ait-inchat"><strong>In each chat:</strong> type <strong>@</strong> and
            choose the OGA app. Gemini's temporary chats have no connectors.</p>
+        <p class="ait-inchat"><strong>If it says it can't access OGA:</strong> start a new
+           chat, select OGA again and ask again. This happened to us once, on 30 December
+           2026, and the second try worked.</p>
+        <p class="ait-inchat"><strong>“Write / delete”:</strong> Gemini lists the OGA tools
+           under this heading, but they only read data and can't change anything.</p>
       </div>
     </div>
 
@@ -213,8 +233,30 @@
     <div class="ait-note" style="background:#f5f8fe;border-color:#d9e6fb;">
       <strong>Any MCP-capable assistant works.</strong> The OGA database is a standard
       remote MCP server, so it also connects to Claude Code, Claude Desktop, and other MCP
-      clients. Paste the same URL wherever you add connectors.
+      clients. Paste either URL wherever you add connectors.
     </div>
+  </div>
+
+  <div class="ait-section">
+    <h2>What it does by itself</h2>
+    <p>Much of what is known about proteins was seen with an antibody. So when you ask where
+       a protein is found, how much of it there is or what it binds, your assistant can make a
+       brief check without being asked:</p>
+    <ul>
+      <li>How antibodies to that protein performed: how many OGA tested in each application,
+          and the results. It does not compare suppliers.</li>
+      <li>Which OGA-tested antibodies the papers it relies on are recorded as using, and
+          whether a published review found that a paper's antibody is to a different
+          protein.</li>
+    </ul>
+    <p>Your assistant is asked to weigh this like any other evidence: by how specific the
+       antibody is, and how much the claim rests on it. It can raise or lower its confidence.
+       Having no result is not evidence against an antibody, and most papers and proteins
+       will have none.</p>
+    <p>For this check it is told to send us only gene names, paper IDs and antibody catalogue
+       numbers or RRIDs, never your question or your text. If the protein you work on is
+       confidential, switch the connector off for that chat.</p>
+    <p>Full checks of a paper are still yours to ask for.</p>
   </div>
 
   <div class="ait-section">
@@ -223,21 +265,28 @@
     <ol class="ait-steps">
       <li><strong>Give your AI a paper.</strong> Paste the text or methods section, attach a
           PDF, or share a link.</li>
-      <li><strong>Ask it to read, summarise, or review it</strong> — or just say
-          “check the antibodies in this paper against OGA.” Your assistant picks the reagents
+      <li><strong>Ask for the check:</strong>
+          “check the antibodies in this paper against OGA.” If you ask for a summary or a
+          review, it usually answers that first and then offers the check; say yes. Your
+          assistant picks the reagents
           out of the paper and looks each one up, so you don't have to list them yourself.
-          The paper itself stays with your assistant — only the reagents it found are sent
-          to OGA.</li>
+          Your assistant sends OGA the antibodies it found, not the paper. If you ask for the
+          controls check, it also sends the controls it found and short quotations, such as a
+          figure legend.</li>
       <li><strong>Read the result.</strong> Every antibody it can identify (by catalogue
           number or RRID) comes back with its per-application result
           (WB / IP / IF / FC / IHC, the last on cell pellets rather than tissue) — <em>Supportive</em>, {% if wb_three_results %}<em>{{ other_bands_words }}</em> (western blot only; <a href="{{ wb_results_url }}">what that means</a>), {% endif %}<em>Limited support</em>,
           <em>Not supportive</em> or <em>Not tested</em> — plus RRID and report DOI.
-          Antibodies we hold nothing on are listed separately as <em>not in the dataset</em>,
+          Antibodies OGA holds no published result for are listed separately as <em>not in the dataset</em>,
           which is not a mark against them. Genes named in the paper are checked too.</li>
     </ol>
     <div class="ait-try"><strong>Try this:</strong> <code>“Summarise this preprint, then use
       the OGA tools to check whether the antibodies it uses are knockout-controlled: [paste
       the text or a link].”</code></div>
+    <div class="ait-note">OGA covers one source of error, the antibody. It does not check the
+      rest of a paper. In our tests, Gemini 4 Carbon doubted some papers for other reasons, and
+      gave those doubts less weight once it was connected to OGA. Ask your AI to judge the rest
+      of the paper separately.</div>
   </div>
 
   <div class="ait-section">
@@ -252,10 +301,9 @@
       <li><strong>Name OGA in your question.</strong> “Use the OGA tools to check…” With
           OGA selected but not named, one assistant searched the web instead and suggested
           repeating the experiment with an antibody OGA's data does not support.</li>
-      <li><strong>Expect it to offer, then say yes.</strong> When you ask for a summary or a
-          review, the connector is built to answer that first and then <em>offer</em> the
-          antibody check, because a check uses your assistant's allowance and is yours to
-          ask for. Some assistants ran it unprompted and some offered and waited. A one-line
+      <li><strong>Expect a brief check, then an offer.</strong> The connector makes the brief
+          check by itself. A full check of a paper's antibodies or controls uses more of your
+          assistant's allowance, so it <em>offers</em> that and waits for you to say yes. A one-line
           follow-up, “Are the antibodies they used reliable?”, got the OGA data from Claude
           every time it was asked.</li>
       <li><strong>Optionally, add the reading guide.</strong> <em>How to read a paper</em> is
@@ -309,7 +357,7 @@
     <p class="ait-dated">One run per set-up, 28 November 2026; the same question can get a
        different answer on another run. OGA characterised these antibodies on cell lines,
        not brain tissue. Current results for every C9ORF72 antibody are on the
-       <a href="{% url 'antibody_table' 'C9ORF72' %}">C9ORF72 page</a>.</p>
+       <a href="{% url 'antibody_table' 'C9orf72' %}">C9ORF72 page</a>.</p>
   </div>
 
   <div class="ait-section">
@@ -328,8 +376,8 @@
       <div><strong>It reads the text, not the images.</strong> It works from the methods and the
         figure legends, quotes what it found, and points you at the panel. Whether the control
         worked is yours to see.</div>
-      <div><strong>It reaches past our dataset.</strong> An antibody nobody has knockout-tested
-        can still be well controlled in the paper you are reading — and one with supportive
+      <div><strong>It reaches past our dataset.</strong> An antibody OGA holds no
+        published result for can still be well controlled in the paper you are reading — and one with supportive
         characterisation data, used without a control here, still leaves that figure resting on
         the reagent alone.</div>
     </div>
@@ -346,8 +394,8 @@
       <div><strong>Results per application.</strong> A western-blot pass tells you nothing
         about IF, IP, or FC, so each application is reported separately.</div>
       <div><strong>Grounded in the data.</strong> It reports only what YCharOS has
-        independently characterised. “Not in the dataset” means nobody has tested
-        it, not that it is a bad antibody.</div>
+        independently characterised. “Not in the dataset” means OGA holds no
+        published result for it, not that it is a bad antibody.</div>
     </div>
   </div>
 
@@ -369,7 +417,8 @@
   </div>
 
   <div class="ait-cta">
-    <a class="ait-btn" href="#" onclick="navigator.clipboard.writeText(document.getElementById('ait-mcp-url').textContent);this.textContent='URL copied — paste it in your assistant';return false;">Copy the connector URL</a>
+    <button type="button" class="ait-btn" onclick="navigator.clipboard.writeText(document.getElementById('ait-mcp-url').textContent);this.textContent='Copied — paste it in your assistant'">Copy the URL with sign-in</button>
+    <button type="button" class="ait-btn" onclick="navigator.clipboard.writeText(document.getElementById('ait-mcp-open-url').textContent);this.textContent='Copied — paste it in your assistant'">Copy the URL without sign-in</button>
   </div>
 
 </div>

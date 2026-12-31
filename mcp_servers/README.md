@@ -1,5 +1,8 @@
 # MCP server for the YCharOS pipeline database
 
+**Version 1.0.0**, the version tested for the paper. What each version serves, and how a
+later one differs, is in [`CHANGELOG.md`](./CHANGELOG.md).
+
 > **⚑ Servers B and C were retired (2026-07)** and their code deleted. Database
 > *editing* no longer runs through an MCP — it's a **download → edit → upload**
 > file round-trip through the app's validated, fill-only-blank import (internal /
@@ -47,6 +50,15 @@ lookup; it also names the applications that have published methods, in
 Supportive result and always with its report DOI; the assistant offers it in one
 line and fetches it on a yes), and `search_antibodies` (locate one antibody by
 catalogue/RRID/gene).
+
+**The quick check: the only tools a model runs without being asked** (owner, 30 Dec
+2026). `target_summary` gives counts per application and result for one gene, with
+no product or supplier; `check_papers` looks a list of DOIs or PubMed IDs up in the
+citation table. Both live in `common/evidence.py`. What a result should do to an
+answer is written once, in `skills/antibody-evidence/SKILL.md`: the server reads its
+instructions, the two tools' descriptions and the meanings in their replies out of
+that file, and `antibody_evidence_guide` serves the whole of it. Claude Code loads
+the same file as a skill, through a link in `.claude/skills/`.
 
 **Two things a caller now declares, both added 18 Aug 2026.**
 
@@ -198,7 +210,8 @@ Prove the servers work over the protocol, then connect them as tools.
    python mcp_servers/seed_scratch.py
    python mcp_servers/smoke_client.py
    ```
-   You should see the Server A connector respond with **10 tools** — the
+   You should see the Server A connector respond with **13 tools** — the
+   quick check (`target_summary`, `check_papers`, `antibody_evidence_guide`), the
    per-antibody / per-gene data tools (`antibody_validation`, `antibody_methods`,
    `target_report`,
    `antibodies_by_support`, `list_targets`, `search_antibodies`) plus
@@ -206,7 +219,7 @@ Prove the servers work over the protocol, then connect them as tools.
    `how_to_read_a_paper`. (It read **7** until 14 Sep 2026, which was already
    two short before `antibodies_by_recommendation` was replaced — counted off
    the registrations rather than carried forward; 9 until `antibody_methods`
-   joined on 15 Dec 2026.)
+   joined on 15 Dec 2026; 10 until the quick check.)
 
 2. **Register the servers with your client.** Copy `mcp.example.json`, replace
    `ABSOLUTE_REPO_PATH` with your checkout path, and drop it in:

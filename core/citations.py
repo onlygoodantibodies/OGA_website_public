@@ -344,6 +344,35 @@ def paper_for(doi=None, pmid=None, title=None, year=None):
     return "not_covered", None
 
 
+@lru_cache(maxsize=1)
+def _identifiers_by_slot():
+    """``{slot: [doi, pmid]}``: the two id maps turned round, once per process."""
+    data = load() or {}
+    out = {}
+    for position, index in enumerate(("by_doi", "by_pmid")):
+        for value, slot in (data.get(index) or {}).items():
+            out.setdefault(slot, [None, None])[position] = value
+    return out
+
+
+def identifiers_for(doi=None, pmid=None):
+    """``(doi, pmid)`` for a paper named by either, filled in from the snapshot.
+
+    For a caller holding one id and needing the other: the wrong-protein lists
+    are keyed mostly on DOI, so a paper asked about by PubMed id would read as
+    on no list. An id the snapshot does not hold comes back as it was given.
+    """
+    data = load() or {}
+    doi, pmid = normalise_doi(doi), (str(pmid).strip() if pmid else None)
+    slot = (data.get("by_doi") or {}).get(doi) if doi else None
+    if slot is None and pmid:
+        slot = (data.get("by_pmid") or {}).get(pmid)
+    if slot is None:
+        return doi, pmid
+    known_doi, known_pmid = _identifiers_by_slot().get(slot, (None, None))
+    return doi or known_doi, pmid or known_pmid
+
+
 def snapshot_note():
     """One sentence naming which snapshot answered, for a reply to carry."""
     data = load()

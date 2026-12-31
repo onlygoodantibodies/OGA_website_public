@@ -38,11 +38,14 @@ from __future__ import annotations
 
 import argparse
 import fnmatch
+import gzip
 import hashlib
+import json
 import re
 import shutil
 import subprocess
 import sys
+import urllib.request
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
@@ -123,6 +126,24 @@ RULES: list[tuple[str, str, str]] = [
      "ground as CLAUDE.md and DECISIONS.md, not because it still leaks anything."),
     (".claude/", DROP, "Internal agent skills, including production-data runbooks."),
     (".vscode/", DROP, "Personal editor settings."),
+    # The connector version tested for the paper stays in the open repo for good
+    # (owner, 31 Dec 2026): never drop these. Two files stay behind: the checksums name
+    # files that never leave this repo, so the open copy has its own list
+    # (mcp_servers/evidence-trial-v1.SHA256SUMS), and the ready-made database.
+    ("benchmarks/2026-12-30-evidence-trial-v1/README.md", SHIP, "How to run the tested version."),
+    ("benchmarks/2026-12-30-evidence-trial-v1/guide.md", SHIP, "The guide it serves, which the connector serves to anyone."),
+    ("benchmarks/2026-12-30-evidence-trial-v1/tools.json", SHIP, "Its instructions and tool descriptions, served to anyone."),
+    ("benchmarks/2026-12-30-evidence-trial-v1/replies.py", SHIP, "Compares its replies."),
+    ("benchmarks/2026-12-30-evidence-trial-v1/python-packages.txt", SHIP, "The packages it ran on."),
+    ("benchmarks/2026-12-30-evidence-trial-v1/data/public_files_manifest.json", SHIP, "Where the three files came from, with checksums."),
+    ("benchmarks/2026-12-30-evidence-trial-v1/data/antibodies.json.gz", SHIP, "The public API's own file, 30 Dec 2026."),
+    ("benchmarks/2026-12-30-evidence-trial-v1/data/genes.json.gz", SHIP, "The public API's own file, 30 Dec 2026."),
+    ("benchmarks/2026-12-30-evidence-trial-v1/data/index.json.gz", SHIP, "The public extension index, 30 Dec 2026."),
+    ("benchmarks/2026-12-30-evidence-trial-v1/replies.json.gz", SHIP,
+     "351 of its replies. Holds citation data, so CITATION_DATA checks it."),
+    ("benchmarks/2026-12-30-evidence-trial-v1/data/oga.sqlite3.gz", DROP, "Built from the three public files; build_data.py makes it."),
+    ("benchmarks/2026-12-30-evidence-trial-v1/SHA256SUMS", DROP, "Names files that are not published."),
+    ("mcp_servers/served_version.json", SHIP, "Fingerprints of what each version serves."),
     ("benchmarks/", DROP,
      "Archive of measured artefacts, deliberately frozen. Not source."),
 
@@ -170,7 +191,8 @@ RULES: list[tuple[str, str, str]] = [
     # `DATA_SUFFIXES` below for why: a directory rule may drop data broadly,
     # but it may never ship it.
     ("core/data/citeab_papers_2026_05.json", SHIP,
-     "Citation snapshot served publicly at /extension/citations.json."),
+     "Citation snapshot served publicly at /extension/citations.json. Ships only while "
+     "every antibody in it has a released result: see CITATION_DATA."),
     ("core/data/title_normalisation_vectors.json", SHIP,
      "Shared test vectors both suites read."),
     ("core/data/shared_number_vectors.json", SHIP,
@@ -221,6 +243,10 @@ RULES: list[tuple[str, str, str]] = [
      "supplier's unreleased reagents reached it -- the same class as a "
      "supplier's unreleased pipeline. The test that loads it skips in the "
      "public copy."),
+    ("pipeline/data/antibody_site_updates_2026_12_29.csv", DROP,
+     "The 28-29 Dec supplier recheck. Unlike the two shipped files above, its "
+     "notes say which named products have unreleased figures in the review "
+     "queue."),
     ("pipeline/data/wb_judgements_2026_10_03.json", DROP,
      "Re-ratings of named commercial products, reviewed but not yet decided "
      "or applied; they go public through the site when applied, not before."),
@@ -459,6 +485,59 @@ def scan_content(paths: list[str]) -> list[str]:
     return problems
 
 
+# --------------------------------------------------------------------------
+# Citation data. CiteAb's record of which paper used which antibody ships only
+# "as long as data is only associated with antibodies we have tested and
+# released" (owner, 31 Dec 2026). Asked of the public API at every export and
+# not of a saved copy, because a figure can be taken down after the table was
+# built: the copy published on 3 Oct 2026 named one antibody whose figure was.
+# --------------------------------------------------------------------------
+
+RELEASED_URL = "https://onlygoodantibodies.co.uk/api/v1/antibodies/"
+
+
+def _in_table(raw: bytes) -> set[str]:
+    return set(json.loads(raw)["rrids"])
+
+
+def _in_replies(raw: bytes) -> set[str]:
+    """The antibodies the citation table gave a paper in the saved replies. A published
+    review's product under `wrong_protein_reviews` is not CiteAb's data and is not one."""
+    replies = json.loads(gzip.decompress(raw))["check_papers"].values()
+    return {ab["rrid"] for texts in replies for text in texts
+            for paper in json.loads(text)["papers"] for ab in paper["antibodies"]}
+
+
+#: Every shipped file that ties a paper to an antibody by CiteAb's record.
+CITATION_DATA = {
+    "core/data/citeab_papers_2026_05.json": _in_table,
+    "benchmarks/2026-12-30-evidence-trial-v1/replies.json.gz": _in_replies,
+}
+
+
+def released_rrids(raw: bytes) -> set[str]:
+    """RRIDs with at least one released result, from the public API's own reply."""
+    return {row["metadata"]["rrid"] for row in json.loads(raw)["antibodies"]
+            if row["metadata"]["rrid"]
+            and any(r != "not_tested" for r in row["oga_support"].values())}
+
+
+def fetch_released() -> bytes:
+    request = urllib.request.Request(RELEASED_URL, headers={
+        "User-Agent": "oga-public-export/1.0", "Accept-Encoding": "gzip"})
+    with urllib.request.urlopen(request, timeout=60) as reply:
+        body = reply.read()
+        return (gzip.decompress(body) if reply.headers.get("Content-Encoding") == "gzip"
+                else body)
+
+
+def unreleased_citations(ship: list[str], released: set[str]) -> dict[str, list[str]]:
+    """``{file: antibodies in it with no released result}``, for the files that ship."""
+    found = {rel: sorted(read((REPO / rel).read_bytes()) - released)
+             for rel, read in CITATION_DATA.items() if rel in ship}
+    return {rel: names for rel, names in found.items() if names}
+
+
 def ignored_by_gitignore(paths: list[str]) -> list[str]:
     """Which of `paths` would `git add` refuse, given this repo's .gitignore?"""
     out = subprocess.run(
@@ -565,6 +644,27 @@ def main() -> int:
             print(f"    ... and {len(problems) - 40} more")
         print("\nFix the file, or narrow the rule that selected it.")
         return 1
+
+    if any(rel in ship for rel in CITATION_DATA):
+        try:
+            released = released_rrids(fetch_released())
+        except Exception as error:  # Not knowing is a refusal, never a pass.
+            print("EXPORT REFUSED: the released results could not be read, so the "
+                  f"citation data could not be checked.\n\n    {RELEASED_URL}: {error}")
+            return 1
+        unreleased = unreleased_citations(ship, released)
+        if unreleased:
+            print("EXPORT REFUSED: citation data names antibodies with no released "
+                  "result.\n")
+            for rel, names in unreleased.items():
+                print(f"    {rel}: {', '.join(names)}")
+            print("\nCitation data is public only for antibodies OGA has tested and "
+                  "released.\nRebuild the table without them (the citation-snapshot "
+                  "skill). Never edit a frozen\nfile: leave that one out of the export "
+                  "instead, and say so in publish/README.md.")
+            return 1
+        print(f"Citation data checked against {len(released)} antibodies with a "
+              "released result.\n")
 
     # ---- The manifest -----------------------------------------------------
     sizes = {r: (REPO / r).stat().st_size / 1024 for r in ship if (REPO / r).is_file()}

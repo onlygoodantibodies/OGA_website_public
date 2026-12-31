@@ -117,14 +117,14 @@ def test_all_four_paper_states_are_drawn_apart(doi, state):
     assert _entry(res, "ab51243")["target_confusion"]["this_paper"]["status"] == state
 
 
-def test_a_correct_use_is_told_to_raise_no_concern():
+def test_a_right_protein_use_says_only_that():
     res = portal.check_manuscript(reagents=[_ab("ab51243")],
                                   paper_doi=AS_DECLARED_DOI)
     note = _entry(res, "ab51243")["target_confusion"]["this_paper"]["note"]
-    assert "RAISE NO CONCERN" in note
-    assert "false accusation" in note
-    # It must not read as a softened version of the accusation.
-    assert "may have used the wrong" not in note.lower()
+    assert "the protein it is sold to detect" in note
+    assert "says nothing about how well it works" in note
+    # Neither an accusation nor a clearance.
+    assert "may have used the wrong" not in note.lower() and "concern" not in note.lower()
 
 
 def test_an_unchecked_paper_is_not_told_it_was_wrong():
@@ -148,7 +148,7 @@ def test_no_doi_and_an_unlisted_doi_say_different_things():
     a = _entry(without, "ab51243")["target_confusion"]["this_paper"]
     b = _entry(unlisted, "ab51243")["target_confusion"]["this_paper"]
     assert a["status"] != b["status"]
-    assert "Pass `paper_doi`" in a["note"]
+    assert "No paper was named" in a["note"] and "`check_papers`" in a["note"]
     assert "not on the review's list" in b["note"]
 
 
@@ -378,12 +378,14 @@ class TestPapersOnlyNotices:
         assert block["this_paper"]["status"] == "documented_as_mistaken"
         assert block["commonly_bought_for_gene"] == "EIF2AK3"
 
-    def test_the_p16_list_still_cautions_on_an_unlisted_paper(self):
-        """The flag is per notice, and this is what makes that true."""
+    def test_the_p16_list_still_speaks_on_an_unlisted_paper(self):
+        """The flag is per notice, and this is what makes that true. It names the
+        protein and does not say the paper may be wrong (owner, 30 Dec 2026)."""
         block = confusions.for_identifier(["ab51243"], doi=UNLISTED_DOI)
         assert block is not None
         assert block["this_paper"]["status"] == "not_on_the_list"
-        assert "MAY have used the wrong antibody" in block["this_paper"]["note"]
+        note = block["this_paper"]["note"]
+        assert "MAY have" not in note and "check the methods" in note
 
     def test_and_still_cautions_when_no_doi_was_supplied(self):
         block = confusions.for_identifier(["ab51243"])

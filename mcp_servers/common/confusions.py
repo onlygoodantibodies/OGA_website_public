@@ -58,6 +58,8 @@ from __future__ import annotations
 
 from core import target_confusions as _confusions
 
+from . import content_pack
+
 #: Said on every row that carries a notice, because the whole risk in this
 #: feature is a model reading it as a verdict. It is not one: OGA has tested none
 #: of these products, and nothing here is evidence about how well any of them
@@ -74,41 +76,40 @@ NOT_A_VERDICT = (
 #: What the caller may say about the paper, per state. Written as instructions
 #: because the states are asymmetric and the model cannot infer that: three of
 #: them permit a concern and one FORBIDS one.
+#: Each ends with the evidence guide's own sentence for that case, read from the
+#: skill file, so this tool and the quick check cannot say different things.
 _PAPER_NOTES = {
     "documented_as_mistaken": (
         "The review read this paper and recorded it as using this antibody "
         "against {mistaken}. State that plainly, name the review, and link it. "
-        "Do not soften it to 'may have' — this paper is on the list."),
+        "Do not soften it to 'may have' — this paper is on the list. "
+        + content_pack.wrong_protein_point("mistaken")),
     "documented_as_declared": (
-        "The review read this paper and recorded a CORRECT use: it used this "
-        "antibody for {declared}, the target it is sold against. RAISE NO "
-        "CONCERN about this reagent in this paper. If the reader asks, say the "
-        "use was reviewed and found correct. Reporting it as a possible error "
-        "would be a false accusation against a paper somebody checked."),
+        "The review read this paper and recorded it as using this antibody for "
+        "{declared}, the protein it is sold to detect. This says nothing about how "
+        "well it works."),
     "documented_not_checked": (
         "This paper is on the review's list, but its full text could not be "
         "reached, so the reviewer could not establish which protein the "
-        "antibody was used for. Say that it could not be established. Do NOT "
-        "report it as a documented misuse, and do not assume it followed the "
-        "majority."),
+        "antibody was used for. Do NOT report it as a documented misuse, and do "
+        "not assume it followed the majority. "
+        + content_pack.wrong_protein_point("unknown")),
     "not_on_the_list": (
         "This paper is not on the review's list, so nothing is known about how "
-        "it used the reagent. The strongest thing you may say is that the paper "
-        "MAY have used the wrong antibody, and the reason is the product fact "
-        "above, not anything about this paper."),
+        "it used the reagent. Do not say that it may have used the wrong "
+        "antibody. " + content_pack.wrong_protein_point("unknown")),
     "no_paper_identifier": (
-        "No paper DOI was supplied, so the review's list could not be consulted "
-        "for this paper. Pass `paper_doi` to have it checked. Until then the "
-        "strongest thing you may say is that the paper MAY have used the wrong "
-        "antibody."),
+        "No paper was named, so the review's list was not consulted. "
+        "`check_papers` consults it when given the paper's DOI. "
+        + content_pack.wrong_protein_point("unknown")),
 }
 
 #: The two states that say nothing about the paper in front of the caller.
 #:
-#: Both notes end "the strongest thing you may say is that the paper MAY have
-#: used the wrong antibody", which is a fair caution where the product is mostly
-#: misused and a false accusation where it is not. A `papers_only` notice is
-#: withheld entirely in these two states -- see `for_identifier`.
+#: Both notes state which protein the antibody is to and send the caller to the
+#: methods; neither says the paper may have used the wrong one (owner, 30 Dec
+#: 2026). A `papers_only` notice is still withheld entirely in these two states --
+#: see `for_identifier`.
 _NOTHING_KNOWN = ("not_on_the_list", "no_paper_identifier")
 
 _STATE_FOR_VERDICT = {
@@ -264,8 +265,8 @@ def reply_note(blocks):
         "a question about reagent IDENTITY, not about quality, and it is not an "
         "OGA verdict: OGA has not characterised these products. Report the "
         "declared target, name and link the review under `documented_in`, and "
-        "follow `this_paper.note` exactly — it differs per paper, and one of its "
-        "states records a CORRECT use that you must not raise a concern about. "
+        "follow `this_paper.note` exactly — it differs per paper, and in one of its "
+        "states the paper used the antibody for the protein it is sold to detect. "
         "Do not fold a reagent carrying this into `not_in_dataset`'s framing: "
         "absence from the dataset is not a verdict on quality, but this is not "
         "an absence, it is a documented mismatch."

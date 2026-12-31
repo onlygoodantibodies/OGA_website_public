@@ -3,6 +3,33 @@
 Starts at 0.1.7. Earlier releases predate this file; 0.1.5 and 0.1.6 exist as
 signed builds in `signed/` and the repository history is the record for them.
 
+## 0.4.12
+
+**Supplier pages and "Run on any site" work in Firefox.** Neither ever had.
+Firefox read the script paths relative to the settings page and looked for
+`src/src/matcher.js`, so the setting was accepted, saved and shown ticked while
+no page was ever marked. The scripts are now registered from the background,
+with the manifest's own file list (the hand-kept one lacked two files), and
+checked at every install, update and start. An update is enough to repair a
+copy where the access was already allowed. Chrome was affected by the smaller
+half: an update there drops registered scripts, so the setting stopped working
+until it was turned off and on.
+
+**The permission prompt can be read.** Settings gave up five seconds after
+asking, unticked the box and reported a failure, with the prompt still open. It
+now waits, and says it is waiting. Both boxes together ask once, not twice. Each
+box shows what the browser has allowed, and refusing says so.
+
+**The result card keeps its shape on strict sites (Firefox).** Where a
+publisher bans inline styles, the card arrived as loose text in the page.
+
+**Journals an update added can be allowed (Firefox).** Firefox does not grant
+sites a new version adds and says so nowhere, so a copy first installed at 0.1.5
+or 0.1.6 has skipped 23 journals since. Settings now says so, with a button.
+
+First release tested in a real Firefox (`test/firefox.mjs`), oldest supported
+and current.
+
 ## 0.4.11
 
 **Flow cytometry can read *limited support*.** The rule for flow changed on

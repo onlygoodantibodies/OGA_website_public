@@ -37,7 +37,9 @@ const M = globalThis.OGAMatcher;
 // `chrome` is enough: background.js only registers listeners at import time.
 const noop = { addListener() {} };
 globalThis.chrome = {
-  runtime: { onInstalled: noop, onStartup: noop, onMessage: noop, getURL: (p) => p },
+  runtime: { onInstalled: noop, onStartup: noop, onMessage: noop, getURL: (p) => p,
+             getManifest: () => JSON.parse(fs.readFileSync(path.join(root, "manifest.json"), "utf8")) },
+  permissions: { onAdded: noop, onRemoved: noop },
   alarms: { create() {}, onAlarm: noop },
   storage: { local: { get: async () => ({}), set: async () => {} },
              sync: { get: async () => ({}) } },

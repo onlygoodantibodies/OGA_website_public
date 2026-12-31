@@ -1,10 +1,8 @@
 """The paper-reading guidance, and the one property that makes it worth having.
 
-MCP has three primitives — tools, prompts, resources — and no skills primitive.
-That was checked against the SDK this server pins (1.28.1) and against the newest
-published (2.0.0, whose request set adds tasks, discovery and subscriptions and
-still has no skills), rather than assumed. So a server cannot serve a skill as a
-first-class thing; it can serve the same document through the doors that exist.
+The SDK this server pins (1.30) cannot serve a skill. SDK 2.4.1 can, over protocol
+revision 2026-07-28 (checked 30 Dec 2026), and not every client loads one, so the
+same document is served through the two doors every client has.
 
 Two doors, because they are opened by different people: a MODEL calls the tool
 when it decides it needs help; a READER picks the prompt when they decide they

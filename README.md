@@ -41,10 +41,46 @@ You do not need this repository to use the data. It is served from the site:
 
 Start at [/data-access/](https://onlygoodantibodies.co.uk/data-access/).
 
-This repository holds the code and a few published data artefacts (the citation
-index, the extension's dataset). It does not hold the full characterisation
-database or the figure images — those are served from the site and from object
-storage.
+This repository holds the code and a few published data artefacts. It does not hold
+the full characterisation database or the figure images — those are served from the
+site and from object storage.
+
+**The citation data come from [CiteAb](https://www.citeab.com).**
+`core/data/citeab_papers_2026_05.json` is CiteAb's record, as of 5 May 2026, of which
+papers used which antibody. It covers only antibodies we have tested and released
+results for.
+
+## The connector version tested for the paper
+
+**Version 1.0.0 of the MCP server, evidence-trial-v1, is the version tested for the
+paper. It is kept here for good, unchanged.** Later versions get their own number, and
+[`mcp_servers/CHANGELOG.md`](mcp_servers/CHANGELOG.md) says how each differs from it.
+
+Its folder,
+[`benchmarks/2026-12-30-evidence-trial-v1/`](benchmarks/2026-12-30-evidence-trial-v1/),
+holds the guide, the instructions and tool descriptions as an AI received them, 351 of
+its replies, and OGA's published results as they stood on 30 December 2026.
+
+Two files that the folder's own README mentions are left out:
+
+- **`SHA256SUMS`** lists files that are not published. Use
+  `mcp_servers/evidence-trial-v1.SHA256SUMS`, which covers every tested file that is
+  here. Check it at the tagged commit; later versions will differ from it.
+- **`data/oga.sqlite3.gz`**, the ready-made database, is rebuilt from the three public
+  files beside it.
+
+```bash
+sha256sum --quiet -c mcp_servers/evidence-trial-v1.SHA256SUMS && echo unchanged
+D=benchmarks/2026-12-30-evidence-trial-v1/data; mkdir ../results
+for f in antibodies genes index; do gunzip -c $D/$f.json.gz > ../results/$f.json; done
+cp $D/public_files_manifest.json ../results/manifest.json
+python bin/evidence_trial/build_data.py ../results ../oga.sqlite3
+```
+
+The rebuilt database gives the same results. The folder's `replies.py check` will still
+report a difference, for two harmless reasons: some replies carry `created_at`, the
+moment a row was made, which is now the time you built it; and Python before 3.13 keeps
+the indentation in tool descriptions.
 
 ## Licence
 

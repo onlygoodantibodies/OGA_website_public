@@ -431,7 +431,7 @@ produces a confident-looking answer with a hole in it.
 1. **Do the figures use antibodies, and where?** — figures and figure legends.
 2. **Which antibodies, and which applications?** — **Methods.** That is where
    catalogue numbers, suppliers and applications are; a legend routinely says
-   only "anti-SNCA", or names no reagent at all. The Methods also reveal **use no
+   only "anti-Protein X", or names no reagent at all. The Methods also reveal **use no
    figure shows**: a reagent listed for an assay that produces no image, an "as
    previously described", a "data not shown". Report those too, with no figures.
    An antibody whose use cannot be located is one whose controls cannot be
@@ -457,7 +457,7 @@ competent practice, and a rule requiring co-location marks it uncontrolled.
 
 **Supplementary figures count fully.** Report the location as an annotation:
 
-> Knockdown of SDC4 shown in Fig S1 (western blot); antibody used in Fig 3F.
+> Knockdown of Protein X shown in Fig S1 (western blot); antibody used in Fig 3F.
 > Different figure — confirm the band disappears at the expected size.
 
 **But the same panel is evidence, not just orientation.** If the knockout panel

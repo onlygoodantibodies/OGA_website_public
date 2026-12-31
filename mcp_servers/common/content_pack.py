@@ -13,6 +13,7 @@ from __future__ import annotations
 import io
 import json
 import os
+import re
 from functools import lru_cache
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
@@ -33,6 +34,94 @@ SKILL_PATH = os.path.normpath(
                  "SKILL.md"))
 
 
+def _skill_body(path):
+    """A skill file without its YAML frontmatter, or ``None`` if it is absent."""
+    try:
+        text = io.open(path, encoding="utf-8").read()
+    except OSError:
+        return None
+    # YAML frontmatter is for the skill loader; a model asking for the document
+    # through a tool wants the document.
+    if text.startswith("---"):
+        end = text.find("\n---", 3)
+        if end != -1:
+            text = text[end + 4:]
+    return text.strip() or None
+
+
+#: How to weigh an answer that rests on antibody data: the skill, and the ONE
+#: source for every shorter form of it. The server's instructions, the two
+#: quick-check tools' descriptions and their replies are read out of this file
+#: (``evidence_rule``, ``evidence_effect``), so a client that loads the skill and
+#: one that only reads tool replies are told the same thing. It lives here and
+#: not under ``.claude/``, which the public export leaves out; Claude Code reads
+#: it through a link at ``.claude/skills/antibody-evidence``.
+EVIDENCE_SKILL_PATH = os.path.normpath(
+    os.path.join(_HERE, "..", "skills", "antibody-evidence", "SKILL.md"))
+
+
+@lru_cache(maxsize=1)
+def evidence_guide():
+    """The whole evidence guide, frontmatter stripped.
+
+    Raises when the file is missing. The tools' own wording comes from it, so a
+    deploy without it must fail its health check and leave the old one serving,
+    not start up with nothing to say.
+    """
+    body = _skill_body(EVIDENCE_SKILL_PATH)
+    if body is None:
+        raise RuntimeError(f"The evidence guide is missing: {EVIDENCE_SKILL_PATH}")
+    return body
+
+
+def _evidence_section(heading):
+    marker = f"\n## {heading}\n"
+    _, found, rest = evidence_guide().partition(marker)
+    if not found:
+        raise RuntimeError(f"The evidence guide has no section called {heading!r}.")
+    return rest.split("\n## ", 1)[0].strip()
+
+
+@lru_cache(maxsize=1)
+def evidence_rule():
+    """The guide's check and its principle, as one paragraph with no markdown: what
+    a client is told when it reads the instructions or a tool's description alone."""
+    text = _evidence_section("The check") + " " + _evidence_section("The principle")
+    return " ".join(text.replace("`", "").split())
+
+
+def no_result_means():
+    """The principle's last sentence, for a reply that found nothing."""
+    return _evidence_section("The principle").replace("\n", " ").split(". ")[-1]
+
+
+@lru_cache(maxsize=1)
+def _evidence_effects():
+    out, label = {}, None
+    for line in _evidence_section("What each result means").splitlines():
+        if line.startswith("- **"):
+            label, _, rest = line[4:].partition(":**")
+            out[label] = rest.strip()
+        elif label and line.startswith("  "):
+            # A sub-point reads on as a sentence: a reply has no nested list.
+            out[label] += " " + line.strip().removeprefix("- ")
+        else:
+            label = None
+    return out
+
+
+def evidence_effect(label):
+    """What one result means, in the guide's own words."""
+    return _evidence_effects()[label]
+
+
+def wrong_protein_point(which):
+    """One of the guide's two sentences on a wrong-protein review, whole:
+    ``mistaken`` or ``unknown`` (not checked, or not listed)."""
+    points = re.split(r"(?=If the review )", evidence_effect("Wrong protein"))[1:]
+    return dict(zip(("mistaken", "unknown"), points, strict=True))[which].strip()
+
+
 @lru_cache(maxsize=1)
 def reading_guidance():
     """The paper-reading guidance, frontmatter stripped, or ``None``.
@@ -41,17 +130,7 @@ def reading_guidance():
     repo content and a deploy that did not carry it must say so, rather than
     returning an empty string that reads like guidance saying nothing.
     """
-    try:
-        text = io.open(SKILL_PATH, encoding="utf-8").read()
-    except OSError:
-        return None
-    # YAML frontmatter is for the skill loader; a model asking this tool wants
-    # the document.
-    if text.startswith("---"):
-        end = text.find("\n---", 3)
-        if end != -1:
-            text = text[end + 4:]
-    return text.strip() or None
+    return _skill_body(SKILL_PATH)
 
 
 MODULES = {

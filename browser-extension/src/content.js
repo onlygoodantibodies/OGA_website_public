@@ -9,6 +9,12 @@
 (function () {
   "use strict";
 
+  // Once per page. A journal page with "Run on any site" on is covered by the
+  // manifest and by that setting, and two copies would each watch the page and
+  // each answer the toolbar panel.
+  if (globalThis.OGARunning) return;
+  globalThis.OGARunning = true;
+
   const M = globalThis.OGAMatcher;
   // Guarded rather than assumed: if paper.js ever fails to load, the extension
   // must fall back to exactly what it did before the citation layer existed, not

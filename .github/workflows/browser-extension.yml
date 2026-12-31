@@ -1,8 +1,8 @@
 # Regression tests for the browser extension.
 #
-# Two jobs, matching the two tiers in browser-extension/test/run.mjs. The fast
-# one gates every push; the browser one loads the real unpacked extension into
-# Chromium and is slower but still runs on every push, because the failures it
+# One job per tier in browser-extension/test/run.mjs. The fast one gates every
+# push; the browser ones load the real extension into Chromium and Firefox and
+# are slower but still run on every push, because the failures it
 # catches ("the page rendered and the script never wired up") are invisible to
 # the fast tier.
 #
@@ -85,14 +85,40 @@ jobs:
       # wrong commit. Exact-pinned so the browser moves when somebody decides it
       # should.
       - run: npm install --no-package-lock
-      # Chromium only: Playwright can load an extension in Chromium and nowhere
-      # else, so Firefox has no automated coverage at all. See README.md.
+      # Playwright can load an extension in Chromium and nowhere else; Firefox
+      # is the job below.
       - run: npx playwright install --with-deps chromium
       # Chrome will not load an unpacked extension headlessly, so the suites
       # need a framebuffer. run.mjs reaches for xvfb-run itself when DISPLAY is
       # unset; installing it is all this step has to do.
       - run: sudo apt-get update && sudo apt-get install -y xvfb
       - run: npm run test:browser
+
+  # Added 28 Dec 2026, when the first run in a real Firefox found that supplier
+  # pages and "Run on any site" had never worked there. Two builds: the oldest
+  # the manifest admits (strict_min_version) and a pinned current one, pinned for
+  # the reason Playwright is above.
+  firefox:
+    name: real extension in Firefox ${{ matrix.version }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        version: ['142.0', '162.0.2']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-package-lock
+      - run: sudo apt-get update && sudo apt-get install -y xvfb libgtk-3-0t64 libdbus-glib-1-2 libasound2t64 libx11-xcb1
+      - name: Download Firefox
+        run: |
+          curl -fsSL "https://ftp.mozilla.org/pub/firefox/releases/${{ matrix.version }}/linux-x86_64/en-US/firefox-${{ matrix.version }}.tar.xz" | tar xJ -C "$RUNNER_TEMP"
+          "$RUNNER_TEMP/firefox/firefox" --version
+      - run: npm run test:firefox
+        env:
+          FIREFOX_PATH: ${{ runner.temp }}/firefox/firefox
 
   lint:
     name: Mozilla add-on linter

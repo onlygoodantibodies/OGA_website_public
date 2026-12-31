@@ -39,8 +39,24 @@ const DEFAULT_SETTINGS = {
   showBlue: true,
   showGrey: true,
   patterns: false,      // colour-blind friendly line styles
-  allSites: false,      // opt-in: needed for institutional proxy hostnames
-  vendorSites: false,   // opt-in: also run on supplier catalogue pages
+};
+
+/**
+ * The two opt-in "where it runs" settings.
+ *
+ * NOT PREFERENCES: each is on exactly when the browser has granted the access,
+ * and nothing else stores it. They were kept as a second, saved copy until
+ * 0.4.12, and the two disagreed in both directions -- a box ticked over access
+ * that did nothing, and access granted under a box that had unticked itself.
+ */
+const ALL_SITES = "*://*/*";
+const MANIFEST = chrome.runtime.getManifest();
+const SITE_ACCESS = {
+  allSites: { id: "oga-all-sites", origins: [ALL_SITES] },
+  vendorSites: {
+    id: "oga-vendor-sites",
+    origins: (MANIFEST.optional_host_permissions || []).filter((h) => h !== ALL_SITES),
+  },
 };
 
 let cached = null;
@@ -159,6 +175,81 @@ async function refreshIndex() {
   }
 }
 
+const same = (a, b) => JSON.stringify([...(a || [])].sort()) === JSON.stringify([...(b || [])].sort());
+const allowed = (origins) => chrome.permissions.contains({ origins });
+
+async function anyAllowed(origins) {
+  return (await Promise.all(origins.map((o) => allowed([o])))).some(Boolean);
+}
+
+/**
+ * Make the registered content scripts match the access the browser has granted,
+ * and answer which of the two settings is really running.
+ *
+ * THIS LIVES HERE AND NOT ON THE SETTINGS PAGE because Firefox resolves the
+ * paths in `registerContentScripts` against the page that makes the call. From
+ * `src/options.html`, `src/matcher.js` became `src/src/matcher.js`: the
+ * registration was accepted, listed and saved, and every file in it was
+ * missing. So neither setting ever worked in Firefox before 0.4.12, under a
+ * ticked box reading "Saved". The background is at the root in both browsers.
+ *
+ * The files come from the manifest's own content script, so a supplier page
+ * loads what a journal page loads. The hand-written copy had lost `paper.js`
+ * and `handoff.js`.
+ *
+ * Run at every install, update and start as well as on a change: an update
+ * drops registered scripts and keeps the permission, which left the setting
+ * looking on and doing nothing.
+ */
+async function applySiteAccess() {
+  // Firefox hands the stylesheet back as a full moz-extension:// address and
+  // then refuses one here.
+  const root = chrome.runtime.getURL("");
+  const relative = (files) => files.map((f) => f.replace(root, ""));
+  const js = relative(MANIFEST.content_scripts[0].js);
+  const css = relative(MANIFEST.content_scripts[0].css);
+  const running = {};
+  for (const [key, { id, origins }] of Object.entries(SITE_ACCESS)) {
+    running[key] = await anyAllowed(origins);
+    const [held] = await chrome.scripting.getRegisteredContentScripts({ ids: [id] });
+    if (held) {
+      const current = same(held.js, js) && same(held.css, css) && same(held.matches, origins);
+      if (running[key] && current) continue;
+      await chrome.scripting.unregisterContentScripts({ ids: [id] });
+    }
+    if (!running[key]) continue;
+    await chrome.scripting.registerContentScripts([
+      { id, matches: origins, js, css, runAt: "document_idle" },
+    ]);
+  }
+  return running;
+}
+
+/**
+ * Are all the journals on our own list allowed? Read off the granted list, not
+ * asked with `permissions.contains`: Chrome answers that one "no" for a host
+ * that only a content script names, which is every journal we have.
+ */
+async function journalsAllowed() {
+  const granted = new Set((await chrome.permissions.getAll()).origins || []);
+  return granted.has(ALL_SITES) || MANIFEST.content_scripts[0].matches.every((m) => granted.has(m));
+}
+
+// One at a time: a permission event and a Save arrive together, and two passes
+// interleaved would each try to register the same id.
+let applying = Promise.resolve();
+function syncSiteAccess() {
+  applying = applying.catch(() => {}).then(applySiteAccess);
+  return applying;
+}
+
+function syncQuietly() {
+  syncSiteAccess().catch((err) => console.error("[OGA] site access:", err.message));
+}
+
+chrome.permissions.onAdded.addListener(syncQuietly);
+chrome.permissions.onRemoved.addListener(syncQuietly);
+
 /**
  * Settings live in sync storage so they follow the reader between machines, and
  * are mirrored to local storage as a fallback.
@@ -234,12 +325,14 @@ async function refreshIfStale() {
 
 chrome.runtime.onInstalled.addListener(() => {
   chrome.alarms.create(REFRESH_ALARM, { periodInMinutes: REFRESH_MINUTES });
+  syncQuietly();
   refreshIndex();
   refreshCitations();
 });
 
 chrome.runtime.onStartup.addListener(() => {
   chrome.alarms.create(REFRESH_ALARM, { periodInMinutes: REFRESH_MINUTES });
+  syncQuietly();
   refreshIfStale();
 });
 
@@ -280,6 +373,16 @@ chrome.runtime.onMessage.addListener((msg, _sender, respond) => {
 
   if (msg.type === "oga:get-settings") {
     getSettings().then(respond);
+    return true;
+  }
+
+  // What is really running, plus whether any journal on our own list is being
+  // withheld: Firefox does not grant hosts that an UPDATE added, and says so
+  // nowhere, so an early install was silently missing 23 journals.
+  if (msg.type === "oga:site-access") {
+    Promise.all([syncSiteAccess(), journalsAllowed()])
+      .then(([running, journals]) => respond({ ok: true, running, journals }))
+      .catch((err) => respond({ ok: false, error: String(err && err.message || err) }));
     return true;
   }
 

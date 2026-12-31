@@ -1,0 +1,20 @@
+{
+ "fetched": "2026-12-30T15:29:01+00:00",
+ "files": {
+  "antibodies.json": {
+   "from": "https://onlygoodantibodies.co.uk/api/v1/antibodies/",
+   "bytes": 9516710,
+   "sha256": "d54ec2ef5a8aa8820a024050ae8ab50f989d3c203e9c1c77e2ccf93787f8f3bd"
+  },
+  "genes.json": {
+   "from": "https://onlygoodantibodies.co.uk/api/v1/genes/",
+   "bytes": 52659,
+   "sha256": "6278da3f307da4fd2256875f3ceeb596f4035e5d26618c1311cfe841faefe6bf"
+  },
+  "index.json": {
+   "from": "https://onlygoodantibodies.co.uk/extension/index.json",
+   "bytes": 1122778,
+   "sha256": "35582325353a57207cd753c968d05900fe0a1c2381f90fc755cf7026132b9157"
+  }
+ }
+}

@@ -1,6 +1,6 @@
 {
   "name": "oga-browser-extension",
-  "version": "0.4.11",
+  "version": "0.4.12",
   "private": true,
   "description": "Dev harness for the Only Good Antibodies browser extension. Not shipped — the packaged zip excludes this file.",
   "type": "module",
@@ -9,6 +9,7 @@
     "test:unit": "node test/matcher.test.mjs",
     "test:pages": "node test/pages.test.mjs",
     "test:browser": "node test/run.mjs --browser",
+    "test:firefox": "node test/run.mjs --firefox",
     "lint:ext": "npx --yes web-ext lint --source-dir=. --self-hosted --ignore-files 'test/**' 'package*.json' 'node_modules/**' 'signed/**' 'icons/make_icons.py'"
   },
   "devDependencies": {

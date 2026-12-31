@@ -1,17 +1,15 @@
 /**
- * Supplier-catalogue toggle check.
+ * Supplier-catalogue pages, in Chromium.
  *
  *   CHROMIUM_PATH=... xvfb-run -a node browser-extension/test/vendor.mjs
  *
- * The toggle does not add the supplier hosts to the manifest — it registers a
- * content script at runtime, which is a different mechanism from the one every
- * other page uses and has no coverage otherwise. This drives that mechanism:
- * registerScript() as options.js calls it, then a real navigation to a page it
- * should now cover.
+ * The setting registers a content script at runtime, a different mechanism from
+ * the one every journal page uses. This drives the extension's OWN code for it
+ * (background.js::applySiteAccess). It used to carry a copy of that code, which
+ * passed for as long as the original was broken in Firefox.
  *
- * The permission prompt itself cannot be answered in a headless run, so the
- * host is granted in the staged manifest instead. What is under test is
- * everything after the grant.
+ * Playwright cannot answer Chrome's permission prompt, so the host is granted in
+ * the staged manifest instead. The prompt itself is covered in firefox.mjs.
  */
 import fs from "node:fs"; import http from "node:http"; import os from "node:os"; import path from "node:path";
 import { chromium } from "playwright";
@@ -42,6 +40,7 @@ fs.cpSync(extRoot, stage, { recursive: true, filter: (s) => !s.includes("node_mo
 const mp = path.join(stage, "manifest.json");
 const m = JSON.parse(fs.readFileSync(mp, "utf8"));
 m.host_permissions = [...(m.host_permissions || []), "http://127.0.0.1/*"];
+m.optional_host_permissions = [...m.optional_host_permissions, "http://127.0.0.1/*"];
 fs.writeFileSync(mp, JSON.stringify(m, null, 2));
 
 const udd = fs.mkdtempSync(path.join(os.tmpdir(), "oga-vp-"));
@@ -58,47 +57,37 @@ function check(name, ok, detail) {
   else { failures.push(`${name}\n    ${detail}`); console.log("  FAIL " + name + " — " + detail); }
 }
 
-/* Before: the host is not in content_scripts, so nothing should mark. */
-const before = await ctx.newPage();
-await before.goto(origin + "/p.html", { waitUntil: "domcontentloaded" });
-await before.waitForTimeout(800);
-const marksBefore = await before.$$eval("mark.oga-hl", (n) => n.length);
-check("nothing is marked before the toggle", marksBefore === 0, `found ${marksBefore} marks`);
-await before.close();
+const extId = new URL(sw.url()).host;
+async function marks() {
+  const page = await ctx.newPage();
+  await page.goto(origin + "/p.html", { waitUntil: "domcontentloaded" });
+  await page.waitForTimeout(1500);
+  const found = await page.$$eval("mark.oga-hl", (n) => n.length);
+  await page.close();
+  return found;
+}
 
-/* Register exactly as options.js does. */
-const registered = await sw.evaluate(async (matches) => {
-  try {
-    const existing = await chrome.scripting.getRegisteredContentScripts({ ids: ["oga-vendor-sites"] });
-    if (existing && existing.length) return { ok: true, already: true };
-    await chrome.scripting.registerContentScripts([{
-      id: "oga-vendor-sites",
-      matches,
-      js: ["src/matcher.js", "src/card.js", "src/content.js"],
-      css: ["src/content.css"],
-      runAt: "document_idle",
-    }]);
-    return { ok: true };
-  } catch (err) {
-    return { ok: false, error: String(err && err.message || err) };
-  }
-}, ["http://127.0.0.1/*"]);
-console.log("registerContentScripts:", JSON.stringify(registered));
-check("the content script registers", registered.ok, registered.error);
+/* An update drops the registration and keeps the permission. */
+for (let i = 0; i < 50; i++) {          // installing registers it; wait, or it lands after this
+  if ((await sw.evaluate(() => chrome.scripting.getRegisteredContentScripts())).length) break;
+  await new Promise((r) => setTimeout(r, 100));
+}
+await sw.evaluate(() => chrome.scripting.unregisterContentScripts());
+check("nothing is marked without the registration", await marks() === 0, "marks appeared");
 
-const listed = await sw.evaluate(() =>
-  chrome.scripting.getRegisteredContentScripts().then((s) => s.map((x) => x.id)).catch((e) => String(e)));
-console.log("registered ids:", JSON.stringify(listed));
-check("it is listed afterwards",
-  Array.isArray(listed) && listed.includes("oga-vendor-sites"), JSON.stringify(listed));
+/* Opening settings puts it back, and the box says it is on. */
+const options = await ctx.newPage();
+await options.goto(`chrome-extension://${extId}/src/options.html`);
+await options.waitForFunction(() => document.body.dataset.ready === "true", { timeout: 8000 });
+check("the box shows the access the browser granted", await options.isChecked("#vendorSites"), "unticked");
+check("the other box does not", !await options.isChecked("#allSites"), "ticked");
+check("no journal is reported as withheld", await options.isHidden("#journals"), "the notice is showing");
 
-/* After: a fresh navigation should now be covered. */
-const after = await ctx.newPage();
-await after.goto(origin + "/p.html", { waitUntil: "domcontentloaded" });
-await after.waitForTimeout(1500);
-const marksAfter = await after.$$eval("mark.oga-hl", (n) => Array.from(n, (x) => x.textContent));
-console.log("marks after:", JSON.stringify(marksAfter));
-check("the supplier page is marked after the toggle", marksAfter.length > 0, "no marks appeared");
+const held = await sw.evaluate(() => chrome.scripting.getRegisteredContentScripts());
+const files = m.content_scripts[0].js;
+check("it loads the same files a journal page does",
+  held.length === 1 && JSON.stringify(held[0].js) === JSON.stringify(files), JSON.stringify(held));
+check("the supplier page is marked", await marks() > 0, "no marks appeared");
 
 await ctx.close();
 server.close();
